@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "dbt-portable"
-version = "0.1.0"
+version = "0.2.0"
 description = "Audit and fix dbt SQL/YAML that isn't portable across warehouse dialects."
 readme = "README.md"
 license = { text = "MIT" }
