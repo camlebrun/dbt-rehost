@@ -1,0 +1,38 @@
+{
+  "bigquery": {
+    "adapter_version": "1.9.2",
+    "types": {
+      "bool": "boolean",
+      "date": "date",
+      "float64": "decimal",
+      "int64": "bigint",
+      "numeric": "numeric",
+      "string": "string",
+      "timestamp": "timestamp"
+    }
+  },
+  "duckdb": {
+    "adapter_version": "1.10.1",
+    "types": {
+      "bool": "boolean",
+      "date": "date",
+      "float64": "decimal",
+      "int64": "bigint",
+      "numeric": "numeric(28,6)",
+      "string": "TEXT",
+      "timestamp": "timestamp"
+    }
+  },
+  "trino": {
+    "adapter_version": "1.10.2",
+    "types": {
+      "bool": "boolean",
+      "date": "date",
+      "float64": "decimal",
+      "int64": "bigint",
+      "numeric": "decimal(28, 6)",
+      "string": "varchar",
+      "timestamp": "timestamp"
+    }
+  }
+}
