@@ -3,8 +3,8 @@ hand-authored mapping table — see
 openspec/changes/duckdb-contract-type-portability/adr-type-mapping-strategy.md.
 
 Cache/compile machinery lives in probe_base.py (shared with function_probe.py).
-`resolve_target_name`/`_adapter_version` are re-exported here since they moved
-from this module to probe_base.py and other modules still import them from here.
+`_adapter_version` is re-exported here since it moved from this module to
+probe_base.py and other modules still import it from here.
 """
 
 from __future__ import annotations
@@ -12,15 +12,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from dbt_portable.constants import CAST_TYPE_CANDIDATES, REPO_ROOT, TYPE_MAP_CACHE_PATH
-from dbt_portable.probe_base import (
-    Prober,
-    _adapter_version,
-    compile_probe,
-    resolve_target_name,
-)
+from dbt_portable.constants import CAST_TYPE_CANDIDATES, TYPE_MAP_CACHE_PATH
+from dbt_portable.probe_base import Prober, _adapter_version, compile_probe
+from dbt_portable.project import ProjectConfig
 
-__all__ = ["TypeProber", "resolve_target_name", "_adapter_version"]
+__all__ = ["TypeProber", "_adapter_version"]
 
 
 class TypeProber(Prober):
@@ -35,15 +31,15 @@ class TypeProber(Prober):
     PROBE_MODEL_NAME = "_probe_type_map"
     result_key = "types"
 
-    def __init__(self, repo_root: Path = REPO_ROOT, cache_path: Path = TYPE_MAP_CACHE_PATH) -> None:
-        super().__init__(repo_root, cache_path)
+    def __init__(self, config: ProjectConfig, cache_path: Path = TYPE_MAP_CACHE_PATH) -> None:
+        super().__init__(config, cache_path)
 
     def _probe(self, dialect: str) -> dict[str, str]:
         columns = ",\n    ".join(
             f"cast(1 as {{{{ {expr} }}}}) as {name}_col" for name, expr in CAST_TYPE_CANDIDATES.items()
         )
         compiled_sql = compile_probe(
-            self.repo_root, self.PROBE_MODEL_NAME, f"select\n    {columns}\n", dialect, error_label="types"
+            self.config, self.PROBE_MODEL_NAME, f"select\n    {columns}\n", dialect, error_label="types"
         )
 
         types: dict[str, str] = {}

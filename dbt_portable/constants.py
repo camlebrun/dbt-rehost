@@ -7,7 +7,6 @@ from __future__ import annotations
 from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
-REPO_ROOT = PACKAGE_ROOT.parent
 SCAN_DIRS = ["models", "macros"]
 TYPE_MAP_CACHE_PATH = PACKAGE_ROOT / "type_map.json"
 FUNCTION_MAP_CACHE_PATH = PACKAGE_ROOT / "function_map.json"
@@ -122,7 +121,10 @@ MACRO_REFERENCE: dict[str, str] = {
 BIGQUERY_MACRO_AVAILABLE_NO_AUTOFIX: dict[str, str] = {
     "MD5": "dbt.hash(field)",
     "LENGTH": "dbt.length(expression)",
-    "STRPOS": "dbt.position(substring_text, string_text) — note: dbt arg order is (substring, string), BigQuery STRPOS is (string, substring)",
+    "STRPOS": (
+        "dbt.position(substring_text, string_text) — note: dbt arg order is "
+        "(substring, string), BigQuery STRPOS is (string, substring)"
+    ),
     "REPLACE": "dbt.replace(field, old_chars, new_chars)",
     "RIGHT": "dbt.right(string_text, length_expression)",
     "SPLIT": "dbt.split_part(string_text, delimiter_text, part_number)",
@@ -131,6 +133,9 @@ BIGQUERY_MACRO_AVAILABLE_NO_AUTOFIX: dict[str, str] = {
     "ANY_VALUE": "dbt.any_value(expression)",
     "CURRENT_TIMESTAMP": "dbt.current_timestamp()",
     "ARRAY_CONCAT": "dbt.array_concat(array_1, array_2)",
-    "DATE_TRUNC": "dbt.date_trunc(datepart, date) — note: dbt arg order is (datepart, date), BigQuery DATE_TRUNC is (date, datepart)",
+    "DATE_TRUNC": (
+        "dbt.date_trunc(datepart, date) — note: dbt arg order is (datepart, date), "
+        "BigQuery DATE_TRUNC is (date, datepart)"
+    ),
     "LAST_DAY": "dbt.last_day(date, datepart)",
 }

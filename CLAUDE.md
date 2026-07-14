@@ -19,10 +19,10 @@ This is a direct requirement from the change's own `design.md` (Rollback
 plan): "every capability lands as its own reviewed PR against a protected
 `main`; no single big-bang cutover."
 
-Branch naming: `openspec/bootstrap-dbt-portable-package-<n>-<section-slug>`,
-each one branched from `main` **after** the previous section's PR is merged
-(later sections depend on earlier ones' package layout/config, so they can't
-be branched from `main` until that layout actually exists there).
+Branch naming: `feat/<section-slug>` (e.g. `feat/dialect-config`), each one
+branched from `main` **after** the previous section's PR is merged (later
+sections depend on earlier ones' package layout/config, so they can't be
+branched from `main` until that layout actually exists there).
 
 ## Commit / PR message convention
 
@@ -31,9 +31,14 @@ be branched from `main` until that layout actually exists there).
 ahead of time because CI will enforce it via `commitlint` once task 7.4
 lands, and the release-automation changelog (Decision 9) is generated from
 these messages. Types: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`,
-`ci`. Scope = the section/capability slug (`cli-packaging`, `dialect-config`,
-`type-function-probing`, `pattern-detection`, `rewrite-strategies`,
-`rule-registry`, `governance`, `docs`).
+`ci`, `merge`. Scope = the section/capability slug (`cli-packaging`,
+`dialect-config`, `type-function-probing`, `pattern-detection`,
+`rewrite-strategies`, `rule-registry`, `governance`, `docs`).
+
+`merge` is reserved for the merge commit landing a per-capability PR into
+`main` (e.g. `merge(dialect-config): replace hardcoded profile constants
+(2/8) (#4)`) — never used for a regular feature/fix commit, which always
+uses `feat`/`fix`/etc. instead.
 
 PR titles follow the same convention and must reference the section number,
 e.g. `feat(dialect-config): replace hardcoded profile constants (2/8)` — per

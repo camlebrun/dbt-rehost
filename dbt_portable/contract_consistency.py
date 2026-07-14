@@ -60,7 +60,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from dbt_portable.constants import REPO_ROOT, SUPPORT_NATIVE
+from dbt_portable.constants import SUPPORT_NATIVE
 from dbt_portable.findings import Finding
 
 # `- name: <col>` through to (not including) the next `- name:` at the same
@@ -405,7 +405,7 @@ def _macro_explicit_decimal_precisions(
 
 def check_model_pair(
     sql_path: Path,
-    macros_dir: Path = REPO_ROOT / "macros",
+    macros_dir: Path,
     text_overrides: dict[Path, str] | None = None,
 ) -> tuple[list[BarePassthroughIssue], list[PrecisionDriftIssue], list[AggPrecisionIssue], list[DefaultPrecisionIssue]]:
     """`text_overrides` lets a caller pass in-memory pending text for a path
@@ -490,7 +490,7 @@ def check_model_pair(
 
 
 def collect(
-    sql_paths: list[Path], macros_dir: Path = REPO_ROOT / "macros", text_overrides: dict[Path, str] | None = None
+    sql_paths: list[Path], macros_dir: Path, text_overrides: dict[Path, str] | None = None
 ) -> list[Finding]:
     findings: list[Finding] = []
     for sql_path in sql_paths:
@@ -584,7 +584,7 @@ def _fix_default_precision(yml_text: str, issue: DefaultPrecisionIssue) -> str:
 
 
 def apply_fixes(
-    sql_paths: list[Path], macros_dir: Path = REPO_ROOT / "macros", text_overrides: dict[Path, str] | None = None
+    sql_paths: list[Path], macros_dir: Path, text_overrides: dict[Path, str] | None = None
 ) -> list[tuple[Path, str, str]]:
     """Returns (path, original_text, updated_text) for every changed file
     (a .sql passthrough/avg-precision fix, or a .yml precision-drift/default
@@ -602,20 +602,22 @@ def apply_fixes(
             originals.setdefault(sql_path, text)
             for issue in passthroughs:
                 text = _fix_bare_passthrough(text, issue)
-            for issue in agg_issues:
-                text = _fix_avg_precision(text, issue)
+            for agg_issue in agg_issues:
+                text = _fix_avg_precision(text, agg_issue)
             current[sql_path] = text
-        for issue in drifts:
+        for drift_issue in drifts:
             text = current.get(
-                issue.yml_path, text_overrides.get(issue.yml_path, issue.yml_path.read_text(encoding="utf-8"))
+                drift_issue.yml_path,
+                text_overrides.get(drift_issue.yml_path, drift_issue.yml_path.read_text(encoding="utf-8")),
             )
-            originals.setdefault(issue.yml_path, text)
-            current[issue.yml_path] = _fix_precision_drift(text, issue)
-        for issue in default_issues:
+            originals.setdefault(drift_issue.yml_path, text)
+            current[drift_issue.yml_path] = _fix_precision_drift(text, drift_issue)
+        for default_issue in default_issues:
             text = current.get(
-                issue.yml_path, text_overrides.get(issue.yml_path, issue.yml_path.read_text(encoding="utf-8"))
+                default_issue.yml_path,
+                text_overrides.get(default_issue.yml_path, default_issue.yml_path.read_text(encoding="utf-8")),
             )
-            originals.setdefault(issue.yml_path, text)
-            current[issue.yml_path] = _fix_default_precision(text, issue)
+            originals.setdefault(default_issue.yml_path, text)
+            current[default_issue.yml_path] = _fix_default_precision(text, default_issue)
 
     return [(path, originals[path], text) for path, text in current.items() if text != originals[path]]

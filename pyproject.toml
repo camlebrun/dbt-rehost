@@ -17,9 +17,47 @@ dependencies = [
 
 [project.optional-dependencies]
 dbt = ["dbt-core"]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "ruff",
+    "mypy",
+    "types-PyYAML",
+    "bandit",
+    "pip-audit",
+]
 
 [project.scripts]
 dbt-portable = "dbt_portable.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["dbt_portable"]
+
+[tool.ruff]
+# 130, not 120: this codebase's long lines are almost entirely descriptive
+# strings (argparse help text, rule `describe=`/error messages) where
+# wrapping mid-sentence hurts readability more than the extra 10 columns.
+line-length = 130
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+disallow_untyped_defs = false
+warn_unused_ignores = true
+
+[tool.bandit]
+exclude_dirs = [".venv", ".venv311", "dist", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["dbt_portable"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true

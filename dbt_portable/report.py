@@ -10,7 +10,6 @@ from rich.table import Table
 
 from dbt_portable.constants import (
     MACRO_REFERENCE,
-    REPO_ROOT,
     SUPPORT_MANUAL,
     SUPPORT_NATIVE,
     SUPPORT_SQLGLOT_FALLBACK,
@@ -20,7 +19,8 @@ from dbt_portable.findings import Finding
 
 
 class Reporter:
-    def __init__(self) -> None:
+    def __init__(self, project_dir: Path) -> None:
+        self.project_dir = project_dir
         self.console = Console()
         self.error_console = Console(stderr=True)
 
@@ -36,7 +36,7 @@ class Reporter:
             "|---|---|---|---|---|---|",
         ]
         for f in findings:
-            rel = f.file.relative_to(REPO_ROOT)
+            rel = f.file.relative_to(self.project_dir)
             lines.append(f"| `{rel}` | {f.line} | {f.kind} | {f.support} | `{f.snippet}` | `{f.macro}` |")
         lines.append("")
         lines.append(f"Files scanned: {len(files)}. Total findings: {len(findings)}.")
@@ -70,15 +70,17 @@ class Reporter:
         }
 
         for f in findings:
-            rel = f.file.relative_to(REPO_ROOT)
+            rel = f.file.relative_to(self.project_dir)
             table.add_row(str(rel), str(f.line), f.kind, support_style.get(f.support, f.support), f.snippet, f.macro)
 
         self.console.print(table)
 
     def render_diff(self, path: Path, original: str, updated: str) -> None:
-        rel = path.relative_to(REPO_ROOT)
+        rel = path.relative_to(self.project_dir)
         self.console.print(f"[bold cyan]{rel}[/bold cyan]")
-        for old_line, new_line in zip(original.splitlines(), updated.splitlines()):
+        # strict=False: display-only diff, tolerant of a rule fix that adds/removes
+        # a line (unlike function_probe.py's zip, which must be 1:1 by construction).
+        for old_line, new_line in zip(original.splitlines(), updated.splitlines(), strict=False):
             if old_line != new_line:
                 self.console.print(f"  [red]- {old_line.strip()}[/red]")
                 self.console.print(f"  [green]+ {new_line.strip()}[/green]")
@@ -89,12 +91,13 @@ class Reporter:
             by_kind[f.kind] = by_kind.get(f.kind, 0) + 1
         breakdown = "\n".join(f"  - {kind}: {count}" for kind, count in sorted(by_kind.items())) or "  (none)"
 
+        report_path = out.relative_to(self.project_dir) if out.is_relative_to(self.project_dir) else out
         self.console.print(
             Panel.fit(
                 f"[bold]Files scanned:[/bold] {len(files)}\n"
                 f"[bold]Findings:[/bold] {len(findings)}\n"
                 f"{breakdown}\n\n"
-                f"[bold]Report written to:[/bold] {out.relative_to(REPO_ROOT) if out.is_relative_to(REPO_ROOT) else out}",
+                f"[bold]Report written to:[/bold] {report_path}",
                 title="✔ analyze complete",
                 border_style="green",
             )

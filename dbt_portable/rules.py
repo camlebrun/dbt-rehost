@@ -566,7 +566,7 @@ SEED_MISSING_COLUMN_TYPES: dict[str, dict[str, str]] = {
 def build_seed_missing_column_types_rules(
     bq_types: dict[str, str], target_types: dict[str, str], target_dialect: str, hybrid: bool
 ) -> list[Rule]:
-    rules = []
+    rules: list[Rule] = []
     for seed_name, columns in SEED_MISSING_COLUMN_TYPES.items():
         # (col, rendered ternary) pairs, computed once — kept apart from the
         # per-match indent so no further string-templating touches the
@@ -590,6 +590,9 @@ def build_seed_missing_column_types_rules(
             body = "\n".join(f"{indent}      {col}: {ternary}" for col, ternary in _cols)
             return f"{m.group(0)}{indent}  config:\n{indent}    column_types:\n{body}\n"
 
+        def _describe(m: re.Match, _cols: list[tuple[str, str]] = col_ternaries) -> str:
+            return ", ".join(f"{col}: {t}" for col, t in _cols)
+
         rules.append(
             RegexRule(
                 pattern=re.compile(
@@ -597,7 +600,7 @@ def build_seed_missing_column_types_rules(
                     re.MULTILINE,
                 ),
                 kind=f"{seed_name}: missing config.column_types",
-                describe=lambda m, _cols=col_ternaries: ", ".join(f"{col}: {t}" for col, t in _cols),
+                describe=_describe,
                 replacement=_replacement,
                 support=SUPPORT_TARGET_TERNARY,
             )
@@ -682,7 +685,7 @@ SOURCE_EXTERNAL_LOCATION_MAP: dict[str, str] = {
 
 
 def build_source_external_location_rules() -> list[Rule]:
-    rules = []
+    rules: list[Rule] = []
     for anchor_pattern, read_parquet_expr in SOURCE_EXTERNAL_LOCATION_MAP.items():
         ternary = f"\"{{{{ \\\"{read_parquet_expr}\\\" if target.type == 'duckdb' else none }}}}\""
 
@@ -703,6 +706,9 @@ def build_source_external_location_rules() -> list[Rule]:
             parent_indent = m.group("indent")[:-2]
             return f"{m.group(0)}{parent_indent}meta:\n{parent_indent}  external_location: {_ternary}\n"
 
+        def _describe(m: re.Match, _t: str = ternary) -> str:
+            return f"meta.external_location: {_t}"
+
         rules.append(
             RegexRule(
                 pattern=re.compile(
@@ -710,7 +716,7 @@ def build_source_external_location_rules() -> list[Rule]:
                     re.MULTILINE,
                 ),
                 kind="missing config.external_location",
-                describe=lambda m, _t=ternary: f"meta.external_location: {_t}",
+                describe=_describe,
                 replacement=_replacement,
                 support=SUPPORT_TARGET_TERNARY,
             )

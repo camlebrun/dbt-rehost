@@ -13,8 +13,9 @@ import re
 
 import sqlglot
 
-from dbt_portable.constants import FUNCTION_MAP_CACHE_PATH, REPO_ROOT
+from dbt_portable.constants import FUNCTION_MAP_CACHE_PATH
 from dbt_portable.probe_base import Prober, compile_probe
+from dbt_portable.project import ProjectConfig
 from dbt_portable.text_helpers import _split_top_level_args
 
 # Macro name -> a representative call with placeholder literal args, restricted
@@ -127,8 +128,8 @@ class FunctionProber(Prober):
     PROBE_MODEL_NAME = "_probe_function_map"
     result_key = "functions"
 
-    def __init__(self, repo_root=REPO_ROOT, cache_path=FUNCTION_MAP_CACHE_PATH) -> None:
-        super().__init__(repo_root, cache_path)
+    def __init__(self, config: ProjectConfig, cache_path=FUNCTION_MAP_CACHE_PATH) -> None:
+        super().__init__(config, cache_path)
 
     def _probe(self, dialect: str) -> dict[str, dict[str, str]]:
         keyword_blocks = "\n".join(
@@ -141,7 +142,7 @@ class FunctionProber(Prober):
         # column-list extraction (which locates the `select` keyword itself)
         # unaffected by trailing comment text that has no comma to delimit it.
         content = f"{keyword_blocks}\n\nselect\n    {columns}\n"
-        compiled_sql = compile_probe(self.repo_root, self.PROBE_MODEL_NAME, content, dialect, error_label="functions")
+        compiled_sql = compile_probe(self.config, self.PROBE_MODEL_NAME, content, dialect, error_label="functions")
 
         rendered = self._extract_columns(compiled_sql, dialect)
         rendered.update(self._extract_keywords(compiled_sql, dialect))
@@ -169,7 +170,7 @@ class FunctionProber(Prober):
             )
 
         rendered: dict[str, dict[str, str]] = {}
-        for name, segment in zip(FUNCTION_CANDIDATES, segments):
+        for name, segment in zip(FUNCTION_CANDIDATES, segments, strict=True):
             m = re.search(rf"(?P<expr>.+)\bas\s+{name}_col\s*$", segment, re.IGNORECASE | re.DOTALL)
             if not m:
                 raise RuntimeError(f"Could not find probed function for '{name}' in compiled output for {dialect}")

@@ -1,52 +1,25 @@
-"""Shared machinery for TypeProber/FunctionProber: resolving a dialect to a
-concrete `dbt compile --target <name>`, a JSON cache keyed by `(dialect,
-adapter package version)`, and a compile-and-read helper for writing a
-throwaway probe model and reading back its compiled output. Both probers
-resolve their mapping by compiling, never by a hand-authored table — see
+"""Shared machinery for TypeProber/FunctionProber: a JSON cache keyed by
+`(dialect [+ connector], adapter package version)`, and a compile-and-read
+helper for writing a throwaway probe model and reading back its compiled
+output. Both probers resolve their mapping by compiling, never by a
+hand-authored table — see
 openspec/changes/duckdb-contract-type-portability/adr-type-mapping-strategy.md.
+Dialect -> profile target name resolution lives in project.py (ProjectConfig),
+since it depends on the target project's own profiles.yml, not a constant.
 """
 
 from __future__ import annotations
 
 import json
-import subprocess
+
+# No shell=True anywhere in this module — list-args subprocess.run (used
+# below) is the safe form bandit itself recommends over shell invocation.
+import subprocess  # nosec B404
 from abc import ABC, abstractmethod
-from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-import yaml
-
-from dbt_portable.constants import REPO_ROOT
-
-# `--target <dialect>` in this CLI means an adapter *type* (`duckdb`, `bigquery`,
-# `trino`, ...) — matching the `target.type == '<dialect>'` ternary convention
-# already used throughout this repo's fixed SQL/YAML. But `dbt compile --target`
-# needs a *named* profile output (profiles.yml's `outputs.<name>`), and this
-# project's profile names (`dev`/`prod` for bigquery, `duckdb`/`local`/`scaleway`
-# for duckdb) don't match their dialect 1:1. So probing resolves dialect -> a
-# concrete profile target name by reading profiles.yml, rather than assuming the
-# dialect string is itself a valid `--target` value.
-PROFILES_PATH = REPO_ROOT / "profiles.yml"
-PROFILE_NAME = "dbt_fuel_project"
-
-
-@lru_cache(maxsize=None)
-def _profile_outputs() -> dict[str, dict]:
-    profile = yaml.safe_load(PROFILES_PATH.read_text(encoding="utf-8"))
-    return profile[PROFILE_NAME]["outputs"]
-
-
-def resolve_target_name(dialect: str) -> str:
-    """First profiles.yml output whose `type:` matches `dialect` — the concrete
-    `--target <name>` to pass to `dbt compile` for this adapter dialect."""
-    for name, output in _profile_outputs().items():
-        if output.get("type") == dialect:
-            return name
-    raise ValueError(
-        f"No profiles.yml output has type '{dialect}'. Available: "
-        f"{sorted({o.get('type') for o in _profile_outputs().values()})}"
-    )
+from dbt_portable.project import ProjectConfig
 
 
 def _adapter_version(dialect: str) -> str:
@@ -58,7 +31,9 @@ def _adapter_version(dialect: str) -> str:
     return "unknown"
 
 
-def compile_probe(repo_root: Path, filename_stem: str, content: str, dialect: str, error_label: str) -> str:
+def compile_probe(
+    config: ProjectConfig, filename_stem: str, content: str, dialect: str, error_label: str
+) -> str:
     """Write `content` to `models/<filename_stem>.sql`, run `dbt compile --target
     <name>` for `dialect` (dbt Core only, no `dbt run`/`dbt show`, no warehouse
     connection), return the compiled SQL, and always clean up the probe file
@@ -71,11 +46,19 @@ def compile_probe(repo_root: Path, filename_stem: str, content: str, dialect: st
     this flag, probing a network dialect fails with a connection error even though
     the compile itself needs no warehouse access (see
     openspec/changes/trino-probe-without-server/design.md)."""
-    target_name = resolve_target_name(dialect)
+    target_name = config.resolve_target_name(dialect)
+    repo_root = config.project_dir
     probe_path = repo_root / "models" / f"{filename_stem}.sql"
     probe_path.write_text(content, encoding="utf-8")
     try:
-        result = subprocess.run(
+        # No shell=True, args are a fixed list (not a shell string built from
+        # untrusted input) — target_name comes from
+        # ProjectConfig.resolve_target_name (validated against profiles.yml,
+        # not raw CLI/user text) and filename_stem is always one of this
+        # module's own hardcoded PROBE_MODEL_NAME constants. "dbt" is
+        # deliberately resolved via PATH, not a hardcoded absolute path, so
+        # this respects whichever venv/adapter set is currently active.
+        result = subprocess.run(  # nosec B603 B607
             ["dbt", "compile", "--target", target_name, "--select", filename_stem, "--no-populate-cache"],
             cwd=repo_root,
             capture_output=True,
@@ -96,17 +79,19 @@ def compile_probe(repo_root: Path, filename_stem: str, content: str, dialect: st
 
 class Prober(ABC):
     """Cache-then-probe base for TypeProber/FunctionProber: load a JSON cache
-    keyed by dialect, return the cached entry if the adapter package version
-    fingerprint still matches, otherwise call `_probe(dialect)` and write back.
-    `get_pair` shares one cache load across both dialects — the "double run"
-    (one `_probe` call per dialect) is real, redundant cache I/O isn't.
+    keyed by dialect (or `dialect:connector` — see `ProjectConfig.cache_key` —
+    for dialects like Trino where the connector changes what's probed), return
+    the cached entry if the adapter package version fingerprint still matches,
+    otherwise call `_probe(dialect)` and write back. `get_pair` shares one
+    cache load across both dialects — the "double run" (one `_probe` call per
+    dialect) is real, redundant cache I/O isn't.
     """
 
     #: JSON key each entry's probed result is stored under (e.g. "types"/"functions").
     result_key: str
 
-    def __init__(self, repo_root: Path, cache_path: Path) -> None:
-        self.repo_root = repo_root
+    def __init__(self, config: ProjectConfig, cache_path: Path) -> None:
+        self.config = config
         self.cache_path = cache_path
 
     @abstractmethod
@@ -124,13 +109,14 @@ class Prober(ABC):
         return self._get(dialect, self._load_cache(), force)
 
     def _get(self, dialect: str, cache: dict, force: bool) -> dict:
+        cache_key = self.config.cache_key(dialect)
         current_version = _adapter_version(dialect)
-        entry = cache.get(dialect)
+        entry = cache.get(cache_key)
         if not force and entry and entry.get("adapter_version") == current_version:
             return entry[self.result_key]
 
         result = self._probe(dialect)
-        cache[dialect] = {"adapter_version": current_version, self.result_key: result}
+        cache[cache_key] = {"adapter_version": current_version, self.result_key: result}
         self._save_cache(cache)
         return result
 
