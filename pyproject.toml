@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dbt-portable"
+version = "0.1.0"
+description = "Audit and fix dbt SQL/YAML that isn't portable across warehouse dialects."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "sqlglot",
+    "pyyaml",
+    "rich",
+]
+
+[project.optional-dependencies]
+dbt = ["dbt-core"]
+
+[project.scripts]
+dbt-portable = "dbt_portable.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["dbt_portable"]

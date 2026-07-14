@@ -17,34 +17,35 @@ Subcommands:
   probe-types  Force-refresh the probed type-map cache for a dialect.
 
 Examples:
-  uv run python -m scripts.cross_database_portability analyze
-  uv run python -m scripts.cross_database_portability analyze --target duckdb
-  uv run python -m scripts.cross_database_portability fix --target duckdb --dry-run
-  uv run python -m scripts.cross_database_portability fix --target duckdb --yes
-  uv run python -m scripts.cross_database_portability fix --target duckdb --no-hybrid --yes
-  uv run python -m scripts.cross_database_portability probe-types --target duckdb
+  dbt-portable analyze
+  dbt-portable analyze --target duckdb
+  dbt-portable fix --target duckdb --dry-run
+  dbt-portable fix --target duckdb --yes
+  dbt-portable fix --target duckdb --no-hybrid --yes
+  dbt-portable probe-types --target duckdb
 """
 
 from __future__ import annotations
 
 import argparse
+from importlib.metadata import version
 from pathlib import Path
 
 from rich.console import Console
 from rich.table import Table
 
-from scripts.cross_database_portability import contract_consistency
-from scripts.cross_database_portability.constants import (
+from dbt_portable import contract_consistency
+from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
     FUNCTION_MAP_CACHE_PATH,
     REPO_ROOT,
     SUPPORT_MANUAL,
     TYPE_MAP_CACHE_PATH,
 )
-from scripts.cross_database_portability.function_probe import FUNCTION_CANDIDATES, FunctionProber
-from scripts.cross_database_portability.report import Reporter
-from scripts.cross_database_portability.scanner import Scanner, build_file_groups
-from scripts.cross_database_portability.type_probe import TypeProber
+from dbt_portable.function_probe import FUNCTION_CANDIDATES, FunctionProber
+from dbt_portable.report import Reporter
+from dbt_portable.scanner import Scanner, build_file_groups
+from dbt_portable.type_probe import TypeProber
 
 try:
     from rich_argparse import RichHelpFormatter as HelpFormatter
@@ -196,7 +197,7 @@ def _add_hybrid_argument(parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m scripts.cross_database_portability",
+        prog="dbt-portable",
         description=(
             "Audit and fix BigQuery-only SQL/YAML in models/ and macros/ that isn't "
             "portable to another dbt adapter, by rewriting it to use dbt-core's native "
@@ -204,6 +205,11 @@ def build_parser() -> argparse.ArgumentParser:
             "compiling (dbt compile --target <dialect>), never hand-typed."
         ),
         formatter_class=HelpFormatter,
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {version('dbt-portable')}",
     )
     subparsers = parser.add_subparsers(
         dest="command", required=True, metavar="{analyze,fix,probe-types,probe-functions}"
@@ -260,7 +266,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     probe_types_parser = subparsers.add_parser(
         "probe-types",
-        help="Force-refresh the probed type-map cache (scripts/type_map.json)",
+        help="Force-refresh the probed type-map cache (dbt_portable/type_map.json)",
         description=(
             "Compile the probe model against `--dialect-input` and `--target` (dbt compile, no "
             "warehouse execution) and print/cache the resolved literal types."
@@ -272,7 +278,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     probe_functions_parser = subparsers.add_parser(
         "probe-functions",
-        help="Force-refresh the probed function-map cache (scripts/function_map.json)",
+        help="Force-refresh the probed function-map cache (dbt_portable/function_map.json)",
         description=(
             "Compile the probe model against `--dialect-input` and `--target` for every dbt "
             "cross-database function macro (not just types), cross-checked independently via "

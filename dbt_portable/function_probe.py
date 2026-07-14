@@ -13,9 +13,9 @@ import re
 
 import sqlglot
 
-from scripts.cross_database_portability.constants import FUNCTION_MAP_CACHE_PATH, REPO_ROOT
-from scripts.cross_database_portability.probe_base import Prober, compile_probe
-from scripts.cross_database_portability.text_helpers import _split_top_level_args
+from dbt_portable.constants import FUNCTION_MAP_CACHE_PATH, REPO_ROOT
+from dbt_portable.probe_base import Prober, compile_probe
+from dbt_portable.text_helpers import _split_top_level_args
 
 # Macro name -> a representative call with placeholder literal args, restricted
 # to macros whose arguments are plain scalars/literals (safe to probe with dummy

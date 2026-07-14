@@ -60,8 +60,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.cross_database_portability.constants import REPO_ROOT, SUPPORT_NATIVE
-from scripts.cross_database_portability.findings import Finding
+from dbt_portable.constants import REPO_ROOT, SUPPORT_NATIVE
+from dbt_portable.findings import Finding
 
 # `- name: <col>` through to (not including) the next `- name:` at the same
 # indent, or end of file — one contract column's full YAML block.

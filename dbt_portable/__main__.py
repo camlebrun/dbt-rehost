@@ -1,6 +1,6 @@
 import sys
 
-from scripts.cross_database_portability.cli import main
+from dbt_portable.cli import main
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -6,10 +6,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+PACKAGE_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = PACKAGE_ROOT.parent
 SCAN_DIRS = ["models", "macros"]
-TYPE_MAP_CACHE_PATH = REPO_ROOT / "scripts" / "type_map.json"
-FUNCTION_MAP_CACHE_PATH = REPO_ROOT / "scripts" / "function_map.json"
+TYPE_MAP_CACHE_PATH = PACKAGE_ROOT / "type_map.json"
+FUNCTION_MAP_CACHE_PATH = PACKAGE_ROOT / "function_map.json"
 
 # Per-provider support levels shown in the "Support" column of the CLI table and report.
 SUPPORT_NATIVE = "native macro — all adapters, auto-fixed"

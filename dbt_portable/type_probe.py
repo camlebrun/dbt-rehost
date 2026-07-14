@@ -12,8 +12,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scripts.cross_database_portability.constants import CAST_TYPE_CANDIDATES, REPO_ROOT, TYPE_MAP_CACHE_PATH
-from scripts.cross_database_portability.probe_base import (
+from dbt_portable.constants import CAST_TYPE_CANDIDATES, REPO_ROOT, TYPE_MAP_CACHE_PATH
+from dbt_portable.probe_base import (
     Prober,
     _adapter_version,
     compile_probe,

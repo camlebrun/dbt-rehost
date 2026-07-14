@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.cross_database_portability.constants import SUPPORT_NATIVE
+from dbt_portable.constants import SUPPORT_NATIVE
 
 
 @dataclass(frozen=True)

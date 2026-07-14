@@ -10,9 +10,9 @@ import re
 from abc import ABC, abstractmethod
 from typing import Callable
 
-from scripts.cross_database_portability.constants import SUPPORT_NATIVE
-from scripts.cross_database_portability.findings import Match
-from scripts.cross_database_portability.text_helpers import find_concat_calls, format_concat_arg
+from dbt_portable.constants import SUPPORT_NATIVE
+from dbt_portable.findings import Match
+from dbt_portable.text_helpers import find_concat_calls, format_concat_arg
 
 # Jinja comment block (`{# ... #}` / `{#- ... -#}`) — content in here is prose
 # documentation, not live SQL/Jinja, but a rule's regex can't tell the

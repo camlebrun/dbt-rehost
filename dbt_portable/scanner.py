@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from scripts.cross_database_portability.constants import REPO_ROOT, SCAN_DIRS
-from scripts.cross_database_portability.findings import Finding
-from scripts.cross_database_portability.rules import (
+from dbt_portable.constants import REPO_ROOT, SCAN_DIRS
+from dbt_portable.findings import Finding
+from dbt_portable.rules import (
     INCREMENTAL_PREDICATES_RULE,
     SOURCE_DATABASE_RULE,
     build_contract_data_type_rule,
@@ -16,8 +16,8 @@ from scripts.cross_database_portability.rules import (
     build_source_external_location_rules,
     build_sql_rules,
 )
-from scripts.cross_database_portability.rules_base import Rule
-from scripts.cross_database_portability.type_probe import TypeProber
+from dbt_portable.rules_base import Rule
+from dbt_portable.type_probe import TypeProber
 
 
 @dataclass(frozen=True)

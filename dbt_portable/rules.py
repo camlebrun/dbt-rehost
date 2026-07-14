@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 
-from scripts.cross_database_portability.constants import (
+from dbt_portable.constants import (
     BIGQUERY_MACRO_AVAILABLE_NO_AUTOFIX,
     CAST_TYPE_CANDIDATES,
     SUPPORT_FORMULA_REWRITE,
@@ -26,8 +26,8 @@ from scripts.cross_database_portability.constants import (
     SUPPORT_SQLGLOT_FALLBACK,
     SUPPORT_TARGET_TERNARY,
 )
-from scripts.cross_database_portability.rules_base import ConcatRule, RegexRule, Rule
-from scripts.cross_database_portability.text_helpers import format_macro_arg, transpile_to_duckdb
+from dbt_portable.rules_base import ConcatRule, RegexRule, Rule
+from dbt_portable.text_helpers import format_macro_arg, transpile_to_duckdb
 
 BACKTICK_IDENTIFIER_RULE = RegexRule(
     # BigQuery uses backticks to quote identifiers that collide with reserved

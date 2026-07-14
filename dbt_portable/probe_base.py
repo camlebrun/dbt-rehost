@@ -17,7 +17,7 @@ from pathlib import Path
 
 import yaml
 
-from scripts.cross_database_portability.constants import REPO_ROOT
+from dbt_portable.constants import REPO_ROOT
 
 # `--target <dialect>` in this CLI means an adapter *type* (`duckdb`, `bigquery`,
 # `trino`, ...) — matching the `target.type == '<dialect>'` ternary convention
