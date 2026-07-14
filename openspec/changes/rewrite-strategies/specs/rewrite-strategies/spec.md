@@ -43,3 +43,17 @@ The system SHALL parametrize generated conditionals/dispatch logic on the dialec
 #### Scenario: Non-BigQuery pair produces a correct conditional
 - **WHEN** `coexist` is run with source dialect `snowflake` and target dialect `trino`
 - **THEN** the generated conditional dispatches on `snowflake`/`trino`, with no reference to `bigquery` or `duckdb` in the generated code
+
+### Requirement: `verify` command recompiles and diffs across all configured dialects
+The system SHALL provide a `verify` command, CI-usable, that recompiles the project against every configured dialect and exits non-zero if any dialect's compiled output has drifted from the last verified state.
+
+#### Scenario: verify is CI-usable
+- **WHEN** `dbt-portable verify` is run in a CI job against all configured dialects
+- **THEN** it exits non-zero if any configured dialect's compiled output has drifted from the last verified state, and zero otherwise
+
+### Requirement: `diff --out` persists a Markdown source-vs-fixed diff
+The system SHALL provide a `diff --out <file>` command that writes a Markdown source-vs-fixed diff to disk, not only a console-rendered diff.
+
+#### Scenario: diff produces a persisted artifact
+- **WHEN** `dbt-portable diff --out report.md` is run
+- **THEN** a Markdown file is written containing the source-vs-fixed diff, not only a console-rendered diff
