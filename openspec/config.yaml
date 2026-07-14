@@ -1,20 +1,73 @@
 schema: spec-driven
 
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+context: |
+  Project: `dbt-portable` — a pip-installable Python CLI that audits and rewrites
+  dbt SQL/YAML that isn't portable across SQL engines (source and target are both
+  configurable dialects, not just BigQuery/DuckDB). Formerly a single-project v0
+  script (`scripts/cross_database_portability.py`, hardcoded to BigQuery source /
+  DuckDB target for `dbt_fuel_project`); being rearchitected into a general package
+  usable in any dbt project. GitHub: camlebrun/dbt-portable (private).
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+  Tech stack: Python, sqlglot (canonical SQL parser/transpiler, used via its shared
+  AST — never write pairwise per-dialect-pair glue code), dbt-core as an optional
+  extra (used only for `dbt compile --no-populate-cache` probing, never a live
+  warehouse connection), rich for CLI output, PyYAML.
+
+  Initial verified dialect core: BigQuery, Snowflake, Trino, DuckDB, Postgres —
+  this is a starting verification scope, not a hardcoded limit; the dialect
+  registry stays open to anything sqlglot/dbt both support. Trino requires an
+  explicit connector (Iceberg/Hive/...) as part of its config — never assume one.
+
+  Non-negotiable architectural principles (reject any artifact/PR that violates
+  these):
+  - Type/function mappings are indexed by abstract type per dialect
+    (`{"int64": {"bigquery": ..., "snowflake": ...}}`), never by dialect pair.
+    No hand-authored per-pair mapping table, ever.
+  - Every mapping is resolved by compiling (`dbt compile --no-populate-cache`),
+    never hand-typed — see the project's ADR on type-mapping strategy.
+  - Arbitration order for fixing a non-portable expression is strict:
+    (1) dbt cross-database macro, verified via the actual compiled/dispatched
+    output, not the docs list alone; (2) sqlglot transpile, only if no macro
+    exists, verified by compiling+diffing both dialects, with Jinja `{{ }}`/
+    `{% %}` blocks masked before every sqlglot pass (sqlglot does not know Jinja
+    exists and will silently corrupt it otherwise); (3) manual hardcode, last
+    resort, empirically verified via real execution (`dbt show`/`dbt run`) when
+    the risk is a runtime value (precision, aggregate semantics), not just syntax.
+  - Every `Finding` carries an explicit `confidence` tier (`run-verified` /
+    `compile-verified` / `sqlglot-unverified`), never a single ambiguous
+    "support" flag conflating fixability with verification confidence.
+  - Detection (finding a non-portable pattern) and rewrite strategy (`migrate`
+    one-way cutover vs. `coexist` N-dialect ternary) are orthogonal — never
+    fuse them into one object the way the v0 `Rule` class did.
+  - Project/profile/dialect/connector configuration is always resolved data
+    (CLI flags, `dbt_project.yml`/`profiles.yml`), never a hardcoded constant.
+  - Custom dbt macros, if ever needed, ship as a separate versioned dbt package
+    (`packages.yml` + `dbt deps`) — never generated files copy-pasted into a
+    user's `macros/` directory. Not built until a concrete gap justifies it.
+
+  Governance is CI-enforced, not documentation-only: PRs require a linked
+  OpenSpec change, conventional commits (commitlint-checked), lint/type-check,
+  `bandit`, secret scanning, `pip-audit`, and tests. Releases are semver git
+  tags (`vX.Y.Z`, pre-releases `-rc.N`/`-beta.N`) triggering PyPI publish.
+
+rules:
+  proposal:
+    - Explicitly mark BREAKING changes — this package has real external
+      consumers of its CLI surface.
+    - List every affected capability by name; do not leave the Capabilities
+      section vague.
+  design:
+    - State which confidence tier (run-verified / compile-verified /
+      sqlglot-unverified) applies to any new dialect/pair introduced.
+    - If the design touches detection or rewrite logic, restate how it fits
+      the macro→sqlglot→hardcode arbitration order — do not introduce a
+      shortcut around it.
+    - Call out explicitly if a decision would introduce any per-dialect-pair
+      table — this is a rejected pattern, not a style nit.
+  tasks:
+    - "Order tasks by dependency, following this project's established migration sequence: packaging walking skeleton → dialect-config → type/function probing → pattern detection → rewrite strategies → rule registry, with CI/governance scaffolding layered in progressively rather than blocking the above."
+  specs:
+    - Every requirement involving a type/function mapping must state it is
+      indexed by abstract type per dialect, never by pair.
+    - Every requirement about auto-fixing must state its confidence tier and
+      which arbitration step (macro/sqlglot/hardcode) it corresponds to.
