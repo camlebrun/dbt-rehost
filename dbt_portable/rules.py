@@ -19,10 +19,10 @@ from dbt_portable.rules_base import RegexRule, Rule
 
 def _target_ternary(source_type: str, target_types: dict[str, str], coexist: bool = True) -> str:
     """YAML scalar picking the right literal: `"{{ 'a' if target.type == 'x' else 'b' }}"`,
-    with one condition per target. `coexist=False` keeps the target's literal alone."""
+    with one condition per target. `coexist=False` writes the target's literal alone."""
     if not coexist:
         (only,) = target_types.values()
-        return f"\"{{{{ '{only}' }}}}\""
+        return only
     branches = "".join(f"'{t}' if target.type == '{dialect}' else " for dialect, t in target_types.items())
     return f"\"{{{{ {branches}'{source_type}' }}}}\""
 
@@ -84,11 +84,13 @@ def build_decimal_division_rule(coexist: bool) -> Rule:
             return fixed
         return "{% if target.type != 'duckdb' %}" + m.group(0) + "{% else %}" + fixed + "{% endif %}"
 
+    # `migrate` has already replaced the macro with the SQL it renders.
+    native = r"" if coexist else r"|(?i:cast)\((?:[^(){}]|\([^(){}]*\)|\{\{[^{}]*\}\})*?\s(?i:as decimal)\)\s*/\s*[\d.]+"
     return RegexRule(
         pattern=re.compile(
-            r"(?<!CAST\()\{\{\s*dbt\.(?:safe_)?cast\([^{}]*?,\s*"
+            r"(?<!CAST\()(?:\{\{\s*dbt\.(?:safe_)?cast\([^{}]*?,\s*"
             r"(?:'decimal'|'numeric'|api\.Column\.translate_type\(['\"]numeric['\"]\))\s*\)\s*\}\}"
-            r"\s*/\s*[\d.]+",
+            r"\s*/\s*[\d.]+" + native + r")",
         ),
         kind="decimal cast immediately divided (DuckDB promotes / to DOUBLE)",
         describe=_describe,

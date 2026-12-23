@@ -9,14 +9,15 @@ For each expression, in this order and without skipping a step:
 Otherwise it is only reported.
 
 `coexist` keeps the source working next to the targets: `{% if target.type == ... %}`.
-`migrate` writes the target's version alone. Detection is the same either way.
+`migrate` writes the target's version alone, with the SQL a dbt macro renders there rather
+than the macro. Detection is the same either way.
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import sqlglot
 from sqlglot import exp
@@ -60,6 +61,8 @@ _COMPILED_FIRST = (SUPPORT_SQLGLOT_FALLBACK, SUPPORT_REGISTERED)
 #: Rendered in the source dialect and in each target that needs its own version.
 Variants = dict[str, str]
 CompileCheck = Callable[[list[Variants]], list[bool]]
+#: Jinja calls -> the SQL each renders to on the target, None if it can't be used.
+RenderCalls = Callable[[list[str]], list[str | None]]
 
 
 class NotRepresentable(Exception):
@@ -81,6 +84,8 @@ class Piece:
 
     sql: str
     variants: Variants | None = None
+    #: For a dbt macro: the call, with the author's own Jinja left as placeholders.
+    call: str | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +97,12 @@ class _Found:
     support: str
     confidence: str
     piece: Piece | None
+    #: The targets that need another version.
+    dialects: tuple[str, ...] = ()
+
+
+#: The fields of a _Found after its position.
+_Result = tuple[str, str, str, str, Piece | None, tuple[str, ...]]
 
 
 class SqlRewriter(Rule):
@@ -103,6 +114,7 @@ class SqlRewriter(Rule):
         coexist: bool = True,
         compile_check: CompileCheck | None = None,
         strategies: Iterable[Strategy] = (),
+        render_calls: RenderCalls | None = None,
     ) -> None:
         self.source = source
         self.targets = [t for t in dict.fromkeys(targets) if t != source]
@@ -113,6 +125,9 @@ class SqlRewriter(Rule):
         self._compile_check = compile_check
         self._strategies = tuple(strategies)
         self._compiled: dict[tuple[tuple[str, str], ...], bool] = {}
+        # `coexist` needs the macros themselves: they are what works everywhere.
+        self._render_calls = None if coexist else render_calls
+        self._rendered: dict[str, str | None] = {}
         self._detectors = {t: SqlDetector(source, t) for t in self.targets}
 
     # -- Rule interface --------------------------------------------------------
@@ -129,6 +144,7 @@ class SqlRewriter(Rule):
                 confidence=f.confidence,
                 start=f.start,
                 end=f.end,
+                dialects=f.dialects,
             )
             for f in self._scan(rendering)
         ]
@@ -140,7 +156,9 @@ class SqlRewriter(Rule):
         return rendering.result()
 
     def prepare(self, texts: Iterable[str]) -> None:
-        """Compile every sqlglot or registered translation these files need, all in one go."""
+        """Compile every sqlglot or registered translation these files need, all in one go.
+        For `migrate`, also render every dbt macro on the target."""
+        texts = list(texts)
         pending: dict[tuple[tuple[str, str], ...], Variants] = {}
         for text in texts:
             rendering = _Rendering(text, self)
@@ -151,6 +169,20 @@ class SqlRewriter(Rule):
                         pending[key] = found.piece.variants
         if pending and self._compile_check:
             self._compiled.update(zip(pending, self._compile_check(list(pending.values())), strict=True))
+        if not self._render_calls:
+            return
+        # Only now: a translation just accepted can be the argument of a macro.
+        found_pieces = [f.piece for text in texts for f in self._scan(_Rendering(text, self)) if f.piece]
+        calls = list(dict.fromkeys(p.call for p in found_pieces if p.call and p.call not in self._rendered))
+        if calls:
+            self._rendered.update(zip(calls, self._render_calls(calls), strict=True))
+
+    def rendered(self, call: str | None) -> str | None:
+        """The target's SQL for a macro call, or None to keep the macro."""
+        sql = self._rendered.get(call) if call else None
+        if sql is None or call is None or set(_PLACEHOLDER.findall(sql)) != set(_PLACEHOLDER.findall(call)):
+            return None
+        return sql
 
     def may_write(self, found: _Found) -> bool:
         if found.piece is None:
@@ -172,19 +204,19 @@ class SqlRewriter(Rule):
             tokens = sqlglot.tokenize(text, read=self.source)
         except SqlglotError:
             advice = "sqlglot could not read this file, check it by hand"
-            return [_Found(0, 0, "file not checked", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None)]
+            return [_Found(0, 0, "file not checked", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(self.targets))]
 
         guarded = target_guarded_spans(rendering.masked.original)
         found: list[_Found] = []
 
-        def _register(start: int, end: int, result: tuple[str, str, str, str, Piece | None] | None) -> None:
+        def _register(start: int, end: int, result: _Result | None) -> None:
             original_start = rendering.masked.original_offset(start)
             original_end = rendering.masked.original_offset(end - 1) + 1
             item = _Found(original_start, original_end, *result) if result else None
             if item and item.support in _COMPILED_FIRST and self._compile_failed(item.piece):
                 author = "sqlglot's" if item.support == SUPPORT_SQLGLOT_FALLBACK else "the registered"
                 advice = f"{author} translation does not compile on every dialect, rewrite by hand"
-                item = _Found(original_start, original_end, item.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None)
+                item = replace(item, advice=advice, support=SUPPORT_NO_MACRO, confidence=CONFIDENCE_SQLGLOT, piece=None)
             if item and inside_spans(original_start, guarded):
                 item = None
             if item:
@@ -203,35 +235,37 @@ class SqlRewriter(Rule):
 
     def _check_quotes(
         self, token: Token, text: str, rendering: _Rendering
-    ) -> tuple[str, str, str, str, Piece | None] | None:
+    ) -> _Result | None:
         quote = text[token.start]
-        detectors = self._detectors.values()
-        if token.token_type is TokenType.IDENTIFIER and any(quote in d.foreign_identifier_quotes for d in detectors):
+        foreign_names = tuple(t for t, d in self._detectors.items() if quote in d.foreign_identifier_quotes)
+        foreign_strings = tuple(t for t, d in self._detectors.items() if quote in d.foreign_string_quotes)
+        if token.token_type is TokenType.IDENTIFIER and foreign_names:
             kind = f"{quote}identifier{quote}"
             if "." in token.text or "__jinja_" in token.text:
                 advice = "quote each part of the name on its own with adapter.quote()"
-                return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None
+                return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, foreign_names
             if "snowflake" in self.targets and token.text != token.text.upper():
                 # Unquoted names are stored in upper case there, so quoting `txt`
                 # would look for a column that doesn't exist.
                 advice = "quoting makes this name case-sensitive on snowflake, rename it or quote it by hand"
-                return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None
-            piece = Piece(rendering.masked.stash("{{ adapter.quote(" + _jinja_string(token.text) + ") }}"))
-            return kind, "", SUPPORT_NATIVE, CONFIDENCE_SQLGLOT, piece
-        if token.token_type is TokenType.STRING and any(quote in d.foreign_string_quotes for d in detectors):
+                return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, foreign_names
+            call = f"adapter.quote({_jinja_string(token.text)})"
+            piece = Piece(rendering.masked.stash("{{ " + call + " }}"), call=call)
+            return kind, "", SUPPORT_NATIVE, CONFIDENCE_SQLGLOT, piece, foreign_names
+        if token.token_type is TokenType.STRING and foreign_strings:
             kind = f"string literal in {quote}"
             if "'" not in token.text and "\\" not in token.text:
-                return kind, "", SUPPORT_NATIVE, CONFIDENCE_SQLGLOT, Piece(f"'{token.text}'")
+                return kind, "", SUPPORT_NATIVE, CONFIDENCE_SQLGLOT, Piece(f"'{token.text}'"), foreign_strings
             if "__jinja_" in token.text:
-                return kind, "use single quotes", SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None
+                return kind, "use single quotes", SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, foreign_strings
             escaped = rendering.masked.stash("{{ dbt.escape_single_quotes(" + _jinja_string(token.text) + ") }}")
             macro = self._macro("escape_single_quotes")
-            return kind, "", SUPPORT_NATIVE, macro.confidence, Piece(f"'{escaped}'")
+            return kind, "", SUPPORT_NATIVE, macro.confidence, Piece(f"'{escaped}'"), foreign_strings
         return None
 
     def _check_expression(
         self, fragment: str, name: str, rendering: _Rendering
-    ) -> tuple[str, str, str, str, Piece | None] | None:
+    ) -> _Result | None:
         problems = {t: p for t, d in self._detectors.items() if (p := d.check(fragment, name))}
         if not problems:
             return None
@@ -244,8 +278,9 @@ class SqlRewriter(Rule):
             call = self._macro_call(problem.node, rendering) if writable else None
             macro = self._macro(call[0]) if call else None
             if call and macro and macro.works:
-                piece = Piece(rendering.masked.stash("{{ " + call[1] + " }}"))
-                return problem.kind, "", SUPPORT_NATIVE, macro.confidence, piece
+                template = self._macro_call(problem.node, rendering, keep_placeholders=True)
+                piece = Piece(rendering.masked.stash("{{ " + call[1] + " }}"), call=template[1] if template else None)
+                return problem.kind, "", SUPPORT_NATIVE, macro.confidence, piece, tuple(problems)
             if problem.macro not in ("cast", "safe_cast"):
                 manual = True
 
@@ -259,17 +294,18 @@ class SqlRewriter(Rule):
             if version is None:
                 if manual and problem.macro:
                     tier = self._macro(problem.macro).confidence
-                    return problem.kind, problem.advice(target), SUPPORT_MANUAL, tier, None
+                    return problem.kind, problem.advice(target), SUPPORT_MANUAL, tier, None, tuple(problems)
                 advice = p.advice(t)
                 if isinstance(p.node, exp.TryCast):
                     advice = f"{t} has no cast that returns NULL on failure, rewrite by hand"
-                return problem.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None
+                return problem.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(problems)
             variants[t], support, tier = version
             supports.add(support)
             tiers.add(tier)
         support = next(s for s in (SUPPORT_REGISTERED, SUPPORT_HARDCODED, SUPPORT_SQLGLOT_FALLBACK) if s in supports)
         # A mix is only as sure as its least verified part.
-        return problem.kind, "", support, min(tiers, key=CONFIDENCE_ORDER.index), Piece(fragment, variants)
+        confidence = min(tiers, key=CONFIDENCE_ORDER.index)
+        return problem.kind, "", support, confidence, Piece(fragment, variants), tuple(problems)
 
     def _version(self, problem: Problem, target: str, registered_only: bool) -> tuple[str, str, str] | None:
         """(SQL for `target`, support, confidence), from the first step that has one."""
@@ -306,12 +342,14 @@ class SqlRewriter(Rule):
 
     # -- dbt macros ------------------------------------------------------------
 
-    def _macro_call(self, node: exp.Expr, rendering: _Rendering) -> tuple[str, str] | None:
+    def _macro_call(
+        self, node: exp.Expr, rendering: _Rendering, keep_placeholders: bool = False
+    ) -> tuple[str, str] | None:
         """(macro name, Jinja call) for the macros whose arguments map one to one.
         The others are left to a human: a swapped argument breaks data, not the build."""
 
         def _arg(arg: exp.Expr) -> str:
-            return rendering.as_jinja(arg.sql(self.source))
+            return rendering.as_jinja(arg.sql(self.source), keep_placeholders)
 
         try:
             if isinstance(node, exp.Cast):
@@ -394,7 +432,8 @@ class _Rendering:
 
     def _piece_sql(self, piece: Piece, dialect: str | None) -> str:
         if piece.variants is None:
-            return self.as_sql(piece.sql, dialect)
+            rendered = self._rewriter.rendered(piece.call)
+            return self.masked.restore(rendered) if rendered is not None else self.as_sql(piece.sql, dialect)
         source = self._rewriter.source
         if dialect is not None:
             return self.as_sql(piece.variants.get(dialect, piece.variants[source]), dialect)
@@ -406,17 +445,18 @@ class _Rendering:
             sql += "{% elif " + _is_target([d]) + " %}" + self.as_sql(piece.variants[d], d)
         return sql + "{% else %}" + self.as_sql(piece.variants[last], last) + "{% endif %}"
 
-    def as_jinja(self, sql: str) -> str:
-        """The same SQL as a Jinja expression, to pass to a dbt macro."""
-        parts = self._jinja_parts(sql)
+    def as_jinja(self, sql: str, keep_placeholders: bool = False) -> str:
+        """The same SQL as a Jinja expression, to pass to a dbt macro. With
+        `keep_placeholders`, the author's own Jinja stays a placeholder, in the text."""
+        parts = self._jinja_parts(sql, keep_placeholders)
         if len(parts) == 1:
             return parts[0][1]
         return " ~ ".join(code if is_text or code.isidentifier() else f"({code})" for is_text, code in parts)
 
-    def _jinja_parts(self, sql: str) -> list[tuple[bool, str]]:
+    def _jinja_parts(self, sql: str, keep_placeholders: bool) -> list[tuple[bool, str]]:
         parts: list[tuple[bool, str]] = []
         text = ""
-        for chunk in self._flatten(sql):
+        for chunk in self._flatten(sql, keep_placeholders):
             if isinstance(chunk, str):
                 text += chunk
                 continue
@@ -428,7 +468,7 @@ class _Rendering:
             parts.append((True, _jinja_string(text)))
         return parts
 
-    def _flatten(self, sql: str) -> list[str | Piece]:
+    def _flatten(self, sql: str, keep_placeholders: bool) -> list[str | Piece]:
         """Plain SQL chunks and, as Pieces, bare Jinja expressions."""
         chunks: list[str | Piece] = []
         for part in _PLACEHOLDER.split(self.masked.drop_comments(sql)):
@@ -439,18 +479,23 @@ class _Rendering:
                 raw = self.masked.restore(part)
                 if not raw.startswith("{{"):
                     raise NotRepresentable(raw)
+                if keep_placeholders:
+                    chunks.append(part)
+                    continue
                 chunks.append(Piece(raw[2:-2].strip("-").strip()))
+            elif keep_placeholders and piece.call:
+                chunks.append(Piece(piece.call))
             elif piece.variants is None:
-                chunks += self._flatten(piece.sql)
+                chunks += self._flatten(piece.sql, keep_placeholders)
             elif not self._rewriter.coexist:
                 target = self._rewriter.targets[0]
-                chunks += self._flatten(piece.variants.get(target, piece.variants[self._rewriter.source]))
+                chunks += self._flatten(piece.variants.get(target, piece.variants[self._rewriter.source]), keep_placeholders)
             else:
                 source = self._rewriter.source
-                expression = self.as_jinja(piece.variants[source])
+                expression = self.as_jinja(piece.variants[source], keep_placeholders)
                 for dialect, version in piece.variants.items():
                     if dialect != source:
-                        expression = f"{self.as_jinja(version)} if {_is_target([dialect])} else {expression}"
+                        expression = f"{self.as_jinja(version, keep_placeholders)} if {_is_target([dialect])} else {expression}"
                 chunks.append(Piece(f"({expression})"))
         return chunks
 

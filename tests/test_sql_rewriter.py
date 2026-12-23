@@ -7,13 +7,14 @@ from dbt_portable.hardcoded import Hardcoded
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
 
-def rewriter(source="bigquery", targets=("duckdb",), coexist=True, broken=(), check=None):
+def rewriter(source="bigquery", targets=("duckdb",), coexist=True, broken=(), check=None, render=None):
     return SqlRewriter(
         source,
         targets,
         lambda name: Macro(name not in broken, "compile-verified"),
         coexist,
         compile_check=check or (lambda rewrites: [True] * len(rewrites)),
+        render_calls=render,
     )
 
 
@@ -151,3 +152,65 @@ def test_operator_replacing_a_call_gets_parentheses():
     sql = "regexp_contains(a, r'x') = b"
     assert fix(sql, targets=["postgres"], coexist=False) == "(a ~ 'x') = b"
     assert fix(sql, coexist=False) == "REGEXP_MATCHES(a, 'x') = b"
+
+
+def _render(calls):
+    """A dbt that only knows these macros, on DuckDB."""
+    env = {"dbt": _Dbt, "api": _Api, "adapter": _Adapter}
+    return [eval(call.replace("~", "+"), {}, env) for call in calls]  # noqa: S307 — calls built by the rewriter
+
+
+class _Adapter:
+    quote = staticmethod(lambda name: f'"{name}"')
+
+
+class _Api:
+    class Column:
+        translate_type = staticmethod(lambda name: {"string": "TEXT"}.get(name, name))
+
+
+class _Dbt:
+    type_bigint = staticmethod(lambda: "bigint")
+    safe_cast = staticmethod(lambda field, to: f"try_cast({field} as {to})")
+    cast = staticmethod(lambda field, to: f"cast({field} as {to})")
+    dateadd = staticmethod(lambda part, n, date: f"({date} + interval {n} {part})")
+
+
+@pytest.mark.parametrize(
+    ("sql", "expected"),
+    [
+        ("ifnull(safe_cast(a as int64), 0)", "COALESCE(try_cast(a as bigint), 0)"),
+        ("cast(date_add(d, interval 1 day) as string)", "cast((d + interval 1 day) as TEXT)"),
+        # The author's own Jinja has no value here: it stays where it was.
+        ("cast({{ c }} as string)", "cast({{ c }} as TEXT)"),
+        ("cast(upper({{ c }}) as string)", "cast(upper({{ c }}) as TEXT)"),
+        ("cast(if(a, {{ c }}, 1) as string)", "cast(CASE WHEN a THEN {{ c }} ELSE 1 END as TEXT)"),
+        ("`type`", '"type"'),
+    ],
+)
+def test_migrate_writes_the_sql_of_the_macro(sql, expected):
+    assert fix(sql, coexist=False, render=_render) == expected
+
+
+def test_coexist_keeps_the_macro():
+    assert fix("cast(a as string)", render=_render).startswith("{{ dbt.cast(")
+
+
+@pytest.mark.parametrize("rendered", [None, "cast(lost as TEXT)"])
+def test_migrate_keeps_a_macro_it_cannot_render(rendered):
+    fixed = fix("cast({{ c }} as string)", coexist=False, render=lambda calls: [rendered] * len(calls))
+    assert fixed == "{{ dbt.cast(c, api.Column.translate_type('string')) }}"
+
+
+def test_migrate_renders_each_macro_once_for_all_files():
+    batches = []
+
+    def _count(calls):
+        batches.append(calls)
+        return _render(calls)
+
+    migrate = rewriter(coexist=False, render=_count)
+    texts = ["select cast(a as string)", "select cast(a as string), cast(b as string)"]
+    migrate.prepare(texts)
+    assert [migrate.fix(t) for t in texts] == ["select cast(a as TEXT)", "select cast(a as TEXT), cast(b as TEXT)"]
+    assert [len(batch) for batch in batches] == [2]

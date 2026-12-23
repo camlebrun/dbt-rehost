@@ -26,6 +26,8 @@ from dbt_portable.jinja_mask import comment_spans, inside_spans, target_guarded_
 
 
 class Rule(ABC):
+    #: Set by the scanner, from the rule's RuleSpec.
+    name: str = ""
     support: str = SUPPORT_NATIVE
     confidence: str = CONFIDENCE_COMPILE
     fixable: bool = True

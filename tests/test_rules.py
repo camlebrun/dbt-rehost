@@ -33,7 +33,7 @@ def test_contract_coexist_with_several_targets():
 
 
 def test_contract_migrate_drops_the_source():
-    assert contract(coexist=False).fix("data_type: int64") == "data_type: \"{{ 'bigint' }}\""
+    assert contract(coexist=False).fix("data_type: int64") == "data_type: bigint"
 
 
 def test_contract_reads_the_source_dialects_own_literals():
@@ -96,3 +96,14 @@ def test_type_float_is_left_alone_where_decimal_drops_the_fraction():
 
     assert fix(["duckdb"]) == "{{ 'decimal' }}"
     assert fix(["duckdb", "snowflake"]) == "{{ dbt.type_float() }}"
+
+
+@pytest.mark.parametrize("value", ["x", "sum(x)", "{{ c }}"])
+def test_migrated_decimal_division_keeps_its_scale(value):
+    from dbt_portable.rules import build_decimal_division_rule
+
+    sql = f"select cast({value} as decimal) / 100.0 as y"
+    fixed = f"select CAST(cast({value} as decimal) / 100.0 AS DECIMAL(18, 6)) as y"
+    assert build_decimal_division_rule(coexist=False).fix(sql) == fixed
+    assert build_decimal_division_rule(coexist=False).fix(fixed) == fixed
+    assert build_decimal_division_rule(coexist=True).fix(sql) == sql

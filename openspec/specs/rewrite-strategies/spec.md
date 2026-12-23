@@ -1,7 +1,7 @@
 # rewrite-strategies Specification
 
 ## Purpose
-TBD - created by archiving change rewrite-strategies. Update Purpose after archive.
+How a rewrite is chosen and written, for one target or for several, and how drift is caught.
 ## Requirements
 ### Requirement: Arbitration order is strict — macro, then sqlglot, then hardcode
 For every finding the system attempts to auto-fix, it SHALL attempt resolution in this order and SHALL NOT skip a step for convenience: (1) a native dbt cross-database macro, verified via the compiled output showing which adapter-dispatched implementation was used; (2) a `sqlglot` transpile from the source to the target dialect, verified by compiling and diffing rendered output on both dialects; (3) a manually-authored hardcoded expression, used only when neither of the above succeeds, and only shipped after empirical verification (`dbt show`/`dbt run`) when the concern is a runtime value rather than syntax.

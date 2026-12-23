@@ -1,4 +1,4 @@
-"""Checks sqlglot translations by compiling them with dbt on every dialect."""
+"""Compiles SQL with dbt: to check a translation, or to see what a macro renders."""
 
 from __future__ import annotations
 
@@ -39,3 +39,16 @@ def compile_check(config: ProjectConfig, rewrites: list[dict[str, str]]) -> list
             m = re.search(rf"/\* REWRITE_START:{i} \*/(.*?)/\* REWRITE_END:{i} \*/", compiled, re.DOTALL)
             results[i] = results[i] and bool(m) and m.group(1) == rewrite.get(dialect, rewrite[source])  # type: ignore[union-attr]
     return results
+
+
+def render_calls(config: ProjectConfig, calls: list[str], dialect: str) -> list[str | None]:
+    """The SQL each Jinja call (`dbt.cast('a', ...)`) renders to on `dialect`, from one
+    `dbt compile`. None when that SQL would be read as Jinja once in a model."""
+    blocks = [f"/* CALL_START:{i} */{{{{ {call} }}}}/* CALL_END:{i} */" for i, call in enumerate(calls)]
+    compiled = compile_probe(config, _PROBE_NAME, "select 1\n" + "\n".join(blocks) + "\n", dialect, error_label="macros")
+    rendered: list[str | None] = []
+    for i in range(len(calls)):
+        m = re.search(rf"/\* CALL_START:{i} \*/(.*?)/\* CALL_END:{i} \*/", compiled, re.DOTALL)
+        sql = m.group(1).strip() if m else ""
+        rendered.append(sql if sql and not any(mark in sql for mark in ("{{", "{%", "{#")) else None)
+    return rendered

@@ -1,0 +1,55 @@
+seeds:
+  - name: raw_customers
+    config:
+      column_types:
+        customer_id: string
+        email: string
+        country: string
+        signup_date: string
+  - name: raw_orders
+    config:
+      column_types:
+        order_id: int64
+        customer_id: int64
+        status: string
+        ordered_at: timestamp
+  - name: raw_order_items
+    config:
+      column_types:
+        order_id: int64
+        product: string
+        quantity: string
+        unit_price_cents: int64
+  - name: expected_customers
+    config:
+      column_types:
+        customer_id: int64
+        email: string
+        country: string
+        signup_date: date
+        is_internal: bool
+  - name: expected_orders
+    config:
+      column_types:
+        order_id: int64
+        order_month: date
+        month_label: string
+        days_since_signup: int64
+        amount: numeric
+        products: string
+        bulk_lines: int64
+  - name: expected_monthly_revenue
+    config:
+      column_types:
+        order_month: date
+        paid_orders: int64
+        revenue: numeric
+        cancel_rate: numeric
+        median_amount: numeric
+  - name: expected_latest_orders
+    config:
+      column_types:
+        customer_id: int64
+        order_id: int64
+        order_key: string
+        return_deadline: date

@@ -1,0 +1,5 @@
+customer_id,email,country,signup_date,is_internal
+1,ana@example.com,FR,2024-01-05,true
+2,bob@shop.test,unknown,2024-01-20,false
+3,chloe@shop.test,DE,2024-02-11,false
+4,dan@shop.test,FR,,false

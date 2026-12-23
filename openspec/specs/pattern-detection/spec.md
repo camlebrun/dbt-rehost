@@ -1,7 +1,7 @@
 # pattern-detection Specification
 
 ## Purpose
-TBD - created by archiving change pattern-detection. Update Purpose after archive.
+How SQL and configuration that don't carry over to another dialect are found.
 ## Requirements
 ### Requirement: Detection is dialect-aware via a shared SQL AST, not source-dialect-specific regex
 The system SHALL detect non-portable SQL expressions by parsing them with `sqlglot` against the configured source dialect, not by matching text patterns written against one specific dialect's lexical quirks.

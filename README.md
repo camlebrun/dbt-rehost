@@ -1,7 +1,7 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-355%20passing-brightgreen)
-![coverage](https://img.shields.io/badge/coverage-93%25-brightgreen)
+![tests](https://img.shields.io/badge/tests-377%20passing-brightgreen)
+![coverage](https://img.shields.io/badge/coverage-92%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
 ![security](https://img.shields.io/badge/security-bandit-brightgreen)
@@ -60,8 +60,18 @@ From BigQuery to DuckDB, `if(a, 'x', 'y')` becomes:
 CASE WHEN a THEN 'x' ELSE 'y' END
 ```
 
-When a dbt macro does the job, both use it: `date_add(d, interval 1 day)` becomes
-`{{ dbt.dateadd('day', 1, 'd') }}`.
+When a dbt macro does the job, `coexist` uses it, and `migrate` writes the SQL it gives on the
+target. `safe_cast(q as int64)` becomes:
+
+```sql
+-- coexist
+{{ dbt.safe_cast('q', dbt.type_bigint()) }}
+-- migrate
+try_cast(q as bigint)
+```
+
+Run `migrate` once, from the original files: a second run would read the new SQL as the old
+dialect.
 
 ## Commands
 
@@ -69,7 +79,7 @@ Every command accepts `--project-dir` (default: the current directory), and `--h
 
 | Command | What it does |
 |---|---|
-| `analyze` | Write a Markdown report of what isn't portable. `--out` changes its path |
+| `analyze` | Write a report of what isn't portable, as Markdown and JSON. `--out` changes its path |
 | `coexist` | Rewrite for the source and every target. Needs `--dry-run` or `--yes` |
 | `migrate --target X` | Rewrite for one dialect. Needs `--dry-run` or `--yes` |
 | `diff --out F` | Write what `coexist` would change to a Markdown file (`--mode migrate` for the other) |
@@ -79,6 +89,9 @@ Every command accepts `--project-dir` (default: the current directory), and `--h
 | `init` | Create `dbt_portable.yml` |
 | `dialects list` | List the dialects found in `profiles.yml` |
 | `probe-types`, `probe-functions` | Refresh what each adapter renders for dbt's macros. Only needed to force it |
+
+`coexist` and `migrate` write the same report with `--report report.md`, plus the diff of each
+file. It works with `--dry-run`.
 
 `analyze`, `coexist`, `migrate` and `diff` take `--dialect-input`, `--target`, and optional
 paths to limit them to some files. `verify` keeps its reference in `.dbt_portable/verified`:
@@ -98,6 +111,19 @@ rules:
 `dbt-portable init --force` rewrites this file, `rules:` included.
 
 ## Reading the report
+
+There are two files with the same content: `.md` to read, `.json` for scripts. Both list what is
+left to do by hand first, with the reason, then each rewrite before and after.
+
+In the JSON, each entry of `findings` has a `status`: `automatic`, `if_it_compiles` (from
+`analyze`, which compiles nothing) or `manual`. For example, to make a script fail while work
+is left:
+
+```
+jq -e '.summary.by_status.manual == 0' report.json
+```
+
+`schema_version` changes when a field is renamed or removed.
 
 **Support** says whether it is fixed for you. **Confidence** says how it was checked:
 

@@ -8,7 +8,8 @@ So dbt-portable tries four steps in a fixed order, and leaves the rest to you.
 For each expression a target dialect doesn't read the way the source does:
 
 1. **dbt macro.** `dbt.dateadd`, `dbt.cast`... Used when its arguments map one to one, and
-   when what it renders is right on every dialect of the run.
+   when what it renders is right on every dialect of the run. `coexist` writes the macro;
+   `migrate` writes the SQL it renders on the target.
 2. **sqlglot translation.** Used when sqlglot understands the whole expression, reads its own
    translation back unchanged, and dbt compiles it on every dialect.
 3. **Hand-written rewrite.** Used only with the recorded result of a real execution. There is
@@ -20,7 +21,8 @@ If a step has no answer for one of the targets, nothing is written for that expr
 reported.
 
 YAML is different: `properties.yml` can't use the `dbt.*` macros. Contract and seed types are
-written as a `target.type` condition, with the types each adapter really renders.
+written with the types each adapter really renders: as a `target.type` condition by `coexist`,
+plainly by `migrate`.
 
 ## What the report says
 

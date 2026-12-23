@@ -1,0 +1,5 @@
+customer_id,email,country,signup_date
+1, Ana@Example.com ,fr,2024-01-05
+2,bob@shop.test,,2024-01-20
+3,chloe@shop.test,de,2024-02-11
+4,dan@shop.test,FR,not a date

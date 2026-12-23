@@ -1,7 +1,7 @@
 # dialect-config Specification
 
 ## Purpose
-TBD - created by archiving change dialect-config. Update Purpose after archive.
+How the dbt project, its profile and its dialects are found, without any hardcoded project or dialect.
 ## Requirements
 ### Requirement: Project root is resolved, never hardcoded
 The system SHALL resolve the target dbt project's root directory from a `--project-dir` CLI option (default: current working directory), consistent with `dbt`'s own CLI convention, instead of a hardcoded path constant.

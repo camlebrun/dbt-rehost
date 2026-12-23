@@ -1,0 +1,48 @@
+models:
+  - name: fct_orders
+    data_tests:
+      - matches_expected:
+          arguments:
+            expected: ref('expected_orders')
+            key: order_id
+            columns: [order_month, month_label, days_since_signup, amount, products, bulk_lines]
+    config:
+      contract:
+        enforced: true
+      on_schema_change: append_new_columns
+    columns:
+      - name: order_id
+        data_type: int64
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_type: int64
+      - name: status
+        data_type: string
+      - name: order_date
+        data_type: date
+      - name: order_month
+        data_type: date
+      - name: month_label
+        data_type: string
+      - name: days_since_signup
+        data_type: int64
+      - name: amount
+        data_type: numeric
+      - name: products
+        data_type: string
+      - name: bulk_lines
+        data_type: int64
+  - name: monthly_revenue
+    data_tests:
+      - matches_expected:
+          arguments:
+            expected: ref('expected_monthly_revenue')
+            key: order_month
+            columns: [paid_orders, revenue, cancel_rate, median_amount]
+  - name: latest_orders
+    data_tests:
+      - matches_expected:
+          arguments:
+            expected: ref('expected_latest_orders')
+            key: customer_id
+            columns: [order_id, order_key, return_deadline]

@@ -5,7 +5,7 @@ type_probe.py and function_probe.py). The dbt project comes from `--project-dir`
 (default: cwd), never hardcoded (see project.py).
 
 Subcommands:
-  analyze         Write a Markdown report of what isn't portable.
+  analyze         Write a report of what isn't portable, as Markdown and JSON.
   coexist         Rewrite so that the source and every target dialect keep working.
   migrate         Rewrite for one target dialect only, dropping the source.
   diff            Write what coexist or migrate would change to a Markdown file.
@@ -39,7 +39,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from dbt_portable import contract_consistency, verify
+from dbt_portable import audit, contract_consistency, verify
 from dbt_portable.builtin_rules import BUILTIN_RULES
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
@@ -48,6 +48,7 @@ from dbt_portable.constants import (
     SUPPORT_NO_MACRO,
     TYPE_MAP_CACHE_PATH,
 )
+from dbt_portable.findings import Finding
 from dbt_portable.function_probe import FUNCTION_CANDIDATES, FunctionProber
 from dbt_portable.project import (
     CONFIG_FILENAME,
@@ -101,21 +102,25 @@ def cmd_analyze(config: ProjectConfig, out: Path, paths: list[Path] | None, sour
     else:
         reporter.console.print("[green]No non-portable SQL found.[/green]")
 
-    reporter.write_report(out, files, findings)
-    reporter.analyze_summary(out, files, findings)
+    report = audit.build(
+        command="analyze", project_dir=config.project_dir, source=source, targets=targets, files=files, findings=findings
+    )
+    markdown, _ = audit.write(out, report)
+    reporter.analyze_summary(markdown, files, findings)
     return 0
 
 
 def compute_changes(
     config: ProjectConfig, source: str, targets: list[str], coexist: bool, paths: list[Path] | None
-) -> tuple[list[tuple[Path, str, str]], int]:
-    """((path, original, updated) for each file to change, findings left to a human)"""
+) -> tuple[audit.Changes, list[Path], list[Finding]]:
+    """((path, original, updated) for each file to change, files scanned, findings).
+    Nothing is on disk yet, so the findings are those of the original files."""
     scanner = Scanner(build_file_groups(config, targets, coexist, source), config.project_dir)
     changed = scanner.fix_all(paths)
     files, findings = scanner.collect_findings(paths)
-    manual = sum(f.support in (SUPPORT_MANUAL, SUPPORT_NO_MACRO) for f in findings)
     if not _checks_contracts(source, targets):
-        return changed, manual
+        return changed, files, findings
+    findings.extend(contract_consistency.collect(_model_sql_files(config, files), config.project_dir / "macros"))
 
     # Nothing is on disk yet: contract_consistency has to work on the pending text, or
     # whichever is written second to the same file would undo the first.
@@ -126,19 +131,39 @@ def compute_changes(
     ):
         original_by_path.setdefault(path, original)
         updated_by_path[path] = updated
-    return [(path, original_by_path[path], updated) for path, updated in updated_by_path.items()], manual
+    return [(path, original_by_path[path], updated) for path, updated in updated_by_path.items()], files, findings
 
 
 def cmd_rewrite(
-    config: ProjectConfig, source: str, targets: list[str], coexist: bool, apply: bool, paths: list[Path] | None
+    config: ProjectConfig,
+    source: str,
+    targets: list[str],
+    coexist: bool,
+    apply: bool,
+    paths: list[Path] | None,
+    report_path: Path | None = None,
 ) -> int:
     reporter = Reporter(config.project_dir)
-    changed, manual = compute_changes(config, source, targets, coexist, paths)
+    changed, files, findings = compute_changes(config, source, targets, coexist, paths)
     for path, original, updated in changed:
         reporter.render_diff(path, original, updated)
         if apply:
             path.write_text(updated, encoding="utf-8")
+    manual = sum(f.support in (SUPPORT_MANUAL, SUPPORT_NO_MACRO) for f in findings)
     reporter.fix_summary(len(changed), apply, manual_findings=manual)
+    if report_path:
+        report = audit.build(
+            command="coexist" if coexist else "migrate",
+            project_dir=config.project_dir,
+            source=source,
+            targets=targets,
+            files=files,
+            findings=findings,
+            changes=changed,
+            applied=apply,
+        )
+        markdown, data = audit.write(report_path, report)
+        reporter.console.print(f"[bold]Report written to:[/bold] {escape(str(markdown))} and {escape(data.name)}")
     return 0
 
 
@@ -146,7 +171,7 @@ def cmd_diff(
     config: ProjectConfig, out: Path, source: str, targets: list[str], coexist: bool, paths: list[Path] | None
 ) -> int:
     reporter = Reporter(config.project_dir)
-    changed, _ = compute_changes(config, source, targets, coexist, paths)
+    changed, _, _ = compute_changes(config, source, targets, coexist, paths)
     mode = "coexist" if coexist else "migrate"
     reporter.write_diff(out, f"dbt-portable {mode}: {source} to {', '.join(targets)}", changed)
     reporter.console.print(f"[bold]{len(changed)}[/bold] file(s) would change. Diff written to: {out}")
@@ -365,6 +390,11 @@ def _add_write_arguments(parser: argparse.ArgumentParser) -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="Print the proposed diff without writing to disk.")
     mode.add_argument("--yes", action="store_true", help="Write the rewritten files to disk.")
+    parser.add_argument(
+        "--report",
+        type=Path,
+        help="Also write a full report, as Markdown and as JSON (report.md gives report.json too). Works with --dry-run",
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -415,7 +445,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--out",
         type=Path,
         default=None,
-        help="Path to write the Markdown report (default: <project-dir>/docs/cross_database_portability.md)",
+        help="Path of the report, written as Markdown and as JSON (default: <project-dir>/docs/cross_database_portability.md)",
     )
     _add_targets_argument(analyze_parser)
     _add_dialect_input_argument(analyze_parser)
@@ -569,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
                 return cmd_analyze(config, out, paths, source, targets)
             if args.command == "diff":
                 return cmd_diff(config, args.out, source, targets, args.mode == "coexist", paths)
-            return cmd_rewrite(config, source, targets, args.command == "coexist", args.yes, paths)
+            return cmd_rewrite(config, source, targets, args.command == "coexist", args.yes, paths, args.report)
         if args.command == "verify":
             return cmd_verify(config, args.dialects, args.update)
         if args.command == "probe-types":
