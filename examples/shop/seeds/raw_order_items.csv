@@ -1,0 +1,11 @@
+order_id,product,quantity,unit_price_cents
+100,mug,2,1250
+100,tea,1,799
+101,tea,3,799
+102,mug,1,1250
+103,lamp,1,4999
+103,mug,1,1250
+104,tea,n/a,799
+104,lamp,2,4999
+105,mug,4,1250
+106,tea,1,799

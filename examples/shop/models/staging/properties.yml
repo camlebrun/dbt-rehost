@@ -1,0 +1,8 @@
+models:
+  - name: stg_customers
+    data_tests:
+      - matches_expected:
+          arguments:
+            expected: ref('expected_customers')
+            key: customer_id
+            columns: [email, country, signup_date, is_internal]

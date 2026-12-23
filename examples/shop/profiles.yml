@@ -1,0 +1,15 @@
+shop:
+  target: duckdb
+  outputs:
+    bigquery:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('SHOP_BQ_PROJECT', 'set-SHOP_BQ_PROJECT') }}"
+      dataset: "{{ env_var('SHOP_BQ_DATASET', 'dbt_portable_shop') }}"
+      location: EU
+      threads: 4
+      maximum_bytes_billed: 100000000 # 100 MB: far more than these seeds
+    duckdb:
+      type: duckdb
+      path: shop.duckdb
+      threads: 4
