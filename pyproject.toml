@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
 name = "dbt-portable"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Audit and fix dbt SQL/YAML that isn't portable across warehouse dialects."
 readme = "README.md"
 license = { text = "MIT" }
@@ -39,6 +39,10 @@ dev = [
 
 [project.scripts]
 dbt-portable = "dbt_portable.cli:main"
+
+# From the git tag: releasing is only pushing a tag.
+[tool.hatch.version]
+source = "vcs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["dbt_portable"]
