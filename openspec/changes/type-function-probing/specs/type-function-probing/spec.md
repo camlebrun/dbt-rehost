@@ -41,3 +41,14 @@ The system SHALL distinguish, per probed type/function/dialect, whether correctn
 #### Scenario: Precision-sensitive type only compile-checked
 - **WHEN** a numeric/float type mapping has only been confirmed to compile, not measured for precision loss via real execution
 - **THEN** its confidence tier is `compile-verified`, not `run-verified`
+
+#### Scenario: Execution evidence does not outlive what it verified
+- **WHEN** a `run-verified` mapping is re-probed and the adapter version or the rendered output has changed
+- **THEN** its confidence tier goes back to `compile-verified`
+
+### Requirement: The verified dialect core includes ClickHouse
+The system SHALL ship probed mappings for BigQuery, Snowflake, Trino (Iceberg), DuckDB, Postgres and ClickHouse, indexed by abstract type per dialect, never by pair.
+
+#### Scenario: Probing ClickHouse with no reachable server
+- **WHEN** types are probed for a ClickHouse profile whose server is unreachable
+- **THEN** the probe compiles successfully and every mapping is `compile-verified`

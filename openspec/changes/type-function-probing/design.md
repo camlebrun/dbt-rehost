@@ -5,11 +5,11 @@ Network-backed adapters (Trino, Snowflake, ...) need `--no-populate-cache` on `d
 ## Goals / Non-Goals
 
 **Goals:**
-- Support an initial verified core of five dialects — BigQuery, Snowflake, Trino, DuckDB, Postgres — as source *or* target, including non-BigQuery-anchored pairs, without hand-writing pairwise mapping tables.
+- Support an initial verified core of six dialects — BigQuery, Snowflake, Trino, DuckDB, Postgres, ClickHouse — as source *or* target, including non-BigQuery-anchored pairs, without hand-writing pairwise mapping tables.
 - Make every probed mapping carry an explicit, honest confidence tier.
 
 **Non-Goals:**
-- Full empirical (run-verified) validation of all ordered dialect pairs in this change. Cost is uneven (BigQuery/Snowflake/Trino need live credentials or a cluster; DuckDB/Postgres don't) — this change establishes the mechanism and tiering, not a completed matrix.
+- Full empirical (run-verified) validation of all ordered dialect pairs in this change. Cost is uneven (BigQuery/Snowflake/Trino need live credentials or a cluster; DuckDB/Postgres/ClickHouse don't) — this change establishes the mechanism and tiering, not a completed matrix.
 - Standing up live infrastructure (a Trino cluster, a Snowflake trial account) this project doesn't already have access to.
 
 ## Decisions
@@ -25,12 +25,22 @@ Network-backed adapters (Trino, Snowflake, ...) need `--no-populate-cache` on `d
 ## Risks / Trade-offs
 
 - [Risk] A hardcoded (manual) fallback's correctness can silently drift if `sqlglot` or an adapter package changes behavior on upgrade. → Mitigation: reuse the existing adapter-version cache-invalidation pattern (`probe_base.py::_adapter_version`) to force re-verification on version bumps.
-- [Risk] Empirical (run-verified) confidence is only achievable for dialects with real infrastructure access, which is uneven across the five targets. → Mitigation: confidence tier is per-(type/function, source, target) and always reported honestly.
+- [Risk] Empirical (run-verified) confidence is only achievable for dialects with real infrastructure access, which is uneven across the six targets. → Mitigation: confidence tier is per-(type/function, source, target) and always reported honestly.
 
-## Open Questions
+## Resolved Questions
 
-- Exactly which of {BigQuery, Snowflake, Trino, Postgres, DuckDB} the maintainer has real run-verifiable access to (live credentials/cluster) today — needed before scoping run-verified vs. compile-only-accepted tasks for each dialect. **Do not guess — ask before scoping task 1.5.**
-- Which concrete Trino connector(s) to verify against for this change's own probing work.
+Test level per dialect, i.e. the highest confidence tier its mappings can reach:
+
+| Dialect | Test level | How |
+|---|---|---|
+| DuckDB | `run-verified` | local, in-process |
+| Postgres | `run-verified` | local Docker container |
+| ClickHouse | `run-verified` | local Docker container |
+| BigQuery | `run-verified` | maintainer's own project |
+| Snowflake | `compile-verified`, then `run-verified` during a trial | 30-day trial account, opened for `rewrite-strategies` |
+| Trino | `compile-verified` | Iceberg connector, no cluster |
+
+These are ceilings, not results: every entry stays `compile-verified` until an execution check is recorded for it. Snowflake emulators (fakesnow) never count as `run-verified`, because they accept SQL that Snowflake rejects.
 
 ## Migration Plan
 

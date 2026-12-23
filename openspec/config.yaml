@@ -13,10 +13,20 @@ context: |
   extra (used only for `dbt compile --no-populate-cache` probing, never a live
   warehouse connection), rich for CLI output, PyYAML.
 
-  Initial verified dialect core: BigQuery, Snowflake, Trino, DuckDB, Postgres —
+  Initial verified dialect core: BigQuery, Snowflake, Trino, DuckDB, Postgres,
+  ClickHouse —
   this is a starting verification scope, not a hardcoded limit; the dialect
   registry stays open to anything sqlglot/dbt both support. Trino requires an
   explicit connector (Iceberg/Hive/...) as part of its config — never assume one.
+
+  Test level per dialect (highest confidence tier its mappings can reach):
+  - DuckDB, Postgres, ClickHouse: run-verified, executed locally (Docker for
+    Postgres and ClickHouse).
+  - BigQuery: run-verified, on the maintainer's own project.
+  - Snowflake: compile-verified; run-verified only while a trial account is open
+    (30 days, so open it for `rewrite-strategies`, not before). Emulators such as
+    fakesnow never count as run-verified: they accept SQL Snowflake rejects.
+  - Trino: compile-verified, probed with the Iceberg connector.
 
   Non-negotiable architectural principles (reject any artifact/PR that violates
   these):

@@ -7,7 +7,7 @@ Every abstract type/function mapping the tool uses is resolved by compiling, nev
 - The `Prober` cache key extends to `(dialect, adapter_package_version, connector)`, connector optional and only meaningful for Trino.
 - `--no-populate-cache` is confirmed unconditional in `compile_probe()` for every dialect, with a regression test.
 - Cached probe entries gain a `confidence` field (`run-verified` / `compile-verified`), defaulting to `compile-verified` unless a real-execution check has been recorded.
-- `CAST_TYPE_CANDIDATES`-style abstract-type indexing is confirmed to generalize cleanly to five dialects, with no pairwise entries introduced anywhere.
+- `CAST_TYPE_CANDIDATES`-style abstract-type indexing is confirmed to generalize cleanly to six dialects (ClickHouse included), with no pairwise entries introduced anywhere.
 
 ## Capabilities
 
