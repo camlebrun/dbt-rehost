@@ -129,14 +129,17 @@ def cmd_fix(config: ProjectConfig, apply: bool, paths: list[Path] | None, target
 
 def cmd_probe_types(config: ProjectConfig, target: str, dialect_input: str) -> int:
     reporter = Reporter(config.project_dir)
-    input_types, target_types = TypeProber(config).get_pair(dialect_input, target, force=True)
+    prober = TypeProber(config)
+    input_types, target_types = prober.get_pair(dialect_input, target, force=True)
+    input_confidence, target_confidence = prober.confidence(dialect_input), prober.confidence(target)
 
     table = Table(title=f"Probed types: {dialect_input} <-> {target}", show_lines=True)
     table.add_column("Abstract type", style="cyan")
     table.add_column(dialect_input, style="yellow")
     table.add_column(target, style="green")
+    table.add_column(f"Confidence ({dialect_input} / {target})", style="magenta")
     for name in CAST_TYPE_CANDIDATES:
-        table.add_row(name, input_types[name], target_types[name])
+        table.add_row(name, input_types[name], target_types[name], f"{input_confidence[name]} / {target_confidence[name]}")
     reporter.console.print(table)
     reporter.console.print(
         "[dim]Note: 'float64' isn't actually probed like the other rows above — "
@@ -156,19 +159,23 @@ def cmd_probe_types(config: ProjectConfig, target: str, dialect_input: str) -> i
 
 def cmd_probe_functions(config: ProjectConfig, target: str, dialect_input: str) -> int:
     reporter = Reporter(config.project_dir)
-    input_functions, target_functions = FunctionProber(config).get_pair(dialect_input, target, force=True)
+    prober = FunctionProber(config)
+    input_functions, target_functions = prober.get_pair(dialect_input, target, force=True)
+    input_confidence, target_confidence = prober.confidence(dialect_input), prober.confidence(target)
 
     table = Table(title=f"Probed functions: {dialect_input} <-> {target}", show_lines=True)
     table.add_column("Macro", style="cyan")
     table.add_column(f"{dialect_input} (dbt macro)", style="yellow")
     table.add_column(f"{target} (dbt macro)", style="green")
     table.add_column(f"{target} (sqlglot)", style="magenta")
+    table.add_column(f"Confidence ({dialect_input} / {target})", style="blue")
     for name in FUNCTION_CANDIDATES:
         table.add_row(
             name,
             input_functions[name].get("dbt_macro", ""),
             target_functions[name].get("dbt_macro", ""),
             target_functions.get(name, {}).get("sqlglot", ""),
+            f"{input_confidence[name]} / {target_confidence[name]}",
         )
     reporter.console.print(table)
     reporter.console.print(f"[bold]Cache written to:[/bold] {FUNCTION_MAP_CACHE_PATH}")

@@ -37,7 +37,7 @@ The system SHALL require an explicit connector identifier (e.g. `iceberg`, `hive
 - **THEN** the system treats them as distinct cache entries and does not reuse one's probed results for the other
 
 ### Requirement: Dialect registry is open, not a fixed list of five
-The system SHALL NOT reject or special-case a dialect solely because it is outside the initial verification set (BigQuery, Snowflake, Trino, DuckDB, Postgres) — any dialect supported by both `sqlglot` and the user's installed dbt adapter SHALL be usable, with confidence tiering (see `type-function-probing`) reflecting how much verification has actually been done for it.
+The system SHALL NOT reject or special-case a dialect solely because it is outside the initial verification set (BigQuery, Snowflake, Trino, DuckDB, Postgres, ClickHouse) — any dialect supported by both `sqlglot` and the user's installed dbt adapter SHALL be usable, with confidence tiering (see `type-function-probing`) reflecting how much verification has actually been done for it.
 
 #### Scenario: Unverified dialect is usable but honestly labeled
 - **WHEN** a user requests a dialect outside the five initially verified ones

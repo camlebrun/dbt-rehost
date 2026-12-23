@@ -11,6 +11,12 @@ SCAN_DIRS = ["models", "macros"]
 TYPE_MAP_CACHE_PATH = PACKAGE_ROOT / "type_map.json"
 FUNCTION_MAP_CACHE_PATH = PACKAGE_ROOT / "function_map.json"
 
+# How a probed mapping was verified. `dbt compile` proves what an adapter renders,
+# not that the warehouse accepts it or computes the right value — only real
+# execution (`dbt show`/`dbt run`) earns CONFIDENCE_RUN.
+CONFIDENCE_COMPILE = "compile-verified"
+CONFIDENCE_RUN = "run-verified"
+
 # Per-provider support levels shown in the "Support" column of the CLI table and report.
 SUPPORT_NATIVE = "native macro — all adapters, auto-fixed"
 SUPPORT_MANUAL = "macro available — manual rewrite (arg order varies by adapter)"

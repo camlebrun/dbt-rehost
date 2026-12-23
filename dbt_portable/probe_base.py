@@ -16,9 +16,11 @@ import json
 # below) is the safe form bandit itself recommends over shell invocation.
 import subprocess  # nosec B404
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from dbt_portable.constants import CONFIDENCE_COMPILE, CONFIDENCE_RUN
 from dbt_portable.project import ProjectConfig
 
 
@@ -85,6 +87,10 @@ class Prober(ABC):
     otherwise call `_probe(dialect)` and write back. `get_pair` shares one
     cache load across both dialects — the "double run" (one `_probe` call per
     dialect) is real, redundant cache I/O isn't.
+
+    Each entry also stores a `confidence` tier per probed name, next to the
+    mapping rather than inside it. Everything starts `compile-verified`;
+    `record_run_verified` is the only way up.
     """
 
     #: JSON key each entry's probed result is stored under (e.g. "types"/"functions").
@@ -111,14 +117,47 @@ class Prober(ABC):
     def _get(self, dialect: str, cache: dict, force: bool) -> dict:
         cache_key = self.config.cache_key(dialect)
         current_version = _adapter_version(dialect)
-        entry = cache.get(cache_key)
-        if not force and entry and entry.get("adapter_version") == current_version:
+        entry: dict = cache.get(cache_key) or {}
+        # An entry without `confidence` predates the tiering: re-probe it, never
+        # guess a tier for it.
+        is_current = entry.get("adapter_version") == current_version and "confidence" in entry
+        if is_current and not force:
             return entry[self.result_key]
 
         result = self._probe(dialect)
-        cache[cache_key] = {"adapter_version": current_version, self.result_key: result}
+        previous: dict = entry if is_current else {self.result_key: {}, "confidence": {}}
+        cache[cache_key] = {
+            "adapter_version": current_version,
+            "confidence": {
+                # Execution evidence survives a forced re-probe only if the same
+                # adapter version still renders exactly the same thing.
+                name: previous["confidence"].get(name, CONFIDENCE_COMPILE)
+                if previous[self.result_key].get(name) == value
+                else CONFIDENCE_COMPILE
+                for name, value in result.items()
+            },
+            self.result_key: result,
+        }
         self._save_cache(cache)
         return result
+
+    def confidence(self, dialect: str) -> dict[str, str]:
+        """Confidence tier per probed name for `dialect` (probes it if needed)."""
+        cache = self._load_cache()
+        self._get(dialect, cache, force=False)
+        return cache[self.config.cache_key(dialect)]["confidence"]
+
+    def record_run_verified(self, dialect: str, names: Iterable[str]) -> None:
+        """Mark `names` as confirmed by real execution on `dialect`. Call this only
+        after a `dbt show`/`dbt run` checked the actual value, not just a compile."""
+        names = list(names)
+        cache = self._load_cache()
+        result = self._get(dialect, cache, force=False)
+        unknown = sorted(set(names) - set(result))
+        if unknown:
+            raise ValueError(f"Not probed for dialect '{dialect}': {', '.join(unknown)}")
+        cache[self.config.cache_key(dialect)]["confidence"].update(dict.fromkeys(names, CONFIDENCE_RUN))
+        self._save_cache(cache)
 
     def get_pair(self, source_dialect: str, target_dialect: str, force: bool = False) -> tuple[dict, dict]:
         cache = self._load_cache()
