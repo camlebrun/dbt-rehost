@@ -10,34 +10,27 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 
-from dbt_portable.constants import SUPPORT_NATIVE
+from dbt_portable.constants import CONFIDENCE_COMPILE, SUPPORT_NATIVE
 from dbt_portable.findings import Match
+from dbt_portable.jinja_mask import comment_spans, inside_spans, target_guarded_spans
 from dbt_portable.text_helpers import find_concat_calls, format_concat_arg
 
-# Jinja comment block (`{# ... #}` / `{#- ... -#}`) — content in here is prose
-# documentation, not live SQL/Jinja, but a rule's regex can't tell the
-# difference (e.g. backtick-quoted words in a docstring look identical to a
-# BigQuery backtick-quoted identifier to BACKTICK_IDENTIFIER_RULE). Confirmed
-# this actually corrupted a real file: `fix --yes` on macros/export_to_parquet.sql
-# rewrote backtick-quoted prose (`` `MicrobatchModelRunner` ``, `` `GLOBAL_FLAGS` ``,
-# even the literal word `False`) into `{{ adapter.quote('...') }}` calls inside
-# its docstring. Every Rule now skips a match whose start position falls
-# inside a comment span — enforced once here (RegexRule.find/fix, ConcatRule.
-# find/fix), not per-rule, so no future rule can reintroduce the same defect.
-JINJA_COMMENT_PATTERN = re.compile(r"\{#-?.*?-?#\}", re.DOTALL)
-
-
-def _comment_spans(text: str) -> list[tuple[int, int]]:
-    return [(m.start(), m.end()) for m in JINJA_COMMENT_PATTERN.finditer(text)]
-
-
-def _inside_spans(pos: int, spans: list[tuple[int, int]]) -> bool:
-    return any(start <= pos < end for start, end in spans)
+# Neither Jinja comments nor SQL already dispatched on `target.type` are ever
+# matched. A docstring's backticked words look exactly like BigQuery identifiers
+# (`fix` once corrupted a real macro's docstring that way), and rewriting inside an
+# already-fixed block would nest a second ternary. Enforced once here, not per rule,
+# so no future rule can reintroduce either defect.
 
 
 class Rule(ABC):
     support: str = SUPPORT_NATIVE
+    confidence: str = CONFIDENCE_COMPILE
     fixable: bool = True
+    #: True for the rare rule that repairs the inside of a `target.type` block.
+    inside_guard: bool = False
+
+    def _skipped_spans(self, text: str) -> list[tuple[int, int]]:
+        return comment_spans(text) + ([] if self.inside_guard else target_guarded_spans(text))
 
     @abstractmethod
     def find(self, text: str) -> list[Match]: ...
@@ -65,6 +58,9 @@ class RegexRule(Rule):
         idempotent_marker: str | Callable[[re.Match], str] | None = None,
         lookbehind: int = 80,
         already_fixed: Callable[[str, re.Match], bool] | None = None,
+        confidence: str = CONFIDENCE_COMPILE,
+        applies: Callable[[re.Match], bool] | None = None,
+        inside_guard: bool = False,
     ) -> None:
         self.pattern = pattern
         self._kind = kind
@@ -82,6 +78,10 @@ class RegexRule(Rule):
         # DOUBLE_QUOTED_LITERAL_RULE, which has two independent already-fixed
         # sources with different marker text).
         self._already_fixed_override = already_fixed
+        self.confidence = confidence
+        # Condition a regex can't express: no match at all when it says no.
+        self._applies = applies
+        self.inside_guard = inside_guard
 
     def _kind_of(self, m: re.Match) -> str:
         return self._kind(m) if callable(self._kind) else self._kind
@@ -103,9 +103,11 @@ class RegexRule(Rule):
 
     def find(self, text: str) -> list[Match]:
         matches = []
-        comment_spans = _comment_spans(text)
+        skipped = self._skipped_spans(text)
         for m in self.pattern.finditer(text):
-            if _inside_spans(m.start(), comment_spans):
+            if inside_spans(m.start(), skipped):
+                continue
+            if self._applies and not self._applies(m):
                 continue
             if self.fixable and self._already_fixed(text, m):
                 continue
@@ -117,6 +119,9 @@ class RegexRule(Rule):
                     macro=self.describe(m),
                     kind=self._kind_of(m),
                     support=self.support,
+                    confidence=self.confidence,
+                    start=m.start(),
+                    end=m.end(),
                 )
             )
         return matches
@@ -125,10 +130,10 @@ class RegexRule(Rule):
         if not self.fixable:
             return text
 
-        comment_spans = _comment_spans(text)
+        skipped = self._skipped_spans(text)
 
         def _sub(m: re.Match) -> str:
-            if _inside_spans(m.start(), comment_spans) or self._already_fixed(text, m):
+            if inside_spans(m.start(), skipped) or self._already_fixed(text, m):
                 return m.group(0)
             return self.replacement(m)
 
@@ -150,9 +155,9 @@ class ConcatRule(Rule):
 
     def find(self, text: str) -> list[Match]:
         matches = []
-        comment_spans = _comment_spans(text)
+        skipped = self._skipped_spans(text)
         for start, end, args in find_concat_calls(text):
-            if _inside_spans(start, comment_spans):
+            if inside_spans(start, skipped):
                 continue
             lineno = text.count("\n", 0, start) + 1
             matches.append(
@@ -162,13 +167,16 @@ class ConcatRule(Rule):
                     macro=self._describe(args),
                     kind=self.kind,
                     support=self.support,
+                    confidence=self.confidence,
+                    start=start,
+                    end=end,
                 )
             )
         return matches
 
     def fix(self, text: str) -> str:
-        comment_spans = _comment_spans(text)
-        calls = [c for c in find_concat_calls(text) if not _inside_spans(c[0], comment_spans)]
+        skipped = self._skipped_spans(text)
+        calls = [c for c in find_concat_calls(text) if not inside_spans(c[0], skipped)]
         if not calls:
             return text
         # Rewrite back-to-front so earlier spans' character offsets stay valid.

@@ -16,10 +16,17 @@ FUNCTION_MAP_CACHE_PATH = PACKAGE_ROOT / "function_map.json"
 # execution (`dbt show`/`dbt run`) earns CONFIDENCE_RUN.
 CONFIDENCE_COMPILE = "compile-verified"
 CONFIDENCE_RUN = "run-verified"
+# Only sqlglot's word for it, or a hand-written formula: nothing was compiled.
+CONFIDENCE_SQLGLOT = "sqlglot-unverified"
+
+# Weakest first: a finding is only as sure as its least verified side.
+CONFIDENCE_ORDER = (CONFIDENCE_SQLGLOT, CONFIDENCE_COMPILE, CONFIDENCE_RUN)
 
 # Per-provider support levels shown in the "Support" column of the CLI table and report.
 SUPPORT_NATIVE = "native macro — all adapters, auto-fixed"
 SUPPORT_MANUAL = "macro available — manual rewrite (arg order varies by adapter)"
+SUPPORT_NO_MACRO = "no macro — manual rewrite"
+SUPPORT_CONFIG_WARNING = "configuration warning — not auto-fixed"
 SUPPORT_SQLGLOT_FALLBACK = "no macro — sqlglot fallback (bigquery native, duckdb transpiled), auto-fixed"
 SUPPORT_TARGET_TERNARY = (
     "target.type ternary — auto-fixed (dbt.* cross-database macros are not available "
@@ -117,31 +124,4 @@ MACRO_REFERENCE: dict[str, str] = {
     "datediff(first_date, second_date, datepart)": "Difference between two dates (second_date - first_date)",
     "date_trunc(datepart, date)": "Truncates a timestamp to the given datepart",
     "last_day(date, datepart)": "Last day for a given date and datepart",
-}
-
-# BigQuery functions that DO have a native dbt cross-database macro, but whose
-# argument order/shape is too varied to safely auto-rewrite with a regex (unlike
-# cast/date_diff/date_add/date_sub/concat, all of which have a dedicated Rule).
-# Detected for the `analyze` report only — `fix` does not rewrite these; a human
-# must apply the macro from MACRO_REFERENCE.
-BIGQUERY_MACRO_AVAILABLE_NO_AUTOFIX: dict[str, str] = {
-    "MD5": "dbt.hash(field)",
-    "LENGTH": "dbt.length(expression)",
-    "STRPOS": (
-        "dbt.position(substring_text, string_text) — note: dbt arg order is "
-        "(substring, string), BigQuery STRPOS is (string, substring)"
-    ),
-    "REPLACE": "dbt.replace(field, old_chars, new_chars)",
-    "RIGHT": "dbt.right(string_text, length_expression)",
-    "SPLIT": "dbt.split_part(string_text, delimiter_text, part_number)",
-    "STRING_AGG": "dbt.listagg(measure, delimiter_text, order_by_clause, limit_num)",
-    "LOGICAL_OR": "dbt.bool_or(expression)",
-    "ANY_VALUE": "dbt.any_value(expression)",
-    "CURRENT_TIMESTAMP": "dbt.current_timestamp()",
-    "ARRAY_CONCAT": "dbt.array_concat(array_1, array_2)",
-    "DATE_TRUNC": (
-        "dbt.date_trunc(datepart, date) — note: dbt arg order is (datepart, date), "
-        "BigQuery DATE_TRUNC is (date, datepart)"
-    ),
-    "LAST_DAY": "dbt.last_day(date, datepart)",
 }

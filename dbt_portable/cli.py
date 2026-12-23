@@ -48,7 +48,13 @@ from rich.console import Console
 from rich.table import Table
 
 from dbt_portable import contract_consistency
-from dbt_portable.constants import CAST_TYPE_CANDIDATES, FUNCTION_MAP_CACHE_PATH, SUPPORT_MANUAL, TYPE_MAP_CACHE_PATH
+from dbt_portable.constants import (
+    CAST_TYPE_CANDIDATES,
+    FUNCTION_MAP_CACHE_PATH,
+    SUPPORT_MANUAL,
+    SUPPORT_NO_MACRO,
+    TYPE_MAP_CACHE_PATH,
+)
 from dbt_portable.function_probe import FUNCTION_CANDIDATES, FunctionProber
 from dbt_portable.project import (
     CONFIG_FILENAME,
@@ -122,7 +128,7 @@ def cmd_fix(config: ProjectConfig, apply: bool, paths: list[Path] | None, target
     # design — `fixable=False`), so whatever's SUPPORT_MANUAL before the fix
     # pass is still SUPPORT_MANUAL after it. Every other support level gets
     # auto-fixed, so it's not double-counted as "still needs attention".
-    manual_findings = [f for f in findings if f.support == SUPPORT_MANUAL]
+    manual_findings = [f for f in findings if f.support in (SUPPORT_MANUAL, SUPPORT_NO_MACRO)]
     reporter.fix_summary(len(changed), apply, manual_findings=len(manual_findings))
     return 0
 
