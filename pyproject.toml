@@ -17,6 +17,16 @@ dependencies = [
 
 [project.optional-dependencies]
 dbt = ["dbt-core"]
+# What the tests compile with. dbt v2 rejects some of these adapters.
+adapters = [
+    "dbt-core<2",
+    "dbt-bigquery",
+    "dbt-clickhouse",
+    "dbt-duckdb",
+    "dbt-postgres",
+    "dbt-snowflake",
+    "dbt-trino",
+]
 dev = [
     "pytest",
     "pytest-cov",

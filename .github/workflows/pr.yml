@@ -1,0 +1,37 @@
+name: pr
+
+# Apart from ci.yml: editing the title or description must re-run this, not the tests.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conventions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Written by the PR's author: only ever read as variables, never pasted in a script.
+      TITLE: ${{ github.event.pull_request.title }}
+      BODY: ${{ github.event.pull_request.body }}
+      BASE: ${{ github.event.pull_request.base.sha }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Commit messages
+        run: npx --yes @commitlint/cli@21.3.0 --from "$BASE" --to "$HEAD" --verbose
+      - name: PR title
+        if: ${{ !cancelled() }}
+        run: printf '%s\n' "$TITLE" | npx --yes @commitlint/cli@21.3.0 --verbose
+      - name: Linked OpenSpec change
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/check_openspec_link.py
