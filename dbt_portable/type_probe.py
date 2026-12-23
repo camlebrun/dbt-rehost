@@ -1,6 +1,5 @@
 """Resolves BigQuery<->target-dialect literal types by compiling, never by a
-hand-authored mapping table — see
-openspec/changes/duckdb-contract-type-portability/adr-type-mapping-strategy.md.
+hand-authored mapping table (see docs/arbitration.md).
 
 Cache/compile machinery lives in probe_base.py (shared with function_probe.py).
 `_adapter_version` is re-exported here since it moved from this module to

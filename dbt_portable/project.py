@@ -2,7 +2,7 @@
 config from `--project-dir` plus the project's own `dbt_project.yml`/
 `profiles.yml` — replacing the hardcoded `PROFILE_NAME`/`REPO_ROOT`/
 `PROFILES_PATH` constants this tool was born with (see
-openspec/changes/dialect-config/design.md). None of this is a fixed list of
+openspec/specs/dialect-config/spec.md). None of this is a fixed list of
 dialects: any `type:` a project's `profiles.yml` declares is usable.
 """
 
