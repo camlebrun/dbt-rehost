@@ -1,6 +1,6 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-346%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-355%20passing-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-93%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
@@ -98,12 +98,11 @@ command surface and configuration model are still expanding.
 
 ## Testing
 
-The badges above reflect the last local run, not a live CI status — GitHub
-Actions workflows are tracked separately under the `governance-ci` OpenSpec
-change and aren't wired up yet. Run the same checks locally:
+CI runs these checks on every pull request. The badges above are updated by hand. To
+run the same checks locally (see `CONTRIBUTING.md`):
 
 ```
-pip install -e ".[dev]"
+pip install -e ".[dev,adapters]"
 pytest -q --cov=dbt_portable --cov-report=term-missing   # tests + coverage gate (80%)
 ruff check dbt_portable tests                             # lint
 mypy dbt_portable                                          # type-check
