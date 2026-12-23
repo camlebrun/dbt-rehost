@@ -1,6 +1,6 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-219%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-305%20passing-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
@@ -27,11 +27,24 @@ pip install -e .
 ## Usage
 
 ```
-dbt-portable analyze
-dbt-portable fix --target duckdb --dry-run
+dbt-portable analyze                                      # report what isn't portable
+dbt-portable coexist --dry-run                            # keep every dialect of profiles.yml working
+dbt-portable coexist --target duckdb --target trino --yes
+dbt-portable migrate --target snowflake --yes             # one-way: drop the source dialect
+dbt-portable diff --mode migrate --target snowflake --out report.md
+dbt-portable verify --update                              # save the compiled SQL as verified
+dbt-portable verify                                       # fail if it changed since (CI)
 dbt-portable probe-types
 dbt-portable probe-functions
 ```
+
+The source dialect defaults to BigQuery; change it with `--dialect-input`.
+
+`fix --hybrid` and `fix --no-hybrid` are gone: use `coexist` and `migrate`.
+
+What can't be rewritten safely is only reported. For example `safe_cast` is left
+alone for Postgres and ClickHouse, where dbt's macro raises on a bad value instead
+of returning NULL.
 
 This package is under active rearchitecture (see `openspec/changes/`); the
 command surface and configuration model are still expanding.

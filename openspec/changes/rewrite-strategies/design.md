@@ -20,6 +20,10 @@
    3. Manual hardcode — last resort only; requires empirical verification via `dbt show`/`dbt run` (real execution) whenever the risk is a runtime value (numeric precision, aggregate semantics), not just syntax.
    A macro whose argument order/arity varies per adapter is reported for manual human application, never auto-rewritten — a silent argument swap breaks data without breaking compilation.
 
+   Step 2's compile check shows that each dialect gets its own version, untouched by Jinja. It does not show that the warehouse accepts it or computes the same value, so such rewrites stay `sqlglot-unverified`.
+
+   A bare `decimal` has a default scale of 0 on Snowflake, Trino and ClickHouse: `float64` is only mapped to it when every dialect of the run keeps a fraction.
+
 **2. Detection and rewrite strategy are orthogonal.** (Shared with `pattern-detection` — see that change's Decision 3.) `rewrite-strategies` decides, independently of detection, whether a finding is emitted as `migrate` or `coexist`.
 
 **3. CLI command surface: `migrate`/`coexist` replace `fix --hybrid/--no-hybrid`.** Explicit, discoverable rewrite-strategy entry points. `verify` formalizes the source project's manual "validation loop" (recompile and diff across all configured dialects, CI-friendly); `diff --out <file>` persists a Markdown diff instead of only a console-rendered one.
