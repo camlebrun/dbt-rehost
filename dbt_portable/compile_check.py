@@ -1,0 +1,41 @@
+"""Checks sqlglot translations by compiling them with dbt on every dialect."""
+
+from __future__ import annotations
+
+import re
+
+from dbt_portable.probe_base import compile_probe
+from dbt_portable.project import ProjectConfig
+
+_PROBE_NAME = "_probe_rewrites"
+
+
+def compile_check(config: ProjectConfig, rewrites: list[dict[str, str]]) -> list[bool]:
+    """For each rewrite (dialect -> SQL, source first), whether each dialect compiles
+    to exactly its own version. One `dbt compile` per dialect, no warehouse.
+
+    This proves the right branch comes out untouched by Jinja. It does not prove that
+    the warehouse computes the same value: that takes a real execution.
+    """
+    # Generated SQL such as `{{` or `{#` would be run by Jinja, and could break the
+    # whole probe: refused up front.
+    results = [not any(mark in sql for sql in rewrite.values() for mark in ("{{", "{%", "{#")) for rewrite in rewrites]
+    dialects = list(dict.fromkeys(d for rewrite in rewrites for d in rewrite))
+    blocks = []
+    for i, rewrite in enumerate(rewrites):
+        if not results[i]:
+            continue
+        source, *targets = rewrite
+        branches = "".join(
+            "{% " + ("if" if n == 0 else "elif") + f" target.type == '{d}' %}}" + rewrite[d] for n, d in enumerate(targets)
+        )
+        blocks.append(f"/* REWRITE_START:{i} */{branches}{{% else %}}{rewrite[source]}{{% endif %}}/* REWRITE_END:{i} */")
+    content = "select 1\n" + "\n".join(blocks) + "\n"
+
+    for dialect in dialects:
+        compiled = compile_probe(config, _PROBE_NAME, content, dialect, error_label="rewrites")
+        for i, rewrite in enumerate(rewrites):
+            source = next(iter(rewrite))
+            m = re.search(rf"/\* REWRITE_START:{i} \*/(.*?)/\* REWRITE_END:{i} \*/", compiled, re.DOTALL)
+            results[i] = results[i] and bool(m) and m.group(1) == rewrite.get(dialect, rewrite[source])  # type: ignore[union-attr]
+    return results

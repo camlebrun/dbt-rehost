@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
 from dbt_portable import cli
+from dbt_portable.sql_rewriter import Macro
 
 
 def make_project(tmp_path, outputs=None, connectors=None):
@@ -99,60 +102,73 @@ def test_main_init_then_doctor_via_scaffolded_connector(tmp_path, monkeypatch):
     assert cli.main(["--project-dir", str(tmp_path), "doctor"]) == 0
 
 
-class _StubProber:
-    def __init__(self, config):
-        self.config = config
+@pytest.fixture
+def bigquery_project(tmp_path, monkeypatch):
+    """A project on BigQuery and DuckDB, with nothing really compiled."""
 
-    def get_pair(self, source_dialect, target_dialect, force=False):
-        types = {"string": "text", "int64": "bigint", "date": "date", "timestamp": "timestamp"}
-        return types, types
+    class _Types:
+        def __init__(self, config):
+            pass
 
-    def get(self, dialect, force=False):
-        return {}
+        def get(self, dialect, force=False):
+            return dict.fromkeys(("string", "int64", "float64", "numeric", "bool", "date", "timestamp"), "x")
 
-    def confidence(self, dialect):
-        return {"string": "compile-verified"}
-
-
-def test_cmd_analyze_end_to_end(tmp_path, monkeypatch):
-    make_project(tmp_path, outputs={"dev": {"type": "duckdb"}})
+    monkeypatch.setattr("dbt_portable.scanner.TypeProber", _Types)
+    monkeypatch.setattr("dbt_portable.scanner.probed_macros", lambda *args: lambda name: Macro(True, "compile-verified"))
+    monkeypatch.setattr("dbt_portable.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
+    make_project(tmp_path, outputs={"dev": {"type": "bigquery"}, "local": {"type": "duckdb"}})
     (tmp_path / "models").mkdir()
     (tmp_path / "macros").mkdir()
-    (tmp_path / "models" / "a.sql").write_text("select cast(x as string) as y\n", encoding="utf-8")
-    config = cli.load_project_config(tmp_path)
-
-    monkeypatch.setattr("dbt_portable.scanner.TypeProber", lambda config: _StubProber(config))
-    out = tmp_path / "docs" / "report.md"
-    exit_code = cli.cmd_analyze(config, out, None, "duckdb", True, "bigquery")
-    assert exit_code == 0
-    assert out.exists()
-    assert "cast(... as string)" in out.read_text(encoding="utf-8")
+    (tmp_path / "models" / "a.sql").write_text("select cast(x as string), if(a, b, c)\n", encoding="utf-8")
+    return tmp_path
 
 
-def test_cmd_fix_end_to_end_writes_when_apply(tmp_path, monkeypatch):
-    make_project(tmp_path, outputs={"dev": {"type": "duckdb"}})
-    (tmp_path / "models").mkdir()
-    (tmp_path / "macros").mkdir()
-    model = tmp_path / "models" / "a.sql"
-    model.write_text("select cast(x as string) as y\n", encoding="utf-8")
-    config = cli.load_project_config(tmp_path)
-
-    monkeypatch.setattr("dbt_portable.scanner.TypeProber", lambda config: _StubProber(config))
-    exit_code = cli.cmd_fix(config, apply=True, paths=None, target="duckdb", hybrid=True, dialect_input="bigquery")
-    assert exit_code == 0
-    assert "dbt.safe_cast" in model.read_text(encoding="utf-8")
+def run(project, *args):
+    return cli.main(["--project-dir", str(project), *args])
 
 
-def test_cmd_fix_dry_run_does_not_write(tmp_path, monkeypatch):
-    make_project(tmp_path, outputs={"dev": {"type": "duckdb"}})
-    (tmp_path / "models").mkdir()
-    (tmp_path / "macros").mkdir()
-    model = tmp_path / "models" / "a.sql"
-    original = "select cast(x as string) as y\n"
+def test_analyze_defaults_to_the_other_dialects_of_the_project(bigquery_project):
+    assert run(bigquery_project, "analyze") == 0
+    report = (bigquery_project / "docs" / "cross_database_portability.md").read_text(encoding="utf-8")
+    assert "cast(... as string)" in report and "'duckdb'" not in report.split("## Full")[0].split("|---")[0]
+
+
+def test_coexist_and_migrate_write(bigquery_project):
+    model = bigquery_project / "models" / "a.sql"
+    original = model.read_text(encoding="utf-8")
+    assert run(bigquery_project, "coexist", "--yes") == 0
+    assert "target.type == 'bigquery'" in model.read_text(encoding="utf-8")
     model.write_text(original, encoding="utf-8")
-    config = cli.load_project_config(tmp_path)
+    assert run(bigquery_project, "migrate", "--target", "duckdb", "--yes") == 0
+    assert "dbt.cast" in model.read_text(encoding="utf-8") and "target.type" not in model.read_text(encoding="utf-8")
 
-    monkeypatch.setattr("dbt_portable.scanner.TypeProber", lambda config: _StubProber(config))
-    exit_code = cli.cmd_fix(config, apply=False, paths=None, target="duckdb", hybrid=True, dialect_input="bigquery")
-    assert exit_code == 0
+
+def test_dry_run_and_diff_leave_the_project_alone(bigquery_project):
+    model = bigquery_project / "models" / "a.sql"
+    original = model.read_text(encoding="utf-8")
+    out = bigquery_project / "out" / "report.md"
+    assert run(bigquery_project, "coexist", "--dry-run") == 0
+    assert run(bigquery_project, "diff", "--mode", "migrate", "--out", str(out)) == 0
     assert model.read_text(encoding="utf-8") == original
+    assert "+select {{ dbt.cast(" in out.read_text(encoding="utf-8")
+
+
+def test_no_target_left_is_an_error(bigquery_project):
+    assert run(bigquery_project, "analyze", "--target", "bigquery") == 1
+
+
+def test_fix_is_gone():
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["fix", "--yes"])
+
+
+def test_verify_fails_until_verified_then_on_drift(bigquery_project, monkeypatch, capsys):
+    compiled = {"p/models/a.sql": "select 1"}
+    monkeypatch.setattr("dbt_portable.verify.compile_project", lambda config, dialect: dict(compiled))
+    assert run(bigquery_project, "verify") == 1
+    assert run(bigquery_project, "verify", "--update") == 0
+    assert run(bigquery_project, "verify") == 0
+    compiled["p/models/a.sql"] = "select 2"
+    capsys.readouterr()
+    assert run(bigquery_project, "verify", "--dialect", "duckdb") == 1
+    assert "+select 2" in capsys.readouterr().out

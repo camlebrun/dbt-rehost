@@ -11,6 +11,14 @@ For every finding the system attempts to auto-fix, it SHALL attempt resolution i
 - **WHEN** a found expression has a matching macro whose argument order/arity is known to vary by adapter
 - **THEN** the system reports the finding for manual application and does not auto-rewrite it
 
+#### Scenario: Macro compiles but does the wrong thing
+- **WHEN** a macro compiles on a dialect involved in the run but its rendered SQL loses the source's semantics (e.g. `dbt.safe_cast` rendering a plain `cast` on Postgres or ClickHouse)
+- **THEN** the system does not use it, and reports the finding unless a later step resolves it
+
+#### Scenario: Translation compiles but is known to change results
+- **WHEN** `sqlglot` produces valid SQL known to return different values (e.g. `REGEXP_LIKE` on Snowflake, which must match the whole string)
+- **THEN** the system does not use it and reports the finding
+
 #### Scenario: No macro, sqlglot succeeds
 - **WHEN** no cross-database macro exists for a found expression, and a Jinja-masked `sqlglot.transpile` produces a compiling, diff-verified equivalent on the target dialect
 - **THEN** the system auto-rewrites using the transpiled expression

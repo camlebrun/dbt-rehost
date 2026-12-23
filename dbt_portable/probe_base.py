@@ -79,6 +79,23 @@ def compile_probe(
         probe_path.unlink(missing_ok=True)
 
 
+def macro_implementations(config: ProjectConfig, dialect: str, macros: Iterable[str]) -> dict[str, str]:
+    """Which implementation `adapter.dispatch()` picks for each dbt macro, read from
+    the manifest of the compile that just ran: `<adapter>__<macro>`, or the
+    `default__<macro>` fallback, which can compile and still not suit the adapter."""
+    manifest = config.project_dir / "target" / "manifest.json"
+    if not manifest.exists():
+        return {}
+    known = {m["name"] for m in json.loads(manifest.read_text(encoding="utf-8")).get("macros", {}).values()}
+    found = {}
+    for macro in macros:
+        for candidate in (f"{dialect}__{macro}", f"default__{macro}"):
+            if candidate in known:
+                found[macro] = candidate
+                break
+    return found
+
+
 class Prober(ABC):
     """Cache-then-probe base for TypeProber/FunctionProber: load a JSON cache
     keyed by dialect (or `dialect:connector` — see `ProjectConfig.cache_key` —
@@ -102,6 +119,9 @@ class Prober(ABC):
 
     @abstractmethod
     def _probe(self, dialect: str) -> dict: ...
+
+    def _initial_confidence(self, dialect: str, name: str) -> str:
+        return CONFIDENCE_COMPILE
 
     def _load_cache(self) -> dict:
         if not self.cache_path.exists():
@@ -131,9 +151,9 @@ class Prober(ABC):
             "confidence": {
                 # Execution evidence survives a forced re-probe only if the same
                 # adapter version still renders exactly the same thing.
-                name: previous["confidence"].get(name, CONFIDENCE_COMPILE)
+                name: previous["confidence"].get(name, self._initial_confidence(dialect, name))
                 if previous[self.result_key].get(name) == value
-                else CONFIDENCE_COMPILE
+                else self._initial_confidence(dialect, name)
                 for name, value in result.items()
             },
             self.result_key: result,

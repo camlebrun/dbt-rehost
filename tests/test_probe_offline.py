@@ -10,6 +10,7 @@ import shutil
 
 import pytest
 
+from dbt_portable.compile_check import compile_check
 from dbt_portable.constants import CAST_TYPE_CANDIDATES, FUNCTION_MAP_CACHE_PATH, TYPE_MAP_CACHE_PATH
 from dbt_portable.function_probe import FUNCTION_CANDIDATES, KEYWORD_CANDIDATES
 from dbt_portable.probe_base import _adapter_version
@@ -49,3 +50,14 @@ def test_bundled_cache_has_one_entry_per_dialect_and_no_pairs(path, result_key, 
     assert set(cache) == {"bigquery", "clickhouse", "duckdb", "postgres", "snowflake", "trino:iceberg"}
     for entry in cache.values():
         assert set(entry[result_key]) == set(entry["confidence"]) == names
+
+
+def test_compile_check_accepts_only_what_comes_out_untouched(make_project):
+    dialects = ("duckdb", "postgres")
+    if shutil.which("dbt") is None or "unknown" in map(_adapter_version, dialects):
+        pytest.skip("dbt-duckdb and dbt-postgres are not both installed")
+    project_dir = make_project(outputs={d: {"type": d, **OUTPUTS[d]} for d in dialects})
+    (project_dir / "models").mkdir()
+    good = {"duckdb": "if(a, 'x', 'y')", "postgres": "case when a then 'x' else 'y' end"}
+    run_by_jinja = {"duckdb": "f(a)", "postgres": "f({{ 1 }})"}
+    assert compile_check(load_project_config(project_dir), [good, run_by_jinja]) == [True, False]

@@ -4,13 +4,23 @@ import pytest
 
 from dbt_portable.findings import Match
 from dbt_portable.rules_base import Rule
-from dbt_portable.scanner import FileGroup, Scanner, build_file_groups
+from dbt_portable.scanner import FileGroup, Scanner, build_file_groups, probed_macros
+from dbt_portable.sql_rewriter import Macro
+
+TYPES = dict.fromkeys(("string", "int64", "float64", "numeric", "bool", "date", "timestamp"), "x")
+DIALECTS = ["bigquery", "clickhouse", "duckdb", "postgres", "snowflake", "trino"]
 
 
 class _StubProber:
-    def get_pair(self, source_dialect, target_dialect, force=False):
-        types = {"string": "text", "int64": "bigint", "date": "date", "timestamp": "timestamp"}
-        return types, types
+    def get(self, dialect, force=False):
+        return TYPES
+
+
+def file_groups(tmp_path, targets=("duckdb",), source="bigquery", coexist=True):
+    works = Macro(True, "compile-verified")
+    return build_file_groups(
+        project_config(tmp_path), list(targets), coexist, source, prober=_StubProber(), macro=lambda name: works
+    )
 
 
 class _NoopRule(Rule):
@@ -22,7 +32,7 @@ class _NoopRule(Rule):
 
 
 def test_build_file_groups_returns_one_group_per_file_category(tmp_path):
-    groups = build_file_groups(project_config(tmp_path), "duckdb", hybrid=True, prober=_StubProber())
+    groups = file_groups(tmp_path)
     assert len(groups) == 4
     assert groups[0].roots == ["models", "macros"]
     assert groups[1].roots == ["models"]
@@ -89,25 +99,19 @@ def test_scanner_iter_files_with_explicit_single_file(tmp_path):
     assert len(findings) == 1
 
 
-class _RealTypesStub:
-    def get_pair(self, source_dialect, target_dialect, force=False):
-        types = dict.fromkeys(("string", "int64", "float64", "numeric", "bool", "date", "timestamp"), "x")
-        return types, types
+@pytest.mark.parametrize("source", DIALECTS)
+@pytest.mark.parametrize("target", DIALECTS)
+@pytest.mark.parametrize("coexist", [True, False])
+def test_rules_exist_for_every_pair(tmp_path, source, target, coexist):
+    if source == target:
+        with pytest.raises(ValueError, match="No target dialect"):
+            file_groups(tmp_path, [target], source)
+        return
+    assert file_groups(tmp_path, [target], source, coexist)[0].rules
 
 
-@pytest.mark.parametrize("source", ["bigquery", "snowflake"])
-@pytest.mark.parametrize("target", ["bigquery", "clickhouse", "duckdb", "postgres", "snowflake", "trino"])
-def test_file_groups_can_be_built_for_every_pair(tmp_path, source, target):
-    groups = build_file_groups(project_config(tmp_path), target, True, source, prober=_RealTypesStub())
-    # Rewrites with DuckDB-only output must never run for another target.
-    fixed = groups[0].rules
-    for rule in fixed:
-        if (source, target) != ("bigquery", "duckdb"):
-            assert "median" not in rule.fix("select approx_quantiles(x, 100)[offset(50)] from t")
-
-
-def test_analyze_after_fix_reports_nothing_that_was_fixed(tmp_path, monkeypatch):
-    monkeypatch.setattr("dbt_portable.scanner._macro_confidence", lambda *args: lambda macro: "compile-verified")
+def test_analyze_after_rewrite_reports_nothing_that_was_fixed(tmp_path, monkeypatch):
+    monkeypatch.setattr("dbt_portable.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
     (tmp_path / "models").mkdir()
     model = tmp_path / "models" / "a.sql"
     model.write_text(
@@ -115,7 +119,7 @@ def test_analyze_after_fix_reports_nothing_that_was_fixed(tmp_path, monkeypatch)
         "  approx_quantiles(p, 100)[offset(50)], date_sub(current_date(), interval 1 day)\nfrom t\n",
         encoding="utf-8",
     )
-    scanner = Scanner(build_file_groups(project_config(tmp_path), "duckdb", True, prober=_RealTypesStub()), tmp_path)
+    scanner = Scanner(file_groups(tmp_path), tmp_path)
     assert len(scanner.collect_findings()[1]) == 8
     ((_, _, fixed),) = scanner.fix_all()
     model.write_text(fixed, encoding="utf-8")
@@ -125,6 +129,23 @@ def test_analyze_after_fix_reports_nothing_that_was_fixed(tmp_path, monkeypatch)
 
 def test_strategy_in_dbt_project_yml_is_scanned(tmp_path):
     (tmp_path / "dbt_project.yml").write_text("models:\n  +incremental_strategy: merge\n", encoding="utf-8")
-    groups = build_file_groups(project_config(tmp_path), "clickhouse", True, prober=_RealTypesStub())
-    _, findings = Scanner(groups, tmp_path).collect_findings()
+    _, findings = Scanner(file_groups(tmp_path, ["clickhouse"]), tmp_path).collect_findings()
     assert [f.kind for f in findings] == ["incremental_strategy: merge"]
+
+
+def test_probed_macros_need_every_dialect(tmp_path, monkeypatch):
+    rendered = {"duckdb": "try_cast('1' as bigint)", "postgres": "cast('1' as bigint)"}
+
+    class _Functions:
+        def __init__(self, config):
+            pass
+
+        def get(self, dialect):
+            return {"safe_cast": {"dbt_macro": rendered[dialect]}}
+
+        def confidence(self, dialect):
+            return {"safe_cast": "run-verified" if dialect == "duckdb" else "compile-verified"}
+
+    monkeypatch.setattr("dbt_portable.scanner.FunctionProber", _Functions)
+    assert probed_macros(project_config(tmp_path), ["duckdb"])("safe_cast") == Macro(True, "run-verified")
+    assert probed_macros(project_config(tmp_path), ["duckdb", "postgres"])("safe_cast") == Macro(False, "compile-verified")

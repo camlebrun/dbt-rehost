@@ -27,12 +27,23 @@ def test_project_dir_omitted_has_no_attribute_default():
     assert getattr(args, "project_dir", None) is None
 
 
-@pytest.mark.parametrize("command", ["analyze", "fix", "probe-types", "probe-functions", "doctor", "init"])
-def test_every_subcommand_is_registered(command):
-    args = build_parser().parse_args(
-        [command, "--yes"] if command == "fix" else [command]
-    )
-    assert args.command == command
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["analyze"],
+        ["coexist", "--yes"],
+        ["migrate", "--target", "duckdb", "--dry-run"],
+        ["diff", "--out", "x.md"],
+        ["verify"],
+        ["probe-types"],
+        ["probe-functions"],
+        ["doctor"],
+        ["init"],
+    ],
+    ids=lambda argv: argv[0],
+)
+def test_every_subcommand_is_registered(argv):
+    assert build_parser().parse_args(argv).command == argv[0]
 
 
 def test_dialects_list_subcommand():

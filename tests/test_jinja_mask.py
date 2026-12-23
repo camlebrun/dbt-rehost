@@ -10,8 +10,10 @@ def test_mask_then_restore_is_lossless():
     assert masked.restore(masked.text) == text
 
 
-def test_comments_are_dropped():
-    assert MaskedSql("a {# cast(x as string) #} b").text == "a   b"
+def test_comments_are_hidden_then_restored():
+    masked = MaskedSql("a {# cast(x as string) #} b")
+    assert "cast" not in masked.text
+    assert masked.restore(masked.text) == "a {# cast(x as string) #} b"
 
 
 def test_offsets_map_back_to_the_original():

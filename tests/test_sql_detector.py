@@ -1,16 +1,19 @@
+"""Detection: what is reported, whatever the rewrite."""
+
 from __future__ import annotations
 
 import pytest
 
-from dbt_portable.constants import SUPPORT_MANUAL, SUPPORT_NO_MACRO
+from dbt_portable.constants import SUPPORT_MANUAL
 from dbt_portable.function_probe import FUNCTION_CANDIDATES
-from dbt_portable.sql_detector import MACRO_BY_NODE, NO_EQUIVALENT, SqlDetector
+from dbt_portable.sql_detector import MACRO_BY_NODE, NO_EQUIVALENT
+from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
 DIALECTS = ["bigquery", "clickhouse", "duckdb", "postgres", "snowflake", "trino"]
 
 
 def find(sql, source="bigquery", target="duckdb"):
-    return SqlDetector(source, target, lambda macro: "compile-verified").find(sql)
+    return SqlRewriter(source, [target], lambda name: Macro(True, "compile-verified")).find(sql)
 
 
 def snippets(sql, source="bigquery", target="duckdb"):
@@ -45,21 +48,23 @@ def test_lenient_target_parser_is_not_trusted():
     assert snippets("select safe_cast(a as int64) from t") == ["safe_cast(a as int64)"]
 
 
-def test_macro_backed_finding_uses_the_macro_tier():
+def test_macro_with_risky_arguments_is_reported_only():
     (match,) = find("select date_trunc(d, month) from t")
     assert (match.support, match.confidence) == (SUPPORT_MANUAL, "compile-verified")
     assert match.macro == "dbt.date_trunc(datepart, date)"
 
 
-def test_finding_without_macro_is_unverified_and_keeps_jinja():
-    (match,) = find("select regexp_contains({{ col }}, r'^a') from t")
-    assert (match.support, match.confidence) == (SUPPORT_NO_MACRO, "sqlglot-unverified")
-    assert match.macro == "REGEXP_MATCHES({{ col }}, '^a')"
-
-
+@pytest.mark.parametrize("target", ["clickhouse", "trino"])
 @pytest.mark.parametrize("sql", ["approx_quantiles(p, 100)[offset(50)]", "cast(x as bignumeric(20, 4))"])
-def test_translation_known_to_be_wrong_is_never_suggested(sql):
-    (match,) = find(f"select {sql} from t")
+def test_translation_known_to_be_wrong_is_never_suggested(sql, target):
+    (match,) = find(f"select {sql} from t", target=target)
+    assert match.macro == NO_EQUIVALENT
+
+
+@pytest.mark.parametrize(("source", "target"), [("bigquery", "snowflake"), ("snowflake", "duckdb")])
+def test_snowflake_regexp_like_matches_the_whole_string(source, target):
+    function = "regexp_contains" if source == "bigquery" else "regexp_like"
+    (match,) = find(f"select {function}(a, 'x') from t", source, target)
     assert match.macro == NO_EQUIVALENT
 
 
@@ -96,4 +101,4 @@ def test_unknown_function_and_unreadable_file_are_reported():
 
 
 def test_every_mapped_macro_is_probed():
-    assert set(MACRO_BY_NODE.values()) - {"cast", "safe_cast"} <= set(FUNCTION_CANDIDATES)
+    assert set(MACRO_BY_NODE.values()) <= set(FUNCTION_CANDIDATES)

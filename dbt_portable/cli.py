@@ -1,40 +1,28 @@
-"""Audit and fix BigQuery-only SQL/YAML that isn't portable to other dbt adapters.
+"""Audit dbt SQL/YAML that isn't portable across warehouse dialects, and rewrite it.
 
-Scans models/ and macros/ for SQL that relies on BigQuery-specific syntax
-(hardcoded cast types, double-quoted string literals, bare CURRENT_DATE()
-calls, CONCAT(...) calls) and models/**/*.yml contract `data_type:`/seed
-`column_types:` declarations, and either reports the findings or rewrites them
-to dbt-core's native cross-database macros:
-https://docs.getdbt.com/reference/dbt-jinja-functions/cross-database-macros
-
-Every BigQuery<->target literal-type mapping used by the rules (see rules.py)
-is resolved by compiling, never hand-typed — see type_probe.TypeProber and
-openspec/changes/duckdb-contract-type-portability/adr-type-mapping-strategy.md.
-
-The target dbt project is resolved from `--project-dir` (default: cwd), never
-hardcoded — see project.py and
-openspec/changes/dialect-config/design.md.
+Type and function mappings are resolved by compiling, never hand-typed (see
+type_probe.py and function_probe.py). The dbt project comes from `--project-dir`
+(default: cwd), never hardcoded (see project.py).
 
 Subcommands:
-  analyze         Scan the repo and write a Markdown report of non-portable SQL.
-  fix             Rewrite the matches found by `analyze` in place (dry run by default).
+  analyze         Write a Markdown report of what isn't portable.
+  coexist         Rewrite so that the source and every target dialect keep working.
+  migrate         Rewrite for one target dialect only, dropping the source.
+  diff            Write what coexist or migrate would change to a Markdown file.
+  verify          Fail if any dialect's compiled SQL changed since the last check.
   probe-types     Force-refresh the probed type-map cache for a dialect.
   probe-functions Force-refresh the probed function-map cache for a dialect.
-  doctor          Validate the resolved project's environment (adapters installed, profiles resolvable).
-  init            Scaffold dbt_portable.yml for the resolved project.
-  dialects        List dialects resolvable for the resolved project.
+  doctor          Validate the project's environment (adapters installed, profiles resolvable).
+  init            Scaffold dbt_portable.yml for the project.
+  dialects        List dialects resolvable for the project.
 
 Examples:
   dbt-portable analyze
-  dbt-portable analyze --target duckdb
-  dbt-portable fix --target duckdb --dry-run
-  dbt-portable fix --target duckdb --yes
-  dbt-portable fix --target duckdb --no-hybrid --yes
-  dbt-portable probe-types --target duckdb
-  dbt-portable doctor
-  dbt-portable init
-  dbt-portable dialects list
-  dbt-portable --project-dir /path/to/other/project analyze
+  dbt-portable coexist --dry-run
+  dbt-portable coexist --target duckdb --target clickhouse --yes
+  dbt-portable migrate --dialect-input bigquery --target snowflake --yes
+  dbt-portable diff --mode migrate --target snowflake --out report.md
+  dbt-portable verify --update
 """
 
 from __future__ import annotations
@@ -45,9 +33,10 @@ from pathlib import Path
 
 import yaml
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
-from dbt_portable import contract_consistency
+from dbt_portable import contract_consistency, verify
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
     FUNCTION_MAP_CACHE_PATH,
@@ -74,13 +63,33 @@ except ImportError:  # pragma: no cover
     HelpFormatter = argparse.RawDescriptionHelpFormatter
 
 
-def cmd_analyze(config: ProjectConfig, out: Path, paths: list[Path] | None, target: str, hybrid: bool, dialect_input: str) -> int:
-    scanner = Scanner(build_file_groups(config, target, hybrid, dialect_input), config.project_dir)
+def resolve_targets(config: ProjectConfig, source: str, targets: list[str] | None) -> list[str]:
+    """`--target` values, or every other dialect in the project's profiles."""
+    resolved = [t for t in dict.fromkeys(targets or config.dialects()) if t != source]
+    if not resolved:
+        raise ProjectConfigError(
+            f"No target dialect other than the source ('{source}'). Pass --target, or set --dialect-input to the "
+            "dialect the project is written in."
+        )
+    return resolved
+
+
+def _checks_contracts(source: str, targets: list[str]) -> bool:
+    # Every check in contract_consistency.py was established on this pair.
+    return source == "bigquery" and "duckdb" in targets
+
+
+def _model_sql_files(config: ProjectConfig, files: list[Path]) -> list[Path]:
+    return [f for f in files if f.suffix == ".sql" and config.project_dir / "models" in f.parents]
+
+
+def cmd_analyze(config: ProjectConfig, out: Path, paths: list[Path] | None, source: str, targets: list[str]) -> int:
+    scanner = Scanner(build_file_groups(config, targets, coexist=True, source=source), config.project_dir)
     reporter = Reporter(config.project_dir)
 
     files, findings = scanner.collect_findings(paths)
-    sql_files = [f for f in files if f.suffix == ".sql" and config.project_dir / "models" in f.parents]
-    findings.extend(contract_consistency.collect(sql_files, config.project_dir / "macros"))
+    if _checks_contracts(source, targets):
+        findings.extend(contract_consistency.collect(_model_sql_files(config, files), config.project_dir / "macros"))
 
     if findings:
         reporter.render_findings_table(findings)
@@ -92,45 +101,75 @@ def cmd_analyze(config: ProjectConfig, out: Path, paths: list[Path] | None, targ
     return 0
 
 
-def cmd_fix(config: ProjectConfig, apply: bool, paths: list[Path] | None, target: str, hybrid: bool, dialect_input: str) -> int:
-    scanner = Scanner(build_file_groups(config, target, hybrid, dialect_input), config.project_dir)
-    reporter = Reporter(config.project_dir)
-    macros_dir = config.project_dir / "macros"
-
+def compute_changes(
+    config: ProjectConfig, source: str, targets: list[str], coexist: bool, paths: list[Path] | None
+) -> tuple[list[tuple[Path, str, str]], int]:
+    """((path, original, updated) for each file to change, findings left to a human)"""
+    scanner = Scanner(build_file_groups(config, targets, coexist, source), config.project_dir)
     changed = scanner.fix_all(paths)
-    # `scanner.fix_all`'s output isn't written to disk yet at this point — pass
-    # it as text_overrides so contract_consistency computes its diff against
-    # that pending state, not a stale on-disk read. Without this, writing both
-    # change sets to the same path (e.g. a model both rules.py and
-    # contract_consistency touch) has whichever is written second clobber the
-    # first's changes, since each would otherwise be an independent diff
-    # against the same stale original.
-    pending_text = {path: updated for path, _, updated in changed}
     files, findings = scanner.collect_findings(paths)
-    sql_files = [f for f in files if f.suffix == ".sql" and config.project_dir / "models" in f.parents]
-    cc_changed = contract_consistency.apply_fixes(sql_files, macros_dir, text_overrides=pending_text)
+    manual = sum(f.support in (SUPPORT_MANUAL, SUPPORT_NO_MACRO) for f in findings)
+    if not _checks_contracts(source, targets):
+        return changed, manual
 
+    # Nothing is on disk yet: contract_consistency has to work on the pending text, or
+    # whichever is written second to the same file would undo the first.
     original_by_path = {path: original for path, original, _ in changed}
     updated_by_path = {path: updated for path, _, updated in changed}
-    for path, original, updated in cc_changed:
+    for path, original, updated in contract_consistency.apply_fixes(
+        _model_sql_files(config, files), config.project_dir / "macros", text_overrides=dict(updated_by_path)
+    ):
         original_by_path.setdefault(path, original)
         updated_by_path[path] = updated
-    changed = [(path, original_by_path[path], updated_by_path[path]) for path in updated_by_path]
+    return [(path, original_by_path[path], updated) for path, updated in updated_by_path.items()], manual
 
+
+def cmd_rewrite(
+    config: ProjectConfig, source: str, targets: list[str], coexist: bool, apply: bool, paths: list[Path] | None
+) -> int:
+    reporter = Reporter(config.project_dir)
+    changed, manual = compute_changes(config, source, targets, coexist, paths)
     for path, original, updated in changed:
         reporter.render_diff(path, original, updated)
         if apply:
             path.write_text(updated, encoding="utf-8")
-
-    # `findings` here comes from a stale (pre-fix) scan of on-disk files —
-    # cheaper than re-scanning post-fix text, and correct specifically for
-    # this count: a SUPPORT_MANUAL finding is never touched by `fix` (by
-    # design — `fixable=False`), so whatever's SUPPORT_MANUAL before the fix
-    # pass is still SUPPORT_MANUAL after it. Every other support level gets
-    # auto-fixed, so it's not double-counted as "still needs attention".
-    manual_findings = [f for f in findings if f.support in (SUPPORT_MANUAL, SUPPORT_NO_MACRO)]
-    reporter.fix_summary(len(changed), apply, manual_findings=len(manual_findings))
+    reporter.fix_summary(len(changed), apply, manual_findings=manual)
     return 0
+
+
+def cmd_diff(
+    config: ProjectConfig, out: Path, source: str, targets: list[str], coexist: bool, paths: list[Path] | None
+) -> int:
+    reporter = Reporter(config.project_dir)
+    changed, _ = compute_changes(config, source, targets, coexist, paths)
+    mode = "coexist" if coexist else "migrate"
+    reporter.write_diff(out, f"dbt-portable {mode}: {source} to {', '.join(targets)}", changed)
+    reporter.console.print(f"[bold]{len(changed)}[/bold] file(s) would change. Diff written to: {out}")
+    return 0
+
+
+def cmd_verify(config: ProjectConfig, dialects: list[str] | None, update: bool) -> int:
+    console = Console()
+    failed = False
+    for dialect in dialects or config.dialects():
+        compiled = verify.compile_project(config, dialect)
+        if update:
+            verify.save(config, dialect, compiled)
+            console.print(f"[green]✔[/green] {dialect}: {len(compiled)} compiled file(s) saved as verified")
+            continue
+        drifts = verify.drifts(config, dialect, compiled)
+        if drifts is None:
+            failed = True
+            console.print(f"[red]✘[/red] {dialect}: never verified, run `dbt-portable verify --update` and commit the result")
+        elif drifts:
+            failed = True
+            console.print(f"[red]✘[/red] {dialect}: {len(drifts)} compiled file(s) changed")
+            for drift in drifts:
+                console.print(f"[bold]{escape(drift.path)}[/bold]")
+                console.print(escape(drift.diff))
+        else:
+            console.print(f"[green]✔[/green] {dialect}: no change")
+    return 1 if failed else 0
 
 
 def cmd_probe_types(config: ProjectConfig, target: str, dialect_input: str) -> int:
@@ -282,21 +321,28 @@ def _add_dialect_input_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _add_hybrid_argument(parser: argparse.ArgumentParser) -> None:
-    hybrid_group = parser.add_mutually_exclusive_group()
-    hybrid_group.add_argument(
-        "--hybrid",
-        dest="hybrid",
-        action="store_true",
-        default=True,
-        help="Rewrite contract/seed type literals as a target.type ternary, keeping BigQuery working too (default).",
+def _add_targets_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--target",
+        action="append",
+        dest="targets",
+        help="Dialect the project must also run on. Repeat it for several (default: every other dialect in profiles.yml)",
     )
-    hybrid_group.add_argument(
-        "--no-hybrid",
-        dest="hybrid",
-        action="store_false",
-        help="Rewrite contract/seed type literals to the resolved --target literal only (one-way cutover).",
+
+
+def _add_paths_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "paths",
+        type=Path,
+        nargs="*",
+        help="Specific .sql/.yml files or directories (default: the whole project)",
     )
+
+
+def _add_write_arguments(parser: argparse.ArgumentParser) -> None:
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--dry-run", action="store_true", help="Print the proposed diff without writing to disk.")
+    mode.add_argument("--yes", action="store_true", help="Write the rewritten files to disk.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -319,10 +365,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dbt-portable",
         description=(
-            "Audit and fix BigQuery-only SQL/YAML in models/ and macros/ that isn't "
-            "portable to another dbt adapter, by rewriting it to use dbt-core's native "
-            "cross-database macros. All BigQuery<->target type literals are resolved by "
-            "compiling (dbt compile --target <dialect>), never hand-typed."
+            "Audit dbt SQL/YAML that isn't portable across warehouse dialects, and rewrite it "
+            "with dbt's cross-database macros or, failing that, sqlglot."
         ),
         formatter_class=HelpFormatter,
         parents=[project_dir_parser],
@@ -335,7 +379,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(
         dest="command",
         required=True,
-        metavar="{analyze,fix,probe-types,probe-functions,doctor,init,dialects}",
+        metavar="{analyze,coexist,migrate,diff,verify,probe-types,probe-functions,doctor,init,dialects}",
     )
 
     analyze_parser = subparsers.add_parser(
@@ -351,42 +395,60 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Path to write the Markdown report (default: <project-dir>/docs/cross_database_portability.md)",
     )
-    _add_target_argument(analyze_parser)
+    _add_targets_argument(analyze_parser)
     _add_dialect_input_argument(analyze_parser)
-    _add_hybrid_argument(analyze_parser)
-    analyze_parser.add_argument(
-        "paths",
-        type=Path,
-        nargs="*",
-        help="Specific .sql/.yml files or directories to scan (default: all of models/ and macros/)",
-    )
+    _add_paths_argument(analyze_parser)
 
-    fix_parser = subparsers.add_parser(
-        "fix",
-        help="Rewrite non-portable SQL to use dbt cross-database macros",
-        description="Rewrite non-portable SQL in models/ and macros/ to use dbt cross-database macros.",
+    coexist_parser = subparsers.add_parser(
+        "coexist",
+        help="Rewrite so that the source and every target dialect keep working",
+        description="Rewrite non-portable SQL/YAML so that the same files run on the source and on every target dialect.",
         formatter_class=HelpFormatter,
         parents=[project_dir_parser],
     )
-    fix_mode = fix_parser.add_mutually_exclusive_group(required=True)
-    fix_mode.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Print the proposed diff for every match without writing to disk.",
+    _add_write_arguments(coexist_parser)
+    _add_targets_argument(coexist_parser)
+    _add_dialect_input_argument(coexist_parser)
+    _add_paths_argument(coexist_parser)
+
+    migrate_parser = subparsers.add_parser(
+        "migrate",
+        help="Rewrite for one target dialect only, dropping the source",
+        description="One-way cutover: rewrite non-portable SQL/YAML for a single target dialect, without keeping the source's.",
+        formatter_class=HelpFormatter,
+        parents=[project_dir_parser],
     )
-    fix_mode.add_argument(
-        "--yes",
-        action="store_true",
-        help="Write the rewritten SQL to disk.",
+    _add_write_arguments(migrate_parser)
+    migrate_parser.add_argument("--target", required=True, help="Dialect to move the project to.")
+    _add_dialect_input_argument(migrate_parser)
+    _add_paths_argument(migrate_parser)
+
+    diff_parser = subparsers.add_parser(
+        "diff",
+        help="Write what coexist or migrate would change to a Markdown file",
+        description="Write a Markdown source-vs-fixed diff, without touching the project's files.",
+        formatter_class=HelpFormatter,
+        parents=[project_dir_parser],
     )
-    _add_target_argument(fix_parser)
-    _add_dialect_input_argument(fix_parser)
-    _add_hybrid_argument(fix_parser)
-    fix_parser.add_argument(
-        "paths",
-        type=Path,
-        nargs="*",
-        help="Specific .sql/.yml files or directories to fix (default: all of models/ and macros/)",
+    diff_parser.add_argument("--out", type=Path, required=True, help="Markdown file to write.")
+    diff_parser.add_argument("--mode", choices=("coexist", "migrate"), default="coexist", help="(default: %(default)s)")
+    _add_targets_argument(diff_parser)
+    _add_dialect_input_argument(diff_parser)
+    _add_paths_argument(diff_parser)
+
+    verify_parser = subparsers.add_parser(
+        "verify",
+        help="Fail if any dialect's compiled SQL changed since the last check",
+        description=(
+            "Compile the project on every dialect and compare with the last verified state, kept in "
+            f"{verify.VERIFIED_DIR}. Exits non-zero on any difference, so it can run in CI."
+        ),
+        formatter_class=HelpFormatter,
+        parents=[project_dir_parser],
+    )
+    verify_parser.add_argument("--update", action="store_true", help="Save the current compiled SQL as the verified state.")
+    verify_parser.add_argument(
+        "--dialect", action="append", dest="dialects", help="Only this dialect; repeatable (default: all of profiles.yml)"
     )
 
     probe_types_parser = subparsers.add_parser(
@@ -459,18 +521,18 @@ def main(argv: list[str] | None = None) -> int:
         project_dir = resolve_project_dir(getattr(args, "project_dir", None))
         config = load_project_config(project_dir)
 
-        if args.command == "analyze":
-            out = args.out or config.project_dir / "docs" / "cross_database_portability.md"
-            return cmd_analyze(config, out, args.paths or None, args.target, args.hybrid, args.dialect_input)
-        if args.command == "fix":
-            return cmd_fix(
-                config,
-                apply=args.yes,
-                paths=args.paths or None,
-                target=args.target,
-                hybrid=args.hybrid,
-                dialect_input=args.dialect_input,
-            )
+        if args.command in ("analyze", "coexist", "migrate", "diff"):
+            source, paths = args.dialect_input, args.paths or None
+            requested = [args.target] if args.command == "migrate" else args.targets
+            targets = resolve_targets(config, source, requested)
+            if args.command == "analyze":
+                out = args.out or config.project_dir / "docs" / "cross_database_portability.md"
+                return cmd_analyze(config, out, paths, source, targets)
+            if args.command == "diff":
+                return cmd_diff(config, args.out, source, targets, args.mode == "coexist", paths)
+            return cmd_rewrite(config, source, targets, args.command == "coexist", args.yes, paths)
+        if args.command == "verify":
+            return cmd_verify(config, args.dialects, args.update)
         if args.command == "probe-types":
             return cmd_probe_types(config, args.target, args.dialect_input)
         if args.command == "probe-functions":

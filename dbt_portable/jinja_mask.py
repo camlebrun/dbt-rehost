@@ -1,7 +1,7 @@
 """Hide Jinja from sqlglot, which doesn't know it and silently corrupts it.
 
 Every `{{ ... }}`/`{% ... %}` block becomes a bare identifier, every `{# ... #}`
-becomes a space, and `restore` puts the original text back.
+becomes a SQL comment, and `restore` puts the original text back.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ _BLOCK_PATTERN = re.compile(r"\{#.*?#\}|\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)
 _CONTROL_PATTERN = re.compile(r"\{%-?\s*(?P<word>if|endif)\b(?P<rest>.*?)%\}", re.DOTALL)
 _TARGET_CHECK = re.compile(r"\btarget\s*\.\s*(?:type|name)\b")
 _PLACEHOLDER_PATTERN = re.compile(r"__jinja_(\d+)__")
+_COMMENT_PLACEHOLDER_PATTERN = re.compile(r"/\*\s*__jinjacomment_(\d+)__\s*\*/")
 
 PLACEHOLDER_PREFIX = "__jinja_"
 
@@ -24,13 +25,18 @@ class MaskedSql:
     def __init__(self, original: str) -> None:
         self.original = original
         self._stash: list[str] = []
+        self._comments: list[str] = []
         self._masked_starts = [0]
         self._original_starts = [0]
         parts: list[str] = []
         length = cursor = 0
         for m in _BLOCK_PATTERN.finditer(original):
             before = original[cursor : m.start()]
-            replacement = " " if m.group(0).startswith("{#") else self.stash(m.group(0))
+            if m.group(0).startswith("{#"):
+                self._comments.append(m.group(0))
+                replacement = f"/*__jinjacomment_{len(self._comments) - 1}__*/"
+            else:
+                replacement = self.stash(m.group(0))
             parts += [before, replacement]
             for masked, source in (
                 (length + len(before), m.start()),
@@ -49,7 +55,15 @@ class MaskedSql:
 
     def restore(self, sql: str) -> str:
         # A stashed fragment can itself hold placeholders, hence the recursion.
-        return _PLACEHOLDER_PATTERN.sub(lambda m: self.restore(self._stash[int(m.group(1))]), sql)
+        sql = _PLACEHOLDER_PATTERN.sub(lambda m: self.restore(self._stash[int(m.group(1))]), sql)
+        return self.restore_comments(sql)
+
+    def restore_comments(self, sql: str) -> str:
+        return _COMMENT_PLACEHOLDER_PATTERN.sub(lambda m: self._comments[int(m.group(1))], sql)
+
+    @staticmethod
+    def drop_comments(sql: str) -> str:
+        return _COMMENT_PLACEHOLDER_PATTERN.sub("", sql)
 
     def original_offset(self, masked_offset: int) -> int:
         i = bisect_right(self._masked_starts, masked_offset) - 1

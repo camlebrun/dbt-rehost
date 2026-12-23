@@ -23,19 +23,21 @@ CONFIDENCE_SQLGLOT = "sqlglot-unverified"
 CONFIDENCE_ORDER = (CONFIDENCE_SQLGLOT, CONFIDENCE_COMPILE, CONFIDENCE_RUN)
 
 # Per-provider support levels shown in the "Support" column of the CLI table and report.
-SUPPORT_NATIVE = "native macro — all adapters, auto-fixed"
-SUPPORT_MANUAL = "macro available — manual rewrite (arg order varies by adapter)"
+SUPPORT_NATIVE = "native macro — auto-fixed"
+SUPPORT_MANUAL = "macro available — manual rewrite (arg order or result type varies by adapter)"
 SUPPORT_NO_MACRO = "no macro — manual rewrite"
 SUPPORT_CONFIG_WARNING = "configuration warning — not auto-fixed"
-SUPPORT_SQLGLOT_FALLBACK = "no macro — sqlglot fallback (bigquery native, duckdb transpiled), auto-fixed"
+SUPPORT_SQLGLOT_FALLBACK = "no macro — sqlglot rewrite, auto-fixed once it compiles on every dialect"
+SUPPORT_HARDCODED = "no macro, sqlglot unreliable — hand-written rewrite checked by execution, auto-fixed"
 SUPPORT_TARGET_TERNARY = (
     "target.type ternary — auto-fixed (dbt.* cross-database macros are not available "
     "when dbt renders properties.yml, verified: 'dbt' is undefined)"
 )
-SUPPORT_FORMULA_REWRITE = (
-    "no macro, no reliable sqlglot transpile — mechanical formula rewrite "
-    "(target.type ternary), auto-fixed"
-)
+
+# Dialects where a bare `decimal` keeps a fractional part. Elsewhere its default
+# scale is 0 (Snowflake, Trino, ClickHouse), so casting a float to it would drop
+# every decimal without any error.
+DECIMAL_KEEPS_FRACTION = frozenset({"bigquery", "duckdb", "postgres"})
 
 # Abstract type name -> dbt cross-database macro/literal to probe, per
 # https://docs.getdbt.com/reference/dbt-jinja-functions/cross-database-macros. These
