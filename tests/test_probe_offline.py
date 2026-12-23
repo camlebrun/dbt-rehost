@@ -68,6 +68,7 @@ def test_render_calls_gives_the_sql_of_the_target(make_project):
         pytest.skip("dbt-duckdb is not installed")
     project_dir = make_project(outputs={"dev": {"type": "duckdb", **OUTPUTS["duckdb"]}})
     (project_dir / "models").mkdir()
-    calls = ["dbt.safe_cast('__jinja_0__', dbt.type_bigint())", "adapter.quote('type')", "dbt.concat([\"'{#'\", 'a'])"]
+    # Not safe_cast: older dbt-duckdb versions, the last ones for Python 3.10, render a plain cast.
+    calls = ["dbt.cast('__jinja_0__', dbt.type_bigint())", "adapter.quote('type')", "dbt.concat([\"'{#'\", 'a'])"]
     rendered = render_calls(load_project_config(project_dir), calls, "duckdb")
-    assert rendered == ["try_cast(__jinja_0__ as bigint)", '"type"', None]
+    assert rendered == ["cast(__jinja_0__ as bigint)", '"type"', None]
