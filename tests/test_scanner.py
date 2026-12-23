@@ -23,10 +23,11 @@ class _NoopRule(Rule):
 
 def test_build_file_groups_returns_one_group_per_file_category(tmp_path):
     groups = build_file_groups(project_config(tmp_path), "duckdb", hybrid=True, prober=_StubProber())
-    assert len(groups) == 3
+    assert len(groups) == 4
     assert groups[0].roots == ["models", "macros"]
     assert groups[1].roots == ["models"]
     assert groups[2].roots == ["seeds"]
+    assert groups[3].roots == ["dbt_project.yml"]
 
 
 def project_config(tmp_path):
@@ -120,3 +121,10 @@ def test_analyze_after_fix_reports_nothing_that_was_fixed(tmp_path, monkeypatch)
     model.write_text(fixed, encoding="utf-8")
     assert scanner.collect_findings()[1] == []
     assert scanner.fix_all() == []
+
+
+def test_strategy_in_dbt_project_yml_is_scanned(tmp_path):
+    (tmp_path / "dbt_project.yml").write_text("models:\n  +incremental_strategy: merge\n", encoding="utf-8")
+    groups = build_file_groups(project_config(tmp_path), "clickhouse", True, prober=_RealTypesStub())
+    _, findings = Scanner(groups, tmp_path).collect_findings()
+    assert [f.kind for f in findings] == ["incremental_strategy: merge"]

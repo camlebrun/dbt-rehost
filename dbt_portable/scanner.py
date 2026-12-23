@@ -10,6 +10,7 @@ from pathlib import Path
 from dbt_portable.constants import CONFIDENCE_ORDER, SCAN_DIRS
 from dbt_portable.findings import Finding, Match
 from dbt_portable.function_probe import FunctionProber
+from dbt_portable.incremental import build_incremental_strategy_rules
 from dbt_portable.project import ProjectConfig
 from dbt_portable.rules import (
     INCREMENTAL_PREDICATES_RULE,
@@ -72,15 +73,21 @@ def build_file_groups(
     prober = prober or TypeProber(config)
     bq_types, target_types = prober.get_pair(dialect_input, target_dialect)
 
+    # Every dialect the project can run on, not just this pair: a strategy has to
+    # work wherever the model is built.
+    strategy_sql_rule, strategy_yml_rule = build_incremental_strategy_rules(
+        [dialect_input, target_dialect, *config.dialects()]
+    )
     # These rules hold a literal for one specific pair, wrong for any other.
     is_bigquery = dialect_input == "bigquery"
     is_bigquery_to_duckdb = is_bigquery and target_dialect == "duckdb"
 
-    sql_rules = build_sql_rules(dialect_input, target_dialect)
+    sql_rules = [*build_sql_rules(dialect_input, target_dialect), strategy_sql_rule]
     yml_rules = [
         build_contract_data_type_rule(bq_types, target_types, target_dialect, hybrid),
         *([SOURCE_DATABASE_RULE] if is_bigquery else []),
         *([*build_source_external_location_rules(), INCREMENTAL_PREDICATES_RULE] if is_bigquery_to_duckdb else []),
+        strategy_yml_rule,
     ]
     seed_rules = [
         build_seed_column_type_rule(bq_types, target_types, target_dialect, hybrid),
@@ -100,6 +107,8 @@ def build_file_groups(
         FileGroup(roots=["models"], suffixes=(".yml", ".yaml"), rules=yml_rules),
         # seeds/*.yml — where `config.column_types.<col>:` lives.
         FileGroup(roots=["seeds"], suffixes=(".yml", ".yaml"), rules=seed_rules),
+        # Project-wide `+incremental_strategy:`.
+        FileGroup(roots=["dbt_project.yml"], suffixes=(".yml",), rules=[strategy_yml_rule]),
     ]
 
 
