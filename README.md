@@ -93,6 +93,12 @@ Every command accepts `--project-dir` (default: the current directory), and `--h
 `coexist` and `migrate` write the same report with `--report report.md`, plus the diff of each
 file. It works with `--dry-run`.
 
+Every command takes `--model NAME` (`-m`) to work on one model, by name. Repeat it for several:
+
+```bash
+dbt-portable migrate --target snowflake --dry-run -m fct_orders --report out/fct_orders.md
+```
+
 `analyze`, `coexist`, `migrate` and `diff` take `--dialect-input`, `--target`, and optional
 paths to limit them to some files. `verify` keeps its reference in `.dbt_portable/verified`:
 commit that folder.
@@ -113,7 +119,8 @@ rules:
 ## Reading the report
 
 There are two files with the same content: `.md` to read, `.json` for scripts. Both list what is
-left to do by hand first, with the reason, then each rewrite before and after.
+left to do by hand first, with the reason, then each rewrite before and after. It lists the
+models with the lines to do by hand, and gives the share of findings rewritten automatically.
 
 In the JSON, each entry of `findings` has a `status`: `automatic`, `if_it_compiles` (from
 `analyze`, which compiles nothing) or `manual`. For example, to make a script fail while work

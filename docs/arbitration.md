@@ -24,6 +24,15 @@ YAML is different: `properties.yml` can't use the `dbt.*` macros. Contract and s
 written with the types each adapter really renders: as a `target.type` condition by `coexist`,
 plainly by `migrate`.
 
+## Functions that look the same and aren't
+
+`native.py` covers BigQuery functions whose macro or translation returns another value:
+`timestamp_diff` counts whole hours where most `DATEDIFF` count the hours crossed, `week` starts
+on another day. What it writes by hand is executed on DuckDB by `tests/test_native_values.py`.
+For a target where it was never executed, Snowflake first, `migrate` only proposes that SQL in
+the report and the finding stays manual. To have it written, execute it there, then add the
+target to `EXECUTED_TARGETS`.
+
 ## What the report says
 
 | Support | Fixed? | What to do |

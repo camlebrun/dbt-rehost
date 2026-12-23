@@ -49,7 +49,7 @@ def test_lenient_target_parser_is_not_trusted():
 
 
 def test_macro_with_risky_arguments_is_reported_only():
-    (match,) = find("select date_trunc(d, month) from t")
+    (match,) = find("select date_trunc(d, week(friday)) from t")
     assert (match.support, match.confidence) == (SUPPORT_MANUAL, "compile-verified")
     assert match.macro == "dbt.date_trunc(datepart, date)"
 

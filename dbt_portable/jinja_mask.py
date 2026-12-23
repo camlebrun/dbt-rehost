@@ -69,6 +69,11 @@ class MaskedSql:
         i = bisect_right(self._masked_starts, masked_offset) - 1
         return self._original_starts[i] + masked_offset - self._masked_starts[i]
 
+    def masked_offset(self, original_offset: int) -> int:
+        """Where the start or the end of a Jinja block went."""
+        i = bisect_right(self._original_starts, original_offset) - 1
+        return self._masked_starts[i] + original_offset - self._original_starts[i]
+
 
 def comment_spans(text: str) -> list[tuple[int, int]]:
     return [m.span() for m in JINJA_COMMENT_PATTERN.finditer(text)]

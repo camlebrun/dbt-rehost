@@ -66,6 +66,10 @@ _UNRELIABLE_TYPES = {"BIGNUMERIC"}
 # different rows.
 _UNRELIABLE_NODES_BY_DIALECT: dict[str, tuple[type[exp.Expr], ...]] = {"snowflake": (exp.RegexpLike,)}
 
+# Read the same everywhere by sqlglot, but BigQuery alone has them.
+_BIGQUERY_ONLY = {"ERROR", "FARM_FINGERPRINT", "RANGE_BUCKET", "ST_GEOGPOINT"}
+_BIGQUERY_ONLY_PREFIXES = ("AEAD.", "HLL_COUNT.", "KEYS.", "ML.", "NET.")
+
 # Dialects accepting the `expr::type` shorthand.
 _DOUBLE_COLON_DIALECTS = {"clickhouse", "databricks", "duckdb", "postgres", "redshift", "snowflake"}
 
@@ -112,6 +116,8 @@ class SqlDetector:
 
     def check(self, fragment: str, name: str) -> Problem | None:
         node = parse(fragment, self.source)
+        if (self.source, self.target) == ("bigquery", "duckdb") and isinstance(node, exp.Length):
+            return None  # the same; sqlglot only adds a branch for BYTES
         kind = "expr::type" if name == "::" else f"{name.upper()}(...)"
         if node is None:
             return Problem(kind, None, None)
@@ -124,9 +130,21 @@ class SqlDetector:
             nodes += _UNRELIABLE_NODES_BY_DIALECT.get(dialect, ())
         unreliable = bool(node.find(*nodes)) or bool(_UNRELIABLE_TYPES & _words(fragment, self.source))
         translated = None if unreliable else generate(node, self.target)
-        if translated is not None and not node.find(exp.Anonymous) and self._reads_the_same(fragment, name, translated):
+        if self._only_in_source(name, node):
+            translated = None
+        elif translated is not None and not node.find(exp.Anonymous) and self._reads_the_same(fragment, name, translated):
             return None
         return Problem(kind, node, translated)
+
+    def _only_in_source(self, name: str, node: exp.Expr) -> bool:
+        if self.source != "bigquery":
+            return False
+        name = name.upper()
+        if name in _BIGQUERY_ONLY or name.startswith(_BIGQUERY_ONLY_PREFIXES):
+            return True
+        if isinstance(node, exp.Date) and node.args.get("zone"):
+            return True  # `date(t, 'Europe/Paris')`
+        return isinstance(node, exp.GenerateDateArray) and self.target == "snowflake"
 
     def _reads_the_same(self, fragment: str, name: str, translated: str) -> bool:
         if name == "::" and self.target not in _DOUBLE_COLON_DIALECTS:
@@ -163,6 +181,8 @@ def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tu
             token.token_type not in function_tokens
             or name.upper() in _NOT_FUNCTIONS
             or name.startswith(PLACEHOLDER_PREFIX)
+            # `date_trunc(d, week(monday))`: a date part.
+            or (name.upper() == "WEEK" and tokens[i + 2].text.upper().endswith("DAY"))
             # `as numeric(18, 3)`, `::varchar(10)`: a type, not a call.
             or previous in (TokenType.ALIAS, TokenType.DCOLON)
             # `x[OFFSET(1)]`: part of the subscript.
@@ -228,12 +248,21 @@ def generate(node: exp.Expr, dialect: str) -> str | None:
     logger = logging.getLogger("sqlglot")
     level = logger.level
     logger.setLevel(logging.ERROR)
+    if dialect == "duckdb" and node.find(exp.CountIf):
+        # COUNT_IF returns a HUGEINT there, which a BIGINT contract refuses.
+        node = node.copy().transform(_count_case)
     try:
         return node.sql(dialect, unsupported_level=ErrorLevel.RAISE)
     except SqlglotError:
         return None
     finally:
         logger.setLevel(level)
+
+
+def _count_case(node: exp.Expr) -> exp.Expr:
+    if not isinstance(node, exp.CountIf) or isinstance(node.this, exp.Distinct):
+        return node
+    return exp.Count(this=exp.Case(ifs=[exp.If(this=node.this, true=exp.Literal.number(1))]))
 
 
 @lru_cache(maxsize=4096)

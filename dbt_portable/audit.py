@@ -35,8 +35,8 @@ _STATUS_LABELS = {
     MANUAL: "to do by hand",
 }
 _WHY_MANUAL = {
-    SUPPORT_MANUAL: "A dbt macro exists, but its argument order or result type varies by adapter: a wrong guess "
-    "would change the data without failing the build.",
+    SUPPORT_MANUAL: "The function exists on most dialects, but its arguments, result type or value vary: a wrong "
+    "guess would change the data without failing the build.",
     SUPPORT_NO_MACRO: "No dbt macro covers it, and no translation could be trusted to return the same value.",
     SUPPORT_CONFIG_WARNING: "The configuration may not be supported on every dialect. Changing it is your decision.",
 }
@@ -76,6 +76,7 @@ def build(
             "files_scanned": len(scanned),
             "files_with_findings": len({i["file"] for i in items}),
             "files_changed": len(changed),
+            "automatic_percent": round(100 * (len(items) - status[MANUAL]) / len(items), 1) if items else 100.0,
             "findings": len(items),
             "by_status": {s: status[s] for s in _STATUS_LABELS},
             "by_confidence": _count(items, "confidence"),
@@ -85,8 +86,11 @@ def build(
         "files": [
             {
                 "path": path,
+                "model": _model(path),
                 "findings": sum(i["file"] == path for i in items),
                 "manual": sum(i["file"] == path and i["status"] == MANUAL for i in items),
+                "lines": sorted({i["line"] for i in items if i["file"] == path}),
+                "manual_lines": sorted({i["line"] for i in items if i["file"] == path and i["status"] == MANUAL}),
                 "changed": path in changed,
             }
             for path in sorted({*scanned, *changed, *(i["file"] for i in items)})
@@ -105,6 +109,7 @@ def _finding(f: Finding, project_dir: Path, targets: list[str], compiled: bool) 
     return {
         "id": 0,
         "file": _relative(f.file, project_dir),
+        "model": _model(_relative(f.file, project_dir)),
         "line": f.line,
         "end_line": max(f.end_line, f.line),
         "column": f.column or None,
@@ -119,6 +124,10 @@ def _finding(f: Finding, project_dir: Path, targets: list[str], compiled: bool) 
         "advice": f.macro if status == MANUAL else None,
         "why_manual": _WHY_MANUAL.get(f.support),
     }
+
+
+def _model(path: str) -> str | None:
+    return Path(path).stem if path.startswith("models/") and path.endswith(".sql") else None
 
 
 def _count(items: list[dict[str, Any]], key: str) -> dict[str, int]:
@@ -165,40 +174,38 @@ def to_markdown(report: dict[str, Any]) -> str:
         lines.append(f"| Files {'changed' if report['applied'] else 'to change'} | {summary['files_changed']} |")
     lines.append(f"| Findings | {summary['findings']} |")
     lines += [f"| … {_STATUS_LABELS[s]} | {n} |" for s, n in summary["by_status"].items() if n or s == MANUAL]
-    for title, key in (("Confidence", "by_confidence"), ("Rule", "by_rule"), ("Issue", "by_kind")):
-        if summary[key]:
-            lines += ["", f"| {title} | Findings |", "|---|---|"]
-            lines += [f"| {_cell(name)} | {n} |" for name, n in summary[key].items()]
+    lines.append(f"| Automatic | {summary['automatic_percent']} % |")
+
+    lines += ["", "## Models and files", ""]
+    lines += ["| Model | File | Findings | By hand | Lines to do by hand |", "|---|---|---|---|---|"]
+    for f in sorted(report["files"], key=lambda f: (-f["manual"], f["path"])):
+        name = f"**{f['model']}**" if f["model"] else ""
+        todo = ", ".join(map(str, f["manual_lines"]))
+        lines.append(f"| {name} | `{f['path']}` | {f['findings']} | {f['manual']} | {todo} |")
 
     by_hand = [i for i in items if i["status"] == MANUAL]
     lines += ["", f"## To do by hand ({len(by_hand)})", ""]
     if not by_hand:
         lines.append("Nothing.")
     for i in by_hand:
-        lines += [f"### {i['id']}. {_cell(i['kind'])}", "", f"{_where(i)}{_on(i)}", "", *_fence(i["snippet"], "sql"), ""]
-        lines += [i["why_manual"], "", "Suggestion:", "", *_fence(i["advice"], "text"), ""]
+        lines += [f"### {_title(i)}, {_lines(i)}: {_cell(i['kind'])}", "", f"{_where(i)}{_on(i)}", ""]
+        lines += _fence(i["snippet"], "sql")
+        lines += ["", i["why_manual"], "", "Suggestion, not checked:", "", *_fence(i["advice"], "sql"), ""]
 
-    automatic = [i for i in items if i["status"] != MANUAL]
-    lines += ["", f"## Rewrites ({len(automatic)})", ""]
-    if not automatic:
-        lines.append("None.")
-    for i in automatic:
-        lines += [f"### {i['id']}. {_cell(i['kind'])}", "", f"{_where(i)}{_on(i)}", ""]
-        lines += [f"{_STATUS_LABELS[i['status']].capitalize()}. Confidence: {i['confidence']}. Rule: `{i['rule']}`.", ""]
-        lines += [*_fence(i["snippet"], "sql"), "", "becomes", "", *_fence(i["rewrite"], "sql"), ""]
-
-    lines += ["", "## All findings", ""]
-    lines += ["| # | File | Line | Issue | Dialects | Support | Confidence | Rule |", "|---|---|---|---|---|---|---|---|"]
-    for i in items:
-        lines.append(
-            f"| {i['id']} | `{i['file']}` | {i['line']} | {_cell(i['kind'])} | {', '.join(i['dialects'])} "
-            f"| {i['support']} | {i['confidence']} | {i['rule']} |"
-        )
-    lines += ["", "## Files", "", "| File | Findings | By hand |" + (" Changed |" if rewrites else "")]
-    lines.append("|---|---|---|" + ("---|" if rewrites else ""))
+    lines += ["", "## Every finding, by file"]
     for f in report["files"]:
-        changed = f" {'yes' if f['changed'] else 'no'} |" if rewrites else ""
-        lines.append(f"| `{f['path']}` | {f['findings']} | {f['manual']} |{changed}")
+        found = [i for i in items if i["file"] == f["path"]]
+        if not found:
+            continue
+        lines += ["", f"### {_title(found[0])}", "", f"`{f['path']}`", ""]
+        lines += ["| Line | Status | Issue | Before | After | Confidence | Rule |", "|---|---|---|---|---|---|---|"]
+        for i in found:
+            after = _code(i["rewrite"]) if i["rewrite"] else "**by hand**"
+            status = {AUTOMATIC: "auto", IF_IT_COMPILES: "auto if it compiles", MANUAL: "by hand"}[i["status"]]
+            lines.append(
+                f"| {_lines(i, short=True)} | {status} | {_cell(i['kind'])} | {_code(i['snippet'])} | {after} "
+                f"| {i['confidence']} | {i['rule']} |"
+            )
 
     if report["changes"]:
         lines += ["", "## Changes"]
@@ -220,6 +227,24 @@ def to_markdown(report: dict[str, Any]) -> str:
         lines += [f"| `dbt.{macro}` | {purpose} |" for macro, purpose in MACRO_REFERENCE.items()]
         lines += ["", "https://docs.getdbt.com/reference/dbt-jinja-functions/cross-database-macros"]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)) + "\n"
+
+
+def _title(item: dict[str, Any]) -> str:
+    return item["model"] or f"`{item['file']}`"
+
+
+def _lines(item: dict[str, Any], short: bool = False) -> str:
+    several = item["end_line"] > item["line"]
+    numbers = f"{item['line']}-{item['end_line']}" if several else str(item["line"])
+    return numbers if short else f"line{'s' if several else ''} {numbers}"
+
+
+def _code(text: str) -> str:
+    """SQL on one line, in a table cell."""
+    text = _cell(text)
+    ticks = "`" * (1 + max((len(run) for run in re.findall("`+", text)), default=0))
+    space = " " if "`" in text else ""
+    return f"{ticks}{space}{text}{space}{ticks}"
 
 
 def _where(item: dict[str, Any]) -> str:
