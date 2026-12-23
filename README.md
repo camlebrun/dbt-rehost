@@ -1,7 +1,7 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-138%20passing-brightgreen)
-![coverage](https://img.shields.io/badge/coverage-89%25-brightgreen)
+![tests](https://img.shields.io/badge/tests-219%20passing-brightgreen)
+![coverage](https://img.shields.io/badge/coverage-91%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
 ![security](https://img.shields.io/badge/security-bandit-brightgreen)
