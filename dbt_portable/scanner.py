@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
-from dbt_portable.constants import SCAN_DIRS
-from dbt_portable.findings import Finding
+from dbt_portable.constants import CONFIDENCE_ORDER, SCAN_DIRS
+from dbt_portable.findings import Finding, Match
+from dbt_portable.function_probe import FunctionProber
+from dbt_portable.incremental import build_incremental_strategy_rules
 from dbt_portable.project import ProjectConfig
 from dbt_portable.rules import (
     INCREMENTAL_PREDICATES_RULE,
@@ -18,6 +22,7 @@ from dbt_portable.rules import (
     build_sql_rules,
 )
 from dbt_portable.rules_base import Rule
+from dbt_portable.sql_detector import SqlDetector
 from dbt_portable.type_probe import TypeProber
 
 
@@ -30,6 +35,26 @@ class FileGroup:
     roots: list[str]
     suffixes: tuple[str, ...]
     rules: list[Rule]
+    detector: SqlDetector | None = None
+
+
+def _macro_confidence(config: ProjectConfig, source: str, target: str) -> Callable[[str], str]:
+    """Confidence tier of a dbt macro for this pair: the weaker of its two sides."""
+
+    @cache
+    def _tiers(prober_class: type[FunctionProber] | type[TypeProber], dialect: str) -> dict[str, str]:
+        return prober_class(config).confidence(dialect)
+
+    def _confidence(macro: str) -> str:
+        tiers: list[str] = []
+        for dialect in (source, target):
+            if macro in ("cast", "safe_cast"):
+                tiers += _tiers(TypeProber, dialect).values()
+            else:
+                tiers.append(_tiers(FunctionProber, dialect)[macro])
+        return min(tiers, key=CONFIDENCE_ORDER.index)
+
+    return _confidence
 
 
 def build_file_groups(
@@ -48,26 +73,42 @@ def build_file_groups(
     prober = prober or TypeProber(config)
     bq_types, target_types = prober.get_pair(dialect_input, target_dialect)
 
-    sql_rules = build_sql_rules()
+    # Every dialect the project can run on, not just this pair: a strategy has to
+    # work wherever the model is built.
+    strategy_sql_rule, strategy_yml_rule = build_incremental_strategy_rules(
+        [dialect_input, target_dialect, *config.dialects()]
+    )
+    # These rules hold a literal for one specific pair, wrong for any other.
+    is_bigquery = dialect_input == "bigquery"
+    is_bigquery_to_duckdb = is_bigquery and target_dialect == "duckdb"
+
+    sql_rules = [*build_sql_rules(dialect_input, target_dialect), strategy_sql_rule]
     yml_rules = [
         build_contract_data_type_rule(bq_types, target_types, target_dialect, hybrid),
-        SOURCE_DATABASE_RULE,
-        *build_source_external_location_rules(),
-        INCREMENTAL_PREDICATES_RULE,
+        *([SOURCE_DATABASE_RULE] if is_bigquery else []),
+        *([*build_source_external_location_rules(), INCREMENTAL_PREDICATES_RULE] if is_bigquery_to_duckdb else []),
+        strategy_yml_rule,
     ]
     seed_rules = [
         build_seed_column_type_rule(bq_types, target_types, target_dialect, hybrid),
-        *build_seed_missing_column_types_rules(bq_types, target_types, target_dialect, hybrid),
+        *(
+            build_seed_missing_column_types_rules(bq_types, target_types, target_dialect, hybrid)
+            if is_bigquery_to_duckdb
+            else []
+        ),
     ]
+    detector = SqlDetector(dialect_input, target_dialect, _macro_confidence(config, dialect_input, target_dialect))
 
     return [
-        FileGroup(roots=SCAN_DIRS, suffixes=(".sql",), rules=sql_rules),
+        FileGroup(roots=SCAN_DIRS, suffixes=(".sql",), rules=sql_rules, detector=detector),
         # properties.yml files under models/ — where contract `data_type:` lives.
         # macros/ has no contract declarations, so unlike the SQL group this only
         # scans `models`, not all of SCAN_DIRS.
         FileGroup(roots=["models"], suffixes=(".yml", ".yaml"), rules=yml_rules),
         # seeds/*.yml — where `config.column_types.<col>:` lives.
         FileGroup(roots=["seeds"], suffixes=(".yml", ".yaml"), rules=seed_rules),
+        # Project-wide `+incremental_strategy:`.
+        FileGroup(roots=["dbt_project.yml"], suffixes=(".yml",), rules=[strategy_yml_rule]),
     ]
 
 
@@ -80,7 +121,10 @@ class Scanner:
     def _matching_files(directory: Path, suffixes: tuple[str, ...]) -> list[Path]:
         """Every file under `directory` with a matching suffix, walking the tree
         once regardless of how many suffixes are being matched (a `.rglob()` per
-        suffix would re-descend the whole tree once per suffix)."""
+        suffix would re-descend the whole tree once per suffix). `directory` can
+        also be a single file."""
+        if directory.is_file():
+            return [directory] if directory.suffix in suffixes else []
         return [p for p in directory.rglob("*") if p.suffix in suffixes]
 
     def _iter_files(self, paths: list[Path] | None, roots: list[str], suffixes: tuple[str, ...]) -> list[Path]:
@@ -119,22 +163,26 @@ class Scanner:
         return self._iter_files(paths, group.roots, group.suffixes)
 
     @staticmethod
-    def _apply_rules(path: Path, rules: list[Rule]) -> list[Finding]:
+    def _find(path: Path, group: FileGroup) -> list[Finding]:
         text = path.read_text(encoding="utf-8")
-        findings = []
-        for rule in rules:
-            for match in rule.find(text):
-                findings.append(
-                    Finding(
-                        file=path,
-                        line=match.line,
-                        kind=match.kind,
-                        snippet=match.snippet,
-                        macro=match.macro,
-                        support=match.support,
-                    )
-                )
-        return findings
+        matches: list[Match] = [match for rule in group.rules for match in rule.find(text)]
+        if group.detector:
+            # When a rewrite rule covers the same construct, keep its finding: it
+            # shows what `fix` will actually write.
+            covered = {match.start for match in matches}
+            matches += [match for match in group.detector.find(text) if match.start not in covered]
+        return [
+            Finding(
+                file=path,
+                line=match.line,
+                kind=match.kind,
+                snippet=match.snippet,
+                macro=match.macro,
+                support=match.support,
+                confidence=match.confidence,
+            )
+            for match in sorted(matches, key=lambda match: match.line)
+        ]
 
     def collect_findings(self, paths: list[Path] | None = None) -> tuple[list[Path], list[Finding]]:
         all_files: list[Path] = []
@@ -142,7 +190,7 @@ class Scanner:
         for group in self.groups:
             for path in self._iter_group_files(group, paths):
                 all_files.append(path)
-                findings.extend(self._apply_rules(path, group.rules))
+                findings.extend(self._find(path, group))
         return all_files, findings
 
     @staticmethod

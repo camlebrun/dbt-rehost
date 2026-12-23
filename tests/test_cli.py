@@ -110,6 +110,9 @@ class _StubProber:
     def get(self, dialect, force=False):
         return {}
 
+    def confidence(self, dialect):
+        return {"string": "compile-verified"}
+
 
 def test_cmd_analyze_end_to_end(tmp_path, monkeypatch):
     make_project(tmp_path, outputs={"dev": {"type": "duckdb"}})

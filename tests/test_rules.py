@@ -8,7 +8,6 @@ from dbt_portable.rules import (
     DATEDIFF_RULE,
     DECIMAL_PRECISION_RULE,
     INCREMENTAL_PREDICATES_RULE,
-    MANUAL_FUNCTION_RULE,
     SOURCE_DATABASE_RULE,
     build_cast_rule,
     build_contract_data_type_rule,
@@ -80,14 +79,6 @@ def test_dateadd_rule_positive_for_add():
     text = "select date_add(x, INTERVAL 3 day) as d"
     fixed = DATEADD_RULE.fix(text)
     assert "dbt.dateadd('day', 3, 'x')" in fixed
-
-
-def test_manual_function_rule_is_not_fixable():
-    text = "select MD5(x) as h"
-    matches = MANUAL_FUNCTION_RULE.find(text)
-    assert len(matches) == 1
-    assert MANUAL_FUNCTION_RULE.fixable is False
-    assert MANUAL_FUNCTION_RULE.fix(text) == text
 
 
 def test_bare_current_date_rule():

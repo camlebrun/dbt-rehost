@@ -7,6 +7,14 @@ The system SHALL detect non-portable SQL expressions by parsing them with `sqlgl
 - **WHEN** `analyze` is run with `--dialect-input snowflake` against Snowflake-flavored SQL
 - **THEN** the system detects Snowflake-specific non-portable constructs, not only BigQuery ones
 
+#### Scenario: Any supported pair can be analyzed
+- **WHEN** `analyze` is run for any source/target pair among BigQuery, Snowflake, Trino, DuckDB, Postgres and ClickHouse
+- **THEN** it completes, and only suggests a rewrite written for that pair or resolved for it
+
+#### Scenario: A lenient target parser is not taken as proof
+- **WHEN** `sqlglot` can parse an expression in the target dialect but renames one of its functions or types there (e.g. `SAFE_CAST` to `TRY_CAST` on DuckDB)
+- **THEN** the expression is still reported
+
 #### Scenario: Detection and rewrite strategy are independent
 - **WHEN** the same non-portable expression is found
 - **THEN** the detection result (the `Finding`) does not itself encode whether the eventual fix will be `migrate` or `coexist` — that decision belongs to `rewrite-strategies`

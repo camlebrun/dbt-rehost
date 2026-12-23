@@ -6,6 +6,8 @@ import re
 
 import sqlglot
 
+from dbt_portable.jinja_mask import MaskedSql
+
 # A cast expression that is itself a single Jinja interpolation, e.g.
 # `cast({{ postal_code_column }} as string)`. The inner expression must be
 # emitted bare (not re-wrapped in `{{ }}` or quoted as a string literal),
@@ -132,25 +134,9 @@ def find_concat_calls(text: str) -> list[tuple[int, int, list[str]]]:
     return calls
 
 
-# sqlglot parses raw SQL, not Jinja — a `{{ column_name }}` block is misread as a
-# BigQuery STRUCT/JSON literal (curly braces), silently corrupting the transpile. Mask
-# each Jinja block with a bare identifier placeholder before handing the expression to
-# sqlglot, then restore the original `{{ ... }}` text in the transpiled output.
-JINJA_BLOCK_PATTERN = re.compile(r"\{\{.*?\}\}")
-
-
 def transpile_to_duckdb(expr: str, dialect: str = "duckdb") -> str:
     """Transpile a standalone BigQuery SQL expression to another dialect via sqlglot."""
-    placeholders: list[str] = []
-
-    def _stash(m: re.Match) -> str:
-        placeholders.append(m.group(0))
-        return f"__jinja_{len(placeholders) - 1}__"
-
-    masked = JINJA_BLOCK_PATTERN.sub(_stash, expr)
+    masked = MaskedSql(expr)
     prefix = "SELECT "
-    wrapped = sqlglot.transpile(prefix + masked, read="bigquery", write=dialect)[0]
-    result = wrapped[len(prefix):] if wrapped.startswith(prefix) else wrapped
-    for i, placeholder in enumerate(placeholders):
-        result = result.replace(f"__jinja_{i}__", placeholder)
-    return result
+    wrapped = sqlglot.transpile(prefix + masked.text, read="bigquery", write=dialect)[0]
+    return masked.restore(wrapped.removeprefix(prefix))

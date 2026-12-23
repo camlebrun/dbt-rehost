@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import pytest
+
+from dbt_portable.constants import SUPPORT_MANUAL, SUPPORT_NO_MACRO
+from dbt_portable.function_probe import FUNCTION_CANDIDATES
+from dbt_portable.sql_detector import MACRO_BY_NODE, NO_EQUIVALENT, SqlDetector
+
+DIALECTS = ["bigquery", "clickhouse", "duckdb", "postgres", "snowflake", "trino"]
+
+
+def find(sql, source="bigquery", target="duckdb"):
+    return SqlDetector(source, target, lambda macro: "compile-verified").find(sql)
+
+
+def snippets(sql, source="bigquery", target="duckdb"):
+    return [m.snippet for m in find(sql, source, target)]
+
+
+@pytest.mark.parametrize("target", [d for d in DIALECTS if d != "bigquery"])
+def test_portable_sql_is_not_reported(target):
+    sql = "select sum(x), Count(*), coalesce(upper(a), b), row_number() over (order by a) from t where x in (1, 2)"
+    assert snippets(sql, target=target) == []
+
+
+@pytest.mark.parametrize("source", DIALECTS)
+@pytest.mark.parametrize("target", DIALECTS)
+def test_every_pair_can_be_scanned(source, target):
+    find("select cast(a as decimal(18, 3)), current_timestamp from {{ ref('x') }}", source, target)
+
+
+def test_snowflake_source_is_scanned():
+    sql = "select iff(a > 1, b, c), a.b::int, parse_json(j):foo::string, dateadd(day, 1, d) from t"
+    found = snippets(sql, "snowflake", "bigquery")
+    for expected in ("iff(a > 1, b, c)", "a.b::int", "parse_json(j):foo::string", "dateadd(day, 1, d)"):
+        assert expected in found
+
+
+def test_double_colon_is_fine_where_supported():
+    assert snippets("select a::int from t", "snowflake", "duckdb") == []
+
+
+def test_lenient_target_parser_is_not_trusted():
+    # sqlglot's DuckDB parser accepts SAFE_CAST, DuckDB doesn't.
+    assert snippets("select safe_cast(a as int64) from t") == ["safe_cast(a as int64)"]
+
+
+def test_macro_backed_finding_uses_the_macro_tier():
+    (match,) = find("select date_trunc(d, month) from t")
+    assert (match.support, match.confidence) == (SUPPORT_MANUAL, "compile-verified")
+    assert match.macro == "dbt.date_trunc(datepart, date)"
+
+
+def test_finding_without_macro_is_unverified_and_keeps_jinja():
+    (match,) = find("select regexp_contains({{ col }}, r'^a') from t")
+    assert (match.support, match.confidence) == (SUPPORT_NO_MACRO, "sqlglot-unverified")
+    assert match.macro == "REGEXP_MATCHES({{ col }}, '^a')"
+
+
+@pytest.mark.parametrize("sql", ["approx_quantiles(p, 100)[offset(50)]", "cast(x as bignumeric(20, 4))"])
+def test_translation_known_to_be_wrong_is_never_suggested(sql):
+    (match,) = find(f"select {sql} from t")
+    assert match.macro == NO_EQUIVALENT
+
+
+def test_nested_problem_is_reported_once_where_it_is():
+    assert snippets("select coalesce(regexp_contains(a, r'x'), false) from t") == ["regexp_contains(a, r'x')"]
+
+
+def test_foreign_quotes():
+    assert snippets("select `type`, \"it's\" from t") == ["`type`", "\"it's\""]
+    assert snippets("select `type` from t", target="clickhouse") == []
+
+
+def test_jinja_comments_and_dispatched_sql_are_skipped():
+    sql = "{# initcap(a) #} {% if target.type == 'bigquery' %}initcap(a){% else %}b{% endif %} {{ dbt.length('a') }}"
+    assert snippets(sql) == []
+
+
+def test_jinja_control_flow_does_not_hide_findings():
+    sql = "select {% for c in cols %}\n  date_trunc({{ c }}, month){% if not loop.last %},{% endif %}{% endfor %} from t"
+    (match,) = find(sql)
+    assert (match.line, match.snippet) == (2, "date_trunc({{ c }}, month)")
+
+
+def test_within_group_is_not_a_function():
+    found = snippets("select listagg(a, ',') within group (order by a) from t", "snowflake", "bigquery")
+    assert found == ["listagg(a, ',')"]
+
+
+def test_unknown_function_and_unreadable_file_are_reported():
+    (match,) = find("select my_udf(a) from t")
+    assert "unknown to sqlglot" in match.macro
+    (match,) = find("select 'unterminated")
+    assert match.kind == "file not checked"
+
+
+def test_every_mapped_macro_is_probed():
+    assert set(MACRO_BY_NODE.values()) - {"cast", "safe_cast"} <= set(FUNCTION_CANDIDATES)

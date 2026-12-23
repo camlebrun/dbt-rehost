@@ -19,6 +19,10 @@ Prior empirical work on this codebase established several hard-won, non-obvious 
 **1. sqlglot is the canonical detection engine, used via its shared AST, not pairwise glue code.**
 `sqlglot.parse_one(sql, read=source)` works for any of its ~25 supported dialects without pair-specific code. But every SQL string handed to sqlglot must have its Jinja blocks masked with placeholder identifiers first and restored after — confirmed necessary by a real corruption incident in the source project (a `{{ column_name }}` block parsed as a BigQuery STRUCT literal and silently mis-rendered).
 
+Each call or cast is checked on its own, not as part of a whole parsed statement: with Jinja control flow, a model is often not one valid SQL statement until it is rendered. An expression is portable only if the target reads the source text the same way AND every function/type name survives. This favors a false positive over a miss.
+
+The v0 regex rules stay only as rewriters for the pairs they were written for (BigQuery source, some DuckDB-only), until `rewrite-strategies` replaces them.
+
 **2. `Finding` carries an explicit `confidence` tier, separate from `support`/`fixable`.**
 `confidence: "run-verified" | "compile-verified" | "sqlglot-unverified"`. This replaces the current single ambiguous `support` string, which conflates "can we auto-fix this" with "how sure are we this is correct."
 
@@ -30,7 +34,7 @@ Today a `Rule` does both `find()` and an implicit hybrid/non-hybrid `fix()`. Goi
 
 ## Risks / Trade-offs
 
-- [Risk] Empirical (run-verified) confidence is only achievable for dialects with real infrastructure access, which is uneven across the five targets. → Mitigation: confidence tier is per-(pattern, dialect) and always reported honestly; `analyze` output must never present a `compile-verified`-only pair as equivalent to a `run-verified` one.
+- [Risk] Empirical (run-verified) confidence is only achievable for dialects with real infrastructure access, which is uneven across the six targets. → Mitigation: confidence tier is per-(pattern, dialect) and always reported honestly; `analyze` output must never present a `compile-verified`-only pair as equivalent to a `run-verified` one.
 
 ## Migration Plan
 

@@ -19,10 +19,9 @@ from __future__ import annotations
 import re
 
 from dbt_portable.constants import (
-    BIGQUERY_MACRO_AVAILABLE_NO_AUTOFIX,
     CAST_TYPE_CANDIDATES,
+    CONFIDENCE_SQLGLOT,
     SUPPORT_FORMULA_REWRITE,
-    SUPPORT_MANUAL,
     SUPPORT_SQLGLOT_FALLBACK,
     SUPPORT_TARGET_TERNARY,
 )
@@ -202,31 +201,7 @@ DECIMAL_DIVISION_RULE = RegexRule(
         "{% endif %}"
     ),
     support=SUPPORT_TARGET_TERNARY,
-    idempotent_marker="target.type == 'bigquery'",
-    # Generous headroom, not a tight fit: another rule may wrap this
-    # `target.type == 'bigquery'` ternary inside further Jinja (e.g. a macro
-    # call argument), pushing the marker further from the match than a
-    # narrow lookbehind would catch — a false miss here re-flags an
-    # already-fixed occurrence as new and re-applies the rewrite, nesting
-    # ternaries on a second `fix` run instead of converging.
-    lookbehind=150,
-)
-
-BIGNUMERIC_MANUAL_RULE = RegexRule(
-    # `cast(x as bignumeric(p,s))` — no reliable transpile found: sqlglot's
-    # bigquery->duckdb BIGNUMERIC handling is broken (confirmed empirically:
-    # `CAST(x AS BIGNUMERIC(20,4))` transpiles to the invalid
-    # `CAST(x AS DECIMAL(38, 5)(20, 4))`), and DuckDB's DECIMAL precision caps
-    # at 38 vs. BigQuery's BIGNUMERIC going up to ~76 — a real range mismatch
-    # a human needs to resolve, not a mechanical rewrite.
-    pattern=re.compile(BARE_CAST_PATTERN + r"\s*.+?\s+as\s+bignumeric\(\d+\s*,\s*\d+\)\)", re.IGNORECASE),
-    kind="bignumeric(p,s)",
-    describe=lambda m: (
-        "no reliable transpile — sqlglot's bigquery->duckdb BIGNUMERIC handling produces invalid SQL, "
-        "and BigQuery's BIGNUMERIC precision range exceeds DuckDB's DECIMAL(38,*) cap; resolve manually"
-    ),
-    support=SUPPORT_MANUAL,
-    fixable=False,
+    confidence=CONFIDENCE_SQLGLOT,
 )
 
 
@@ -306,14 +281,7 @@ REGEXP_CONTAINS_RULE = RegexRule(
         "{% endif %}"
     ),
     support=SUPPORT_SQLGLOT_FALLBACK,
-    idempotent_marker="target.type == 'bigquery'",
-    # Generous headroom, not a tight fit: another rule may wrap this
-    # `target.type == 'bigquery'` ternary inside further Jinja (e.g. a macro
-    # call argument), pushing the marker further from the match than a
-    # narrow lookbehind would catch — a false miss here re-flags an
-    # already-fixed occurrence as new and re-applies the rewrite, nesting
-    # ternaries on a second `fix` run instead of converging.
-    lookbehind=150,
+    confidence=CONFIDENCE_SQLGLOT,
 )
 
 INITCAP_RULE = RegexRule(
@@ -338,14 +306,7 @@ INITCAP_RULE = RegexRule(
         "{% endif %}"
     ),
     support=SUPPORT_SQLGLOT_FALLBACK,
-    idempotent_marker="target.type == 'bigquery'",
-    # Generous headroom, not a tight fit: another rule may wrap this
-    # `target.type == 'bigquery'` ternary inside further Jinja (e.g. a macro
-    # call argument), pushing the marker further from the match than a
-    # narrow lookbehind would catch — a false miss here re-flags an
-    # already-fixed occurrence as new and re-applies the rewrite, nesting
-    # ternaries on a second `fix` run instead of converging.
-    lookbehind=150,
+    confidence=CONFIDENCE_SQLGLOT,
 )
 
 STALE_APPROX_QUANTILE_MEDIAN_RULE = RegexRule(
@@ -353,8 +314,8 @@ STALE_APPROX_QUANTILE_MEDIAN_RULE = RegexRule(
     # APPROX_QUANTILES_OFFSET_RULE's fix, before it special-cased the median
     # (fraction 0.5) case — leaving `approx_quantile(expr, 0.5)` sitting
     # inside an already-committed `{% if target.type == 'bigquery' %}...{%
-    # else %}...{% endif %}` wrapper. APPROX_QUANTILES_OFFSET_RULE's own
-    # idempotent_marker correctly treats that wrapper as "already fixed" and
+    # else %}...{% endif %}` wrapper. Other
+    # rules skip anything inside that wrapper as already fixed and
     # won't touch it (rewriting from scratch would nest a second `{% if %}`
     # inside the existing one) — this rule targets just the stale inner
     # expression instead, upgrading it in place to `median(expr)` without
@@ -363,6 +324,8 @@ STALE_APPROX_QUANTILE_MEDIAN_RULE = RegexRule(
     kind="approx_quantile(expr, 0.5) (stale — DuckDB approx_quantile on DECIMAL is unreliable)",
     describe=lambda m: f"median({m.group('expr')})",
     replacement=lambda m: f"median({m.group('expr')})",
+    confidence=CONFIDENCE_SQLGLOT,
+    inside_guard=True,
 )
 
 
@@ -419,30 +382,7 @@ APPROX_QUANTILES_OFFSET_RULE = RegexRule(
         "{% endif %}"
     ),
     support=SUPPORT_FORMULA_REWRITE,
-    idempotent_marker="target.type == 'bigquery'",
-    # Generous headroom, not a tight fit: another rule may wrap this
-    # `target.type == 'bigquery'` ternary inside further Jinja (e.g. a macro
-    # call argument), pushing the marker further from the match than a
-    # narrow lookbehind would catch — a false miss here re-flags an
-    # already-fixed occurrence as new and re-applies the rewrite, nesting
-    # ternaries on a second `fix` run instead of converging.
-    lookbehind=150,
-)
-
-MANUAL_FUNCTION_RULE = RegexRule(
-    pattern=re.compile(
-        # Negative lookbehind excludes calls already dispatched through the dbt
-        # cross-database namespace (e.g. `dbt.current_timestamp()`) — without it, a
-        # name that's both a BigQuery builtin and a dbt macro (CURRENT_TIMESTAMP)
-        # self-matches its own fixed output, since the macro call literally contains
-        # the same function-name substring.
-        r"(?<!dbt\.)\b(?P<name>" + "|".join(BIGQUERY_MACRO_AVAILABLE_NO_AUTOFIX) + r")\s*\(",
-        re.IGNORECASE,
-    ),
-    kind=lambda m: f"{m.group('name').upper()}(...)",
-    describe=lambda m: BIGQUERY_MACRO_AVAILABLE_NO_AUTOFIX[m.group("name").upper()],
-    support=SUPPORT_MANUAL,
-    fixable=False,
+    confidence=CONFIDENCE_SQLGLOT,
 )
 
 BARE_CURRENT_DATE_RULE = RegexRule(
@@ -724,13 +664,21 @@ def build_source_external_location_rules() -> list[Rule]:
     return rules
 
 
-def build_sql_rules() -> list[Rule]:
-    """No probed types needed here anymore: every remaining SQL-side rule either
-    has a single trustworthy macro (build_cast_rule) or is a static pattern —
-    only contract/seed YAML rewrites still need probed literals (properties.yml
-    can't use the dbt.* macro namespace at all, so there's no macro-only fix
-    available there the way there is for raw .sql)."""
-    return [
+def build_sql_rules(source: str = "bigquery", target: str = "duckdb") -> list[Rule]:
+    """The .sql rewrites that are valid for this pair. They were all written for
+    BigQuery sources, some with DuckDB-only output: for any other pair they would
+    produce wrong SQL, so those constructs are only reported (see sql_detector.py).
+    """
+    if source != "bigquery":
+        return [STRAY_TYPE_FLOAT_RULE]
+    duckdb_only: list[Rule] = [
+        DECIMAL_DIVISION_RULE,
+        REGEXP_CONTAINS_RULE,
+        APPROX_QUANTILES_OFFSET_RULE,
+        STALE_APPROX_QUANTILE_MEDIAN_RULE,
+        INITCAP_RULE,
+    ]
+    rules: list[Rule] = [
         # Runs first: turns backtick-quoted identifiers into `{{ adapter.quote(...) }}`
         # blocks, so the cast rule below sees a `{{ ... }}` expr it correctly unwraps
         # instead of a raw backtick token it would otherwise wrap in quotes verbatim.
@@ -739,7 +687,6 @@ def build_sql_rules() -> list[Rule]:
         STRAY_TYPE_FLOAT_RULE,
         DECIMAL_PRECISION_RULE,
         DECIMAL_DIVISION_RULE,
-        BIGNUMERIC_MANUAL_RULE,
         DOUBLE_QUOTED_LITERAL_RULE,
         DATEDIFF_RULE,
         DATEADD_RULE,
@@ -747,7 +694,6 @@ def build_sql_rules() -> list[Rule]:
         APPROX_QUANTILES_OFFSET_RULE,
         STALE_APPROX_QUANTILE_MEDIAN_RULE,
         INITCAP_RULE,
-        MANUAL_FUNCTION_RULE,
         # Runs after DATEDIFF_RULE/DATEADD_RULE: those already consume and rewrite any
         # current_date() nested inside date_sub/date_add/date_diff calls (preserved
         # verbatim as a quoted Jinja string argument in their output, which
@@ -755,3 +701,4 @@ def build_sql_rules() -> list[Rule]:
         BARE_CURRENT_DATE_RULE,
         CONCAT_RULE,
     ]
+    return rules if target == "duckdb" else [rule for rule in rules if rule not in duckdb_only]
