@@ -2,8 +2,7 @@
 `(dialect [+ connector], adapter package version)`, and a compile-and-read
 helper for writing a throwaway probe model and reading back its compiled
 output. Both probers resolve their mapping by compiling, never by a
-hand-authored table — see
-openspec/changes/duckdb-contract-type-portability/adr-type-mapping-strategy.md.
+hand-authored table (see docs/arbitration.md).
 Dialect -> profile target name resolution lives in project.py (ProjectConfig),
 since it depends on the target project's own profiles.yml, not a constant.
 """
@@ -46,8 +45,7 @@ def compile_probe(
     Snowflake, ...) — the probe model is always a literal `select` with no
     `ref()`/`source()`, so there's never anything for that cache to resolve. Without
     this flag, probing a network dialect fails with a connection error even though
-    the compile itself needs no warehouse access (see
-    openspec/changes/trino-probe-without-server/design.md)."""
+    the compile itself needs no warehouse access."""
     target_name = config.resolve_target_name(dialect)
     repo_root = config.project_dir
     probe_path = repo_root / "models" / f"{filename_stem}.sql"

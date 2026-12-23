@@ -200,8 +200,8 @@ def cmd_probe_types(config: ProjectConfig, target: str, dialect_input: str) -> i
         "type_float() is a 4-byte FLOAT; other adapters' type_float()/type_numeric() "
         "can render an 8-byte DOUBLE or a different fixed scale) — no single one of "
         "those macros is a safe universal choice, so float64 is deliberately routed "
-        "around probing entirely. See docs/cross_database_portability_learnings.md "
-        "and constants.py's CAST_TYPE_CANDIDATES comment for the full measurement.[/dim]"
+        "around probing entirely. See "
+        "constants.py's CAST_TYPE_CANDIDATES comment for the full measurement.[/dim]"
     )
     reporter.console.print(f"[bold]Cache written to:[/bold] {TYPE_MAP_CACHE_PATH}")
     return 0

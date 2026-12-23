@@ -59,7 +59,7 @@ DECIMAL_KEEPS_FRACTION = frozenset({"bigquery", "duckdb", "postgres"})
 # So neither side of a BigQuery<->target mapping is ever assumed — TypeProber
 # compiles this candidate list with dbt Core against BOTH dialects (one `dbt
 # compile` run per dialect) and reads back what each one actually rendered to. See
-# openspec/changes/duckdb-contract-type-portability/adr-type-mapping-strategy.md.
+# docs/arbitration.md.
 # Every abstract type maps to exactly one documented dbt.type_*() macro, on
 # purpose — no per-dialect override table. This tool must generalize to any
 # dialect pair dbt supports, not just bigquery/duckdb, so it can't hardcode
@@ -78,8 +78,7 @@ CAST_TYPE_CANDIDATES = {
     # `api.Column.translate_type` mechanism as `date`, rather than mixing in the
     # separate `dbt.type_*()` macro family for no behavioral gain.
     "string": "api.Column.translate_type('string')",
-    # NOT dbt.type_float(): measured (docs/cross_database_portability_learnings.md,
-    # "dbt.type_float() vs dbt.type_numeric()") that it silently loses precision
+    # NOT dbt.type_float(): measured that it silently loses precision
     # on DuckDB (4-byte FLOAT) vs. BigQuery (8-byte FLOAT64). Also NOT
     # dbt.type_numeric() (default__type_numeric() = NUMERIC(28,6) via the
     # type_numeric() *macro*, which hardcodes that scale rather than deferring
