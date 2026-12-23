@@ -27,7 +27,9 @@ jobs:
       - name: Install
         id: install
         run: |
-          uv venv --python 3.10
+          # Not 3.10: fixes for the dev tools' own dependencies (filelock) need 3.11+.
+          # mypy still checks for 3.10, and the tests run on it.
+          uv venv --python 3.13
           uv pip install -e ".[dev]"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Lint
