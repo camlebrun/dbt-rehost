@@ -7,21 +7,13 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
+from dbt_portable.builtin_rules import BUILTIN_RULES, BuiltinContext
 from dbt_portable.compile_check import compile_check
 from dbt_portable.constants import CONFIDENCE_ORDER, SCAN_DIRS
 from dbt_portable.findings import Finding
 from dbt_portable.function_probe import FunctionProber, macro_works
-from dbt_portable.incremental import build_incremental_strategy_rules
 from dbt_portable.project import ProjectConfig
-from dbt_portable.rules import (
-    build_contract_data_type_rule,
-    build_incremental_predicates_rule,
-    build_jinja_rules,
-    build_seed_column_type_rule,
-    build_seed_missing_column_types_rules,
-    build_source_database_rule,
-    build_source_external_location_rules,
-)
+from dbt_portable.registry import registered_rules, registered_strategies
 from dbt_portable.rules_base import Rule
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 from dbt_portable.type_probe import TypeProber
@@ -71,48 +63,32 @@ def build_file_groups(
     targets = [t for t in dict.fromkeys(targets) if t != source]
     if not targets:
         raise ValueError(f"No target dialect other than the source ('{source}')")
-    prober = prober or TypeProber(config)
-    source_types = prober.get(source)
-    target_types = {t: prober.get(t) for t in targets}
+    context = BuiltinContext(
+        source=source,
+        targets=tuple(targets),
+        coexist=coexist,
+        config=config,
+        prober=prober or TypeProber(config),
+        macro=macro or probed_macros(config, [source, *targets]),
+        compile_check=lambda rewrites: compile_check(config, rewrites),
+        strategies=tuple(registered_strategies()),
+    )
+    # Registered rules first: they see the text as `analyze` reported it.
+    specs = [*registered_rules(), *BUILTIN_RULES]
 
-    # Every dialect the project can run on, not just these: a strategy has to work
-    # wherever the model is built.
-    strategy_sql_rule, strategy_yml_rule = build_incremental_strategy_rules([source, *targets, *config.dialects()])
-    bigquery_to_duckdb = source == "bigquery" and "duckdb" in targets
-
-    sql_rules: list[Rule] = [
-        SqlRewriter(
-            source,
-            targets,
-            macro or probed_macros(config, [source, *targets]),
-            coexist,
-            compile_check=lambda rewrites: compile_check(config, rewrites),
-        ),
-        *build_jinja_rules(source, targets, coexist),
-        strategy_sql_rule,
-    ]
-    yml_rules: list[Rule] = [
-        build_contract_data_type_rule(source_types, target_types, source, coexist),
-        build_source_database_rule(source, coexist),
-        strategy_yml_rule,
-    ]
-    if bigquery_to_duckdb:
-        yml_rules += [*build_source_external_location_rules(coexist), build_incremental_predicates_rule(coexist)]
-    seed_rule = build_seed_column_type_rule(source_types, target_types, coexist)
-    seed_rules: list[Rule] = [seed_rule] if seed_rule else []
-    if source == "bigquery" and targets == ["duckdb"]:
-        seed_rules += build_seed_missing_column_types_rules(coexist)
+    def _rules(kind: str) -> list[Rule]:
+        return [rule for spec in specs if kind in spec.files for rule in spec.build(context)]
 
     return [
-        FileGroup(roots=SCAN_DIRS, suffixes=(".sql",), rules=sql_rules),
+        FileGroup(roots=SCAN_DIRS, suffixes=(".sql",), rules=_rules("sql")),
         # properties.yml files under models/ — where contract `data_type:` lives.
         # macros/ has no contract declarations, so unlike the SQL group this only
         # scans `models`, not all of SCAN_DIRS.
-        FileGroup(roots=["models"], suffixes=(".yml", ".yaml"), rules=yml_rules),
+        FileGroup(roots=["models"], suffixes=(".yml", ".yaml"), rules=_rules("models_yml")),
         # seeds/*.yml — where `config.column_types.<col>:` lives.
-        FileGroup(roots=["seeds"], suffixes=(".yml", ".yaml"), rules=seed_rules),
+        FileGroup(roots=["seeds"], suffixes=(".yml", ".yaml"), rules=_rules("seeds_yml")),
         # Project-wide `+incremental_strategy:`.
-        FileGroup(roots=["dbt_project.yml"], suffixes=(".yml",), rules=[strategy_yml_rule]),
+        FileGroup(roots=["dbt_project.yml"], suffixes=(".yml",), rules=_rules("project_yml")),
     ]
 
 

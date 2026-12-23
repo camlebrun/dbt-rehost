@@ -1,0 +1,141 @@
+"""Every built-in rule: what it is, which files it reads and how to build it.
+
+The scanner builds its rules from this list and `rules list` prints it, so a rule
+can't run without being listed.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from functools import cached_property
+
+from dbt_portable.constants import (
+    CONFIDENCE_COMPILE,
+    CONFIDENCE_SQLGLOT,
+    SUPPORT_CONFIG_WARNING,
+    SUPPORT_NATIVE,
+    SUPPORT_TARGET_TERNARY,
+)
+from dbt_portable.incremental import build_incremental_strategy_rules
+from dbt_portable.project import ProjectConfig
+from dbt_portable.rules import (
+    build_contract_data_type_rule,
+    build_incremental_predicates_rule,
+    build_jinja_rules,
+    build_seed_column_type_rule,
+    build_seed_missing_column_types_rules,
+    build_source_database_rule,
+    build_source_external_location_rules,
+)
+from dbt_portable.rules_base import Rule, RuleContext, RuleSpec, Strategy
+from dbt_portable.sql_rewriter import CompileCheck, Macro, SqlRewriter
+from dbt_portable.type_probe import TypeProber
+
+
+@dataclass(frozen=True)
+class BuiltinContext(RuleContext):
+    config: ProjectConfig
+    prober: TypeProber
+    macro: Callable[[str], Macro]
+    compile_check: CompileCheck
+    strategies: tuple[Strategy, ...] = ()
+
+    @cached_property
+    def source_types(self) -> dict[str, str]:
+        return self.prober.get(self.source)
+
+    @cached_property
+    def target_types(self) -> dict[str, dict[str, str]]:
+        return {t: self.prober.get(t) for t in self.targets}
+
+    @property
+    def bigquery_to_duckdb(self) -> bool:
+        return self.source == "bigquery" and "duckdb" in self.targets
+
+    def strategy_rules(self) -> tuple[Rule, Rule]:
+        # Every dialect the project can run on, not just these: a strategy has to work
+        # wherever the model is built.
+        return build_incremental_strategy_rules([self.source, *self.targets, *self.config.dialects()])
+
+
+def _sql_expressions(c: BuiltinContext) -> list[Rule]:
+    return [SqlRewriter(c.source, c.targets, c.macro, c.coexist, c.compile_check, c.strategies)]
+
+
+def _seed_column_types(c: BuiltinContext) -> list[Rule]:
+    rule = build_seed_column_type_rule(c.source_types, c.target_types, c.coexist)
+    return [rule] if rule else []
+
+
+BUILTIN_RULES: tuple[RuleSpec, ...] = (
+    RuleSpec(
+        "sql-expressions",
+        ("sql",),
+        "per finding: dbt macro, sqlglot, hand-written rewrite, or report only",
+        "per finding: the least verified dialect involved",
+        _sql_expressions,
+    ),
+    RuleSpec(
+        "jinja-repairs",
+        ("sql",),
+        "per finding: native macro or hand-written rewrite, auto-fixed",
+        f"{CONFIDENCE_COMPILE} or {CONFIDENCE_SQLGLOT}, per pattern",
+        lambda c: build_jinja_rules(c.source, list(c.targets), c.coexist),
+    ),
+    RuleSpec(
+        "incremental-strategy-sql",
+        ("sql",),
+        SUPPORT_CONFIG_WARNING,
+        CONFIDENCE_SQLGLOT,
+        lambda c: [c.strategy_rules()[0]],
+    ),
+    RuleSpec(
+        "contract-data-type",
+        ("models_yml",),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_COMPILE,
+        lambda c: [build_contract_data_type_rule(c.source_types, c.target_types, c.source, c.coexist)],
+    ),
+    RuleSpec(
+        "source-database",
+        ("models_yml",),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_COMPILE,
+        lambda c: [build_source_database_rule(c.source, c.coexist)],
+    ),
+    RuleSpec(
+        "incremental-strategy-yml",
+        ("models_yml", "project_yml"),
+        SUPPORT_CONFIG_WARNING,
+        CONFIDENCE_SQLGLOT,
+        lambda c: [c.strategy_rules()[1]],
+    ),
+    RuleSpec(
+        "source-external-location",
+        ("models_yml",),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_COMPILE,
+        lambda c: build_source_external_location_rules(c.coexist) if c.bigquery_to_duckdb else [],
+    ),
+    RuleSpec(
+        "incremental-predicates",
+        ("models_yml",),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_COMPILE,
+        lambda c: [build_incremental_predicates_rule(c.coexist)] if c.bigquery_to_duckdb else [],
+    ),
+    RuleSpec("seed-column-types", ("seeds_yml",), SUPPORT_TARGET_TERNARY, CONFIDENCE_COMPILE, _seed_column_types),
+    RuleSpec(
+        "seed-missing-column-types",
+        ("seeds_yml",),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_COMPILE,
+        lambda c: build_seed_missing_column_types_rules(c.coexist)
+        if c.source == "bigquery" and c.targets == ("duckdb",)
+        else [],
+    ),
+    # Compares a model with its contract, so it needs both files at once and can't be a
+    # Rule: cli.py runs contract_consistency.py itself. Listed because it reports too.
+    RuleSpec("contract-consistency", ("sql", "models_yml"), SUPPORT_NATIVE, CONFIDENCE_SQLGLOT, lambda c: []),
+)

@@ -37,6 +37,8 @@ class ProjectConfig:
     profile_name: str
     profile_outputs: dict[str, dict]
     connectors: dict[str, str] = field(default_factory=dict)
+    #: Python files registering the project's own rules (see registry.py).
+    rule_files: tuple[Path, ...] = ()
 
     def resolve_target_name(self, dialect: str) -> str:
         """First profiles.yml output whose `type:` matches `dialect` — the
@@ -108,6 +110,18 @@ def _find_profiles_yml(project_dir: Path) -> Path:
     raise ProjectConfigError(f"No profiles.yml found. Searched: {searched}")
 
 
+def _rule_files(project_dir: Path, raw: object) -> tuple[Path, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not all(isinstance(item, str) for item in raw):
+        raise ProjectConfigError(f"`rules:` in {CONFIG_FILENAME} must be a list of Python file paths.")
+    paths = tuple(project_dir / item for item in raw)
+    for path in paths:
+        if not path.is_file():
+            raise ProjectConfigError(f"Rule file {path} (from `rules:` in {CONFIG_FILENAME}) does not exist.")
+    return paths
+
+
 def load_project_config(project_dir: Path) -> ProjectConfig:
     dbt_project_path = project_dir / "dbt_project.yml"
     if not dbt_project_path.exists():
@@ -129,14 +143,17 @@ def load_project_config(project_dir: Path) -> ProjectConfig:
         raise ProjectConfigError(f"Profile '{profile_name}' in {profiles_path} declares no `outputs:`.")
 
     connectors: dict[str, str] = {}
+    rule_files: tuple[Path, ...] = ()
     config_path = project_dir / CONFIG_FILENAME
     if config_path.exists():
         tool_config = _read_yaml(config_path)
         connectors = tool_config.get("connectors") or {}
+        rule_files = _rule_files(project_dir, tool_config.get("rules"))
 
     return ProjectConfig(
         project_dir=project_dir,
         profile_name=profile_name,
         profile_outputs=outputs,
         connectors=connectors,
+        rule_files=rule_files,
     )
