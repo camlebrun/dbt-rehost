@@ -1,7 +1,7 @@
 """Rule base classes — each Rule is the single source of truth for finding AND
-fixing one non-portable pattern. `analyze` only calls `find()`; `fix` calls
-`find()` (to report) then `fix()` (to rewrite). Register a new pattern by adding
-one Rule instance/builder to rules.py — no other code needs to change.
+fixing one non-portable pattern. `analyze` only calls `find()`; `coexist` and
+`migrate` call `fix()`. A new built-in pattern is one entry in builtin_rules.py; a
+project adds its own with registry.py, without touching this package.
 """
 
 from __future__ import annotations
@@ -9,6 +9,10 @@ from __future__ import annotations
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from sqlglot import exp
 
 from dbt_portable.constants import CONFIDENCE_COMPILE, SUPPORT_NATIVE
 from dbt_portable.findings import Match
@@ -37,6 +41,45 @@ class Rule(ABC):
     def fix(self, text: str) -> str:
         """Default: not fixable — subclasses that can auto-fix override this."""
         return text
+
+
+#: The categories of files a rule can apply to (see scanner.py for their location).
+FILE_KINDS = ("sql", "models_yml", "seeds_yml", "project_yml")
+
+
+@dataclass(frozen=True)
+class RuleContext:
+    """The dialects of a run."""
+
+    source: str
+    targets: tuple[str, ...]
+    #: Keep the source working next to the targets, rather than replace it.
+    coexist: bool
+
+
+@dataclass(frozen=True)
+class RuleSpec:
+    """A rule before the dialects are known: what `rules list` shows, and how to build it."""
+
+    name: str
+    files: tuple[str, ...]
+    support: str
+    confidence: str
+    #: Takes a BuiltinContext; no rule at all when it doesn't apply to these dialects.
+    build: Callable[[Any], list[Rule]]
+    origin: str = "built-in"
+
+
+@dataclass(frozen=True)
+class Strategy:
+    """A registered rewrite for expressions that are detected but not rewritten."""
+
+    name: str
+    #: (node, target dialect) -> (SQL, confidence), or None if not covered.
+    rewrite: Callable[[exp.Expr, str], tuple[str, str] | None]
+    support: str
+    confidence: str
+    origin: str
 
 
 class RegexRule(Rule):

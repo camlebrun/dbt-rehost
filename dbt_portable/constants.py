@@ -29,9 +29,20 @@ SUPPORT_NO_MACRO = "no macro — manual rewrite"
 SUPPORT_CONFIG_WARNING = "configuration warning — not auto-fixed"
 SUPPORT_SQLGLOT_FALLBACK = "no macro — sqlglot rewrite, auto-fixed once it compiles on every dialect"
 SUPPORT_HARDCODED = "no macro, sqlglot unreliable — hand-written rewrite checked by execution, auto-fixed"
+SUPPORT_REGISTERED = "registered rewrite strategy — auto-fixed once it compiles on every dialect"
 SUPPORT_TARGET_TERNARY = (
     "target.type ternary — auto-fixed (dbt.* cross-database macros are not available "
     "when dbt renders properties.yml, verified: 'dbt' is undefined)"
+)
+SUPPORT_LEVELS = (
+    SUPPORT_NATIVE,
+    SUPPORT_MANUAL,
+    SUPPORT_NO_MACRO,
+    SUPPORT_CONFIG_WARNING,
+    SUPPORT_SQLGLOT_FALLBACK,
+    SUPPORT_HARDCODED,
+    SUPPORT_REGISTERED,
+    SUPPORT_TARGET_TERNARY,
 )
 
 # Dialects where a bare `decimal` keeps a fractional part. Elsewhere its default

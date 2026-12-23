@@ -4,7 +4,8 @@ For each expression, in this order and without skipping a step:
   1. the dbt cross-database macro, if its arguments map safely and it does the right
      thing on every dialect involved;
   2. sqlglot's translation, only once it has compiled on every dialect;
-  3. a hand-written rewrite, only with evidence from a real execution (hardcoded.py).
+  3. a hand-written rewrite, only with evidence from a real execution (hardcoded.py);
+  4. a strategy registered by the project (registry.py), once it has compiled too.
 Otherwise it is only reported.
 
 `coexist` keeps the source working next to the targets: `{% if target.type == ... %}`.
@@ -24,6 +25,7 @@ from sqlglot.tokens import Token, TokenType
 
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
+    CONFIDENCE_ORDER,
     CONFIDENCE_RUN,
     CONFIDENCE_SQLGLOT,
     DECIMAL_KEEPS_FRACTION,
@@ -31,12 +33,13 @@ from dbt_portable.constants import (
     SUPPORT_MANUAL,
     SUPPORT_NATIVE,
     SUPPORT_NO_MACRO,
+    SUPPORT_REGISTERED,
     SUPPORT_SQLGLOT_FALLBACK,
 )
 from dbt_portable.findings import Match
 from dbt_portable.hardcoded import hardcoded
 from dbt_portable.jinja_mask import MaskedSql, inside_spans, target_guarded_spans
-from dbt_portable.rules_base import Rule
+from dbt_portable.rules_base import Rule, Strategy
 from dbt_portable.sql_detector import Problem, SqlDetector, expression_spans, generate, parse
 
 _ABSTRACT_TYPES = {
@@ -51,6 +54,8 @@ _ABSTRACT_TYPES = {
     exp.DType.VARCHAR: "string",
 }
 _PLACEHOLDER = re.compile(r"(__jinja_\d+__)")
+#: Written only after `compile_check` accepted them.
+_COMPILED_FIRST = (SUPPORT_SQLGLOT_FALLBACK, SUPPORT_REGISTERED)
 
 #: Rendered in the source dialect and in each target that needs its own version.
 Variants = dict[str, str]
@@ -97,6 +102,7 @@ class SqlRewriter(Rule):
         macro: Callable[[str], Macro],
         coexist: bool = True,
         compile_check: CompileCheck | None = None,
+        strategies: Iterable[Strategy] = (),
     ) -> None:
         self.source = source
         self.targets = [t for t in dict.fromkeys(targets) if t != source]
@@ -105,6 +111,7 @@ class SqlRewriter(Rule):
             raise ValueError("migrate rewrites for a single target dialect")
         self._macro = macro
         self._compile_check = compile_check
+        self._strategies = tuple(strategies)
         self._compiled: dict[tuple[tuple[str, str], ...], bool] = {}
         self._detectors = {t: SqlDetector(source, t) for t in self.targets}
 
@@ -133,12 +140,12 @@ class SqlRewriter(Rule):
         return rendering.result()
 
     def prepare(self, texts: Iterable[str]) -> None:
-        """Compile every sqlglot translation these files need, all in one go."""
+        """Compile every sqlglot or registered translation these files need, all in one go."""
         pending: dict[tuple[tuple[str, str], ...], Variants] = {}
         for text in texts:
             rendering = _Rendering(text, self)
             for found in self._scan(rendering):
-                if found.support == SUPPORT_SQLGLOT_FALLBACK and found.piece and found.piece.variants:
+                if found.support in _COMPILED_FIRST and found.piece and found.piece.variants:
                     key = _key(found.piece.variants)
                     if key not in self._compiled:
                         pending[key] = found.piece.variants
@@ -148,7 +155,7 @@ class SqlRewriter(Rule):
     def may_write(self, found: _Found) -> bool:
         if found.piece is None:
             return False
-        if found.support != SUPPORT_SQLGLOT_FALLBACK or found.piece.variants is None:
+        if found.support not in _COMPILED_FIRST or found.piece.variants is None:
             return True
         return self._compiled.get(_key(found.piece.variants), False)
 
@@ -174,8 +181,9 @@ class SqlRewriter(Rule):
             original_start = rendering.masked.original_offset(start)
             original_end = rendering.masked.original_offset(end - 1) + 1
             item = _Found(original_start, original_end, *result) if result else None
-            if item and item.support == SUPPORT_SQLGLOT_FALLBACK and self._compile_failed(item.piece):
-                advice = "sqlglot's translation does not compile on every dialect, rewrite by hand"
+            if item and item.support in _COMPILED_FIRST and self._compile_failed(item.piece):
+                author = "sqlglot's" if item.support == SUPPORT_SQLGLOT_FALLBACK else "the registered"
+                advice = f"{author} translation does not compile on every dialect, rewrite by hand"
                 item = _Found(original_start, original_end, item.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None)
             if item and inside_spans(original_start, guarded):
                 item = None
@@ -231,6 +239,7 @@ class SqlRewriter(Rule):
         writable = not rendering.has_control_block(fragment)
 
         # 1. dbt macro
+        manual = False
         if problem.macro and problem.node is not None:
             call = self._macro_call(problem.node, rendering) if writable else None
             macro = self._macro(call[0]) if call else None
@@ -238,28 +247,47 @@ class SqlRewriter(Rule):
                 piece = Piece(rendering.masked.stash("{{ " + call[1] + " }}"))
                 return problem.kind, "", SUPPORT_NATIVE, macro.confidence, piece
             if problem.macro not in ("cast", "safe_cast"):
-                tier = self._macro(problem.macro).confidence
-                return problem.kind, problem.advice(target), SUPPORT_MANUAL, tier, None
+                manual = True
 
-        # 2. sqlglot, 3. hand-written: every target that needs a rewrite must get one
+        # 2. sqlglot, 3. hand-written, 4. registered: every target that needs a rewrite
+        # must get one. With a macro a human has to apply, only what the project
+        # registered itself may replace it.
         variants: Variants = {self.source: fragment}
-        by_hand = False
+        supports, tiers = set(), set()
         for t, p in problems.items():
-            version = self._trusted_translation(p, t) if writable else None
-            if version is None and writable:
-                version = hardcoded(p.node, t)
-                by_hand = by_hand or version is not None
+            version = self._version(p, t, registered_only=manual) if writable else None
             if version is None:
+                if manual and problem.macro:
+                    tier = self._macro(problem.macro).confidence
+                    return problem.kind, problem.advice(target), SUPPORT_MANUAL, tier, None
                 advice = p.advice(t)
                 if isinstance(p.node, exp.TryCast):
                     advice = f"{t} has no cast that returns NULL on failure, rewrite by hand"
                 return problem.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None
-            variants[t] = version
-        support = SUPPORT_HARDCODED if by_hand else SUPPORT_SQLGLOT_FALLBACK
-        # A mix is only as sure as its sqlglot part.
-        all_by_hand = by_hand and all(self._trusted_translation(p, t) is None for t, p in problems.items())
-        confidence = CONFIDENCE_RUN if all_by_hand else CONFIDENCE_SQLGLOT
-        return problem.kind, "", support, confidence, Piece(fragment, variants)
+            variants[t], support, tier = version
+            supports.add(support)
+            tiers.add(tier)
+        support = next(s for s in (SUPPORT_REGISTERED, SUPPORT_HARDCODED, SUPPORT_SQLGLOT_FALLBACK) if s in supports)
+        # A mix is only as sure as its least verified part.
+        return problem.kind, "", support, min(tiers, key=CONFIDENCE_ORDER.index), Piece(fragment, variants)
+
+    def _version(self, problem: Problem, target: str, registered_only: bool) -> tuple[str, str, str] | None:
+        """(SQL for `target`, support, confidence), from the first step that has one."""
+        if not registered_only:
+            translated = self._trusted_translation(problem, target)
+            if translated is not None:
+                return translated, SUPPORT_SQLGLOT_FALLBACK, CONFIDENCE_SQLGLOT
+            by_hand = hardcoded(problem.node, target)
+            if by_hand is not None:
+                return by_hand, SUPPORT_HARDCODED, CONFIDENCE_RUN
+        if problem.node is None:
+            return None
+        for strategy in self._strategies:
+            result = strategy.rewrite(problem.node, target)
+            if result is not None:
+                sql, confidence = result
+                return _enclosed(sql, parse(sql, target), target), SUPPORT_REGISTERED, confidence
+        return None
 
     @staticmethod
     def _trusted_translation(problem: Problem, target: str) -> str | None:
@@ -274,10 +302,7 @@ class SqlRewriter(Rule):
             return None
         if isinstance(node, exp.TryCast) and not isinstance(back, exp.TryCast):
             return None
-        # `f(a, b)` became `a ~ b`: without parentheses, what surrounds it could bind first.
-        if isinstance(back, (exp.Binary, exp.Unary)) and not _is_single_call(translated, target):
-            return f"({translated})"
-        return translated
+        return _enclosed(translated, back, target)
 
     # -- dbt macros ------------------------------------------------------------
 
@@ -428,6 +453,13 @@ class _Rendering:
                         expression = f"{self.as_jinja(version)} if {_is_target([dialect])} else {expression}"
                 chunks.append(Piece(f"({expression})"))
         return chunks
+
+
+def _enclosed(sql: str, node: exp.Expr | None, dialect: str) -> str:
+    """`f(a, b)` became `a ~ b`: without parentheses, what surrounds it could bind first."""
+    if isinstance(node, (exp.Binary, exp.Unary)) and not isinstance(node, exp.Paren) and not _is_single_call(sql, dialect):
+        return f"({sql})"
+    return sql
 
 
 def _is_single_call(sql: str, dialect: str) -> bool:

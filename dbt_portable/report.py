@@ -16,6 +16,7 @@ from dbt_portable.constants import (
     SUPPORT_HARDCODED,
     SUPPORT_MANUAL,
     SUPPORT_NATIVE,
+    SUPPORT_REGISTERED,
     SUPPORT_SQLGLOT_FALLBACK,
     SUPPORT_TARGET_TERNARY,
 )
@@ -75,6 +76,7 @@ class Reporter:
             SUPPORT_NATIVE: "[green]" + SUPPORT_NATIVE + "[/green]",
             SUPPORT_SQLGLOT_FALLBACK: "[yellow]" + SUPPORT_SQLGLOT_FALLBACK + "[/yellow]",
             SUPPORT_HARDCODED: "[green]" + SUPPORT_HARDCODED + "[/green]",
+            SUPPORT_REGISTERED: "[green]" + SUPPORT_REGISTERED + "[/green]",
             SUPPORT_MANUAL: "[red]" + SUPPORT_MANUAL + "[/red]",
             SUPPORT_TARGET_TERNARY: "[green]" + SUPPORT_TARGET_TERNARY + "[/green]",
         }

@@ -15,6 +15,9 @@ Subcommands:
   doctor          Validate the project's environment (adapters installed, profiles resolvable).
   init            Scaffold dbt_portable.yml for the project.
   dialects        List dialects resolvable for the project.
+  rules           List every rule, built-in and registered by the project.
+
+No command writes macro files into the project's macros/ (see registry.py).
 
 Examples:
   dbt-portable analyze
@@ -37,6 +40,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from dbt_portable import contract_consistency, verify
+from dbt_portable.builtin_rules import BUILTIN_RULES
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
     FUNCTION_MAP_CACHE_PATH,
@@ -53,6 +57,7 @@ from dbt_portable.project import (
     load_project_config,
     resolve_project_dir,
 )
+from dbt_portable.registry import load_rule_files, registered_rules, registered_strategies
 from dbt_portable.report import Reporter
 from dbt_portable.scanner import Scanner, build_file_groups
 from dbt_portable.type_probe import TypeProber
@@ -302,6 +307,23 @@ def cmd_dialects_list(config: ProjectConfig) -> int:
     return 0
 
 
+def cmd_rules_list() -> int:
+    table = Table(title="Rules", show_lines=True)
+    table.add_column("Rule", style="cyan", overflow="fold")
+    table.add_column("Origin", style="magenta", overflow="fold")
+    table.add_column("Applies to", overflow="fold")
+    table.add_column("Support", style="bold")
+    table.add_column("Confidence", style="green")
+    for spec in [*BUILTIN_RULES, *registered_rules()]:
+        table.add_row(*map(escape, (spec.name, spec.origin, ", ".join(spec.files), spec.support, spec.confidence)))
+    for strategy in registered_strategies():
+        table.add_row(
+            *map(escape, (strategy.name, strategy.origin, "sql (rewrite only)", strategy.support, strategy.confidence))
+        )
+    Console().print(table)
+    return 0
+
+
 def _add_target_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--target",
@@ -379,7 +401,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(
         dest="command",
         required=True,
-        metavar="{analyze,coexist,migrate,diff,verify,probe-types,probe-functions,doctor,init,dialects}",
+        metavar="{analyze,coexist,migrate,diff,verify,probe-types,probe-functions,doctor,init,dialects,rules}",
     )
 
     analyze_parser = subparsers.add_parser(
@@ -510,6 +532,21 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[project_dir_parser],
     )
 
+    rules_parser = subparsers.add_parser(
+        "rules",
+        help="Show every rule, built-in and registered by the project",
+        description="Show every rule with its support level and how sure its findings are.",
+        formatter_class=HelpFormatter,
+        parents=[project_dir_parser],
+    )
+    rules_subparsers = rules_parser.add_subparsers(dest="rules_command", required=True, metavar="{list}")
+    rules_subparsers.add_parser(
+        "list",
+        help="List built-in and registered rules",
+        formatter_class=HelpFormatter,
+        parents=[project_dir_parser],
+    )
+
     return parser
 
 
@@ -521,6 +558,8 @@ def main(argv: list[str] | None = None) -> int:
         project_dir = resolve_project_dir(getattr(args, "project_dir", None))
         config = load_project_config(project_dir)
 
+        if args.command in ("analyze", "coexist", "migrate", "diff", "rules"):
+            load_rule_files(config.rule_files)
         if args.command in ("analyze", "coexist", "migrate", "diff"):
             source, paths = args.dialect_input, args.paths or None
             requested = [args.target] if args.command == "migrate" else args.targets
@@ -543,6 +582,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_init(config, args.force)
         if args.command == "dialects" and args.dialects_command == "list":
             return cmd_dialects_list(config)
+        if args.command == "rules" and args.rules_command == "list":
+            return cmd_rules_list()
     except Exception as exc:  # noqa: BLE001
         Console(stderr=True).print(f"[bold red]✘ error:[/bold red] {exc}")
         return 1
