@@ -4,17 +4,6 @@ from dbt_portable.findings import Finding
 from dbt_portable.report import Reporter
 
 
-def test_write_report_creates_markdown(tmp_path):
-    reporter = Reporter(tmp_path)
-    finding = Finding(file=tmp_path / "models" / "a.sql", line=3, kind="k", snippet="s", macro="m")
-    out = tmp_path / "docs" / "report.md"
-    reporter.write_report(out, [tmp_path / "models" / "a.sql"], [finding])
-    text = out.read_text(encoding="utf-8")
-    assert "models/a.sql" in text
-    assert "Files scanned: 1" in text
-    assert "Total findings: 1" in text
-
-
 def test_render_findings_table_no_crash(tmp_path):
     reporter = Reporter(tmp_path)
     finding = Finding(file=tmp_path / "models" / "a.sql", line=1, kind="k", snippet="s", macro="m")

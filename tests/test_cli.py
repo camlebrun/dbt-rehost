@@ -116,6 +116,7 @@ def bigquery_project(tmp_path, monkeypatch):
     monkeypatch.setattr("dbt_portable.scanner.TypeProber", _Types)
     monkeypatch.setattr("dbt_portable.scanner.probed_macros", lambda *args: lambda name: Macro(True, "compile-verified"))
     monkeypatch.setattr("dbt_portable.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
+    monkeypatch.setattr("dbt_portable.scanner.render_calls", lambda config, calls, dialect: [f"<{c}>" for c in calls])
     make_project(tmp_path, outputs={"dev": {"type": "bigquery"}, "local": {"type": "duckdb"}})
     (tmp_path / "models").mkdir()
     (tmp_path / "macros").mkdir()
@@ -140,7 +141,9 @@ def test_coexist_and_migrate_write(bigquery_project):
     assert "target.type == 'bigquery'" in model.read_text(encoding="utf-8")
     model.write_text(original, encoding="utf-8")
     assert run(bigquery_project, "migrate", "--target", "duckdb", "--yes") == 0
-    assert "dbt.cast" in model.read_text(encoding="utf-8") and "target.type" not in model.read_text(encoding="utf-8")
+    migrated = model.read_text(encoding="utf-8")
+    assert "<dbt.cast('x', api.Column.translate_type('string'))>" in migrated
+    assert "{{" not in migrated and "target.type" not in migrated
 
 
 def test_dry_run_and_diff_leave_the_project_alone(bigquery_project):
@@ -150,7 +153,7 @@ def test_dry_run_and_diff_leave_the_project_alone(bigquery_project):
     assert run(bigquery_project, "coexist", "--dry-run") == 0
     assert run(bigquery_project, "diff", "--mode", "migrate", "--out", str(out)) == 0
     assert model.read_text(encoding="utf-8") == original
-    assert "+select {{ dbt.cast(" in out.read_text(encoding="utf-8")
+    assert "+select <dbt.cast(" in out.read_text(encoding="utf-8")
 
 
 def test_no_target_left_is_an_error(bigquery_project):
@@ -172,3 +175,23 @@ def test_verify_fails_until_verified_then_on_drift(bigquery_project, monkeypatch
     capsys.readouterr()
     assert run(bigquery_project, "verify", "--dialect", "duckdb") == 1
     assert "+select 2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("mode", "applied"), [("--dry-run", False), ("--yes", True)])
+def test_rewrites_can_write_a_report(bigquery_project, mode, applied):
+    import json
+
+    model = bigquery_project / "models" / "a.sql"
+    model.write_text("select\n  cast(x as string),\n  if(a, b, c), date_trunc(d, month)\n", encoding="utf-8")
+    before = model.read_text(encoding="utf-8")
+    out = bigquery_project / "out" / "report.md"
+    assert run(bigquery_project, "migrate", "--target", "duckdb", mode, "--report", str(out)) == 0
+    assert (model.read_text(encoding="utf-8") != before) is applied
+
+    report = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
+    assert (report["command"], report["targets"], report["applied"]) == ("migrate", ["duckdb"], applied)
+    assert report["summary"]["files_changed"] == 1 and "+  <dbt.cast(" in report["changes"][0]["diff"]
+    found = {i["kind"]: i for i in report["findings"]}
+    assert (found["IF(...)"]["line"], found["IF(...)"]["column"], found["IF(...)"]["status"]) == (3, 3, "automatic")
+    assert found["DATE_TRUNC(...)"]["status"] == "manual" and found["DATE_TRUNC(...)"]["dialects"] == ["duckdb"]
+    assert {i["rule"] for i in report["findings"]} == {"sql-expressions"}

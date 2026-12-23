@@ -10,7 +10,7 @@ import shutil
 
 import pytest
 
-from dbt_portable.compile_check import compile_check
+from dbt_portable.compile_check import compile_check, render_calls
 from dbt_portable.constants import CAST_TYPE_CANDIDATES, FUNCTION_MAP_CACHE_PATH, TYPE_MAP_CACHE_PATH
 from dbt_portable.function_probe import FUNCTION_CANDIDATES, KEYWORD_CANDIDATES
 from dbt_portable.probe_base import _adapter_version
@@ -61,3 +61,13 @@ def test_compile_check_accepts_only_what_comes_out_untouched(make_project):
     good = {"duckdb": "if(a, 'x', 'y')", "postgres": "case when a then 'x' else 'y' end"}
     run_by_jinja = {"duckdb": "f(a)", "postgres": "f({{ 1 }})"}
     assert compile_check(load_project_config(project_dir), [good, run_by_jinja]) == [True, False]
+
+
+def test_render_calls_gives_the_sql_of_the_target(make_project):
+    if shutil.which("dbt") is None or _adapter_version("duckdb") == "unknown":
+        pytest.skip("dbt-duckdb is not installed")
+    project_dir = make_project(outputs={"dev": {"type": "duckdb", **OUTPUTS["duckdb"]}})
+    (project_dir / "models").mkdir()
+    calls = ["dbt.safe_cast('__jinja_0__', dbt.type_bigint())", "adapter.quote('type')", "dbt.concat([\"'{#'\", 'a'])"]
+    rendered = render_calls(load_project_config(project_dir), calls, "duckdb")
+    assert rendered == ["try_cast(__jinja_0__ as bigint)", '"type"', None]

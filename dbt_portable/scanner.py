@@ -8,7 +8,7 @@ from functools import cache
 from pathlib import Path
 
 from dbt_portable.builtin_rules import BUILTIN_RULES, BuiltinContext
-from dbt_portable.compile_check import compile_check
+from dbt_portable.compile_check import compile_check, render_calls
 from dbt_portable.constants import CONFIDENCE_ORDER, SCAN_DIRS
 from dbt_portable.findings import Finding
 from dbt_portable.function_probe import FunctionProber, macro_works
@@ -72,12 +72,18 @@ def build_file_groups(
         macro=macro or probed_macros(config, [source, *targets]),
         compile_check=lambda rewrites: compile_check(config, rewrites),
         strategies=tuple(registered_strategies()),
+        render_calls=lambda calls: render_calls(config, calls, targets[0]),
     )
     # Registered rules first: they see the text as `analyze` reported it.
     specs = [*registered_rules(), *BUILTIN_RULES]
 
     def _rules(kind: str) -> list[Rule]:
-        return [rule for spec in specs if kind in spec.files for rule in spec.build(context)]
+        rules = []
+        for spec in specs:
+            for rule in spec.build(context) if kind in spec.files else []:
+                rule.name = spec.name
+                rules.append(rule)
+        return rules
 
     return [
         FileGroup(roots=SCAN_DIRS, suffixes=(".sql",), rules=_rules("sql")),
@@ -145,7 +151,7 @@ class Scanner:
     @staticmethod
     def _find(path: Path, group: FileGroup) -> list[Finding]:
         text = path.read_text(encoding="utf-8")
-        matches = [match for rule in group.rules for match in rule.find(text)]
+        matches = [(rule.name, match) for rule in group.rules for match in rule.find(text)]
         return [
             Finding(
                 file=path,
@@ -155,8 +161,12 @@ class Scanner:
                 macro=match.macro,
                 support=match.support,
                 confidence=match.confidence,
+                rule=name,
+                dialects=match.dialects,
+                column=match.start - (text.rfind("\n", 0, match.start) + 1) + 1 if match.start >= 0 else 0,
+                end_line=match.line + match.snippet.rstrip("\n").count("\n"),
             )
-            for match in sorted(matches, key=lambda match: match.line)
+            for name, match in sorted(matches, key=lambda named: named[1].line)
         ]
 
     def collect_findings(self, paths: list[Path] | None = None) -> tuple[list[Path], list[Finding]]:

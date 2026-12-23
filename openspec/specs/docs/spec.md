@@ -1,7 +1,7 @@
 # docs Specification
 
 ## Purpose
-TBD - created by archiving change docs-migration. Update Purpose after archive.
+What the public documentation must let a user do on their own.
 ## Requirements
 ### Requirement: README documents install, quickstart, and command reference for the packaged tool
 The system's `README.md` SHALL describe installation, a quickstart, and a command reference for `dbt-portable` as a general package, not as a coverage inventory of one project's specific findings.

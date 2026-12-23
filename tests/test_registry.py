@@ -53,6 +53,7 @@ def project(make_project, tmp_path, monkeypatch):
     monkeypatch.setattr("dbt_portable.scanner.TypeProber", lambda config: type("P", (), {"get": lambda self, d: TYPES})())
     monkeypatch.setattr("dbt_portable.scanner.probed_macros", lambda *args: lambda name: Macro(True, CONFIDENCE_COMPILE))
     monkeypatch.setattr("dbt_portable.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
+    monkeypatch.setattr("dbt_portable.scanner.render_calls", lambda config, calls, dialect: [f"<{c}>" for c in calls])
     monkeypatch.setenv("COLUMNS", "250")
     make_project(outputs={"dev": {"type": "bigquery"}, "local": {"type": "duckdb"}})
     (tmp_path / "models").mkdir()
@@ -119,7 +120,7 @@ def test_analyze_and_rewrites_include_a_registered_rule(project):
 
     assert run(project, "analyze") == 0
     report = (project / "docs" / "cross_database_portability.md").read_text(encoding="utf-8")
-    assert "legacy schema | native macro — auto-fixed | run-verified" in report
+    assert "legacy schema | duckdb | native macro — auto-fixed | run-verified | legacy-schema |" in report
     assert "cast(... as string)" in report
 
     for command in (["coexist"], ["migrate", "--target", "duckdb"]):

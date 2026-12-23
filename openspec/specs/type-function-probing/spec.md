@@ -1,7 +1,7 @@
 # type-function-probing Specification
 
 ## Purpose
-TBD - created by archiving change type-function-probing. Update Purpose after archive.
+How the types and functions of each adapter are established by compiling, never by hand.
 ## Requirements
 ### Requirement: Type and function mappings are always resolved by compiling, never hand-typed
 The system SHALL resolve every abstract type/function literal for a given dialect by running `dbt compile` on a throwaway probe model and reading the rendered output — never by a hand-authored lookup table.

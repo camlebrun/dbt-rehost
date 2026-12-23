@@ -29,7 +29,7 @@ from dbt_portable.rules import (
     build_source_external_location_rules,
 )
 from dbt_portable.rules_base import Rule, RuleContext, RuleSpec, Strategy
-from dbt_portable.sql_rewriter import CompileCheck, Macro, SqlRewriter
+from dbt_portable.sql_rewriter import CompileCheck, Macro, RenderCalls, SqlRewriter
 from dbt_portable.type_probe import TypeProber
 
 
@@ -40,6 +40,7 @@ class BuiltinContext(RuleContext):
     macro: Callable[[str], Macro]
     compile_check: CompileCheck
     strategies: tuple[Strategy, ...] = ()
+    render_calls: RenderCalls | None = None
 
     @cached_property
     def source_types(self) -> dict[str, str]:
@@ -60,7 +61,7 @@ class BuiltinContext(RuleContext):
 
 
 def _sql_expressions(c: BuiltinContext) -> list[Rule]:
-    return [SqlRewriter(c.source, c.targets, c.macro, c.coexist, c.compile_check, c.strategies)]
+    return [SqlRewriter(c.source, c.targets, c.macro, c.coexist, c.compile_check, c.strategies, c.render_calls)]
 
 
 def _seed_column_types(c: BuiltinContext) -> list[Rule]:

@@ -1,7 +1,7 @@
 # rule-registry Specification
 
 ## Purpose
-TBD - created by archiving change rule-registry. Update Purpose after archive.
+How a project adds its own rules without forking the package.
 ## Requirements
 ### Requirement: Rules and strategies are publicly registrable without forking the package
 The system SHALL expose a public Python API allowing a consuming project to register a custom detection rule or rewrite strategy, such that adding a new pattern does not require modifying this package's own source.

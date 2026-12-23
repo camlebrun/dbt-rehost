@@ -172,6 +172,8 @@ class BarePassthroughIssue:
             snippet=f", {self.expr} ... AS {self.alias}",
             macro=f"dbt.safe_cast('{self.expr}', 'decimal')",
             support=SUPPORT_NATIVE,
+            rule="contract-consistency",
+            dialects=("duckdb",),
         )
 
 
@@ -192,6 +194,8 @@ class PrecisionDriftIssue:
             snippet="data_type: ... 'decimal' ...",
             macro=f'data_type: "decimal({self.precision},{self.scale})"',
             support=SUPPORT_NATIVE,
+            rule="contract-consistency",
+            dialects=("duckdb",),
         )
 
 
@@ -209,6 +213,8 @@ class DefaultPrecisionIssue:
             snippet="data_type: ... 'decimal' ...",
             macro=f'data_type: "decimal({p},{s})"',
             support=SUPPORT_NATIVE,
+            rule="contract-consistency",
+            dialects=("duckdb",),
         )
 
 
@@ -227,6 +233,8 @@ class AggPrecisionIssue:
             snippet=f", {self.expr} ... AS {self.alias}",
             macro=_safe_cast_numeric_expr(_canonical_agg_expr(self.expr)),
             support=SUPPORT_NATIVE,
+            rule="contract-consistency",
+            dialects=("duckdb",),
         )
 
 
