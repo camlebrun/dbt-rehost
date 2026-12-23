@@ -12,9 +12,11 @@ from __future__ import annotations
 import re
 
 import sqlglot
+from sqlglot import exp
+from sqlglot.errors import SqlglotError
 
 from dbt_portable.constants import FUNCTION_MAP_CACHE_PATH
-from dbt_portable.probe_base import Prober, compile_probe
+from dbt_portable.probe_base import Prober, compile_probe, macro_implementations
 from dbt_portable.project import ProjectConfig
 from dbt_portable.text_helpers import _split_top_level_args
 
@@ -41,8 +43,11 @@ FUNCTION_CANDIDATES: dict[str, str] = {
     # A bare `current_date` identifier isn't valid outside BigQuery's own SQL (and
     # even there it's a niladic function, not a column) — probing must pass an
     # actual literal so every candidate is self-contained, adapter-agnostic input.
-    "dateadd": "dbt.dateadd('day', 1, dbt.date(2024, 1, 1))",
-    "datediff": "dbt.datediff(dbt.date(2024, 1, 1), dbt.date(2024, 1, 1), 'day')",
+    "dateadd": """dbt.dateadd('day', 1, "cast('2024-01-01' as date)")""",
+    "datediff": """dbt.datediff("cast('2024-01-01' as date)", "cast('2024-01-02' as date)", 'day')""",
+    "cast": """dbt.cast("'1'", dbt.type_bigint())""",
+    # Compiles everywhere, but is a plain `cast` on some adapters: see macro_works().
+    "safe_cast": """dbt.safe_cast("'1'", dbt.type_bigint())""",
     "date_trunc": "dbt.date_trunc('day', dbt.date(2024, 1, 1))",
     "last_day": "dbt.last_day(dbt.date(2024, 1, 1), 'month')",
     "concat": 'dbt.concat(["a", "b"])',
@@ -148,6 +153,8 @@ class FunctionProber(Prober):
         rendered.update(self._extract_keywords(compiled_sql, dialect))
         for name, native_sql in SQLGLOT_NATIVE_EQUIVALENTS.items():
             rendered.setdefault(name, {})["sqlglot"] = _sqlglot_transpile(native_sql, dialect)
+        for name, implementation in macro_implementations(self.config, dialect, rendered).items():
+            rendered[name]["implementation"] = implementation
         return rendered
 
     @staticmethod
@@ -190,6 +197,19 @@ class FunctionProber(Prober):
                 raise RuntimeError(f"Could not find probed keyword for '{name}' in compiled output for {dialect}")
             rendered[name] = {"dbt_macro": m.group("kw").strip()}
         return rendered
+
+
+def macro_works(macro: str, rendered: str, dialect: str) -> bool:
+    """Whether what a dbt macro rendered is right for `dialect`. A clean compile
+    doesn't say so: `dbt.safe_cast` compiles to a plain `cast` on Postgres and
+    ClickHouse, which raises instead of returning NULL."""
+    try:
+        node = sqlglot.parse_one(rendered, read=dialect)
+    except SqlglotError:
+        return False
+    if macro == "safe_cast":
+        return isinstance(node, exp.TryCast)
+    return not node.find(exp.Anonymous)
 
 
 def _sqlglot_transpile(native_sql: str, dialect: str) -> str:

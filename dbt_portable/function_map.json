@@ -7,6 +7,7 @@
       "array_concat": "compile-verified",
       "array_construct": "compile-verified",
       "bool_or": "compile-verified",
+      "cast": "compile-verified",
       "cast_bool_to_text": "compile-verified",
       "concat": "compile-verified",
       "current_timestamp": "compile-verified",
@@ -25,97 +26,131 @@
       "position": "compile-verified",
       "replace": "compile-verified",
       "right": "compile-verified",
+      "safe_cast": "compile-verified",
       "split_part": "compile-verified",
       "string_literal": "compile-verified"
     },
     "functions": {
       "any_value": {
         "dbt_macro": "any_value(a)",
+        "implementation": "default__any_value",
         "sqlglot": "SELECT ANY_VALUE(a) FROM (SELECT 1)"
       },
       "array_append": {
-        "dbt_macro": "array_concat( [ 1 , 2 ] , [ 3 ] )"
+        "dbt_macro": "array_concat( [ 1 , 2 ] , [ 3 ] )",
+        "implementation": "bigquery__array_append"
       },
       "array_concat": {
-        "dbt_macro": "array_concat( [ 1 ] , [ 2 ] )"
+        "dbt_macro": "array_concat( [ 1 ] , [ 2 ] )",
+        "implementation": "bigquery__array_concat"
       },
       "array_construct": {
-        "dbt_macro": "[ 1 , 2 , 3 ]"
+        "dbt_macro": "[ 1 , 2 , 3 ]",
+        "implementation": "bigquery__array_construct"
       },
       "bool_or": {
         "dbt_macro": "logical_or(True)",
+        "implementation": "bigquery__bool_or",
         "sqlglot": "SELECT LOGICAL_OR(a) FROM (SELECT 1)"
       },
+      "cast": {
+        "dbt_macro": "cast('1' as bigint)",
+        "implementation": "default__cast"
+      },
       "cast_bool_to_text": {
-        "dbt_macro": "cast(True as string)"
+        "dbt_macro": "cast(True as string)",
+        "implementation": "default__cast_bool_to_text"
       },
       "concat": {
         "dbt_macro": "a || b",
+        "implementation": "default__concat",
         "sqlglot": "SELECT CONCAT('a', 'b')"
       },
       "current_timestamp": {
         "dbt_macro": "current_timestamp()",
+        "implementation": "bigquery__current_timestamp",
         "sqlglot": "SELECT CURRENT_TIMESTAMP()"
       },
       "date": {
-        "dbt_macro": "date(2024, 1, 1)"
+        "dbt_macro": "date(2024, 1, 1)",
+        "implementation": "bigquery__date"
       },
       "date_trunc": {
         "dbt_macro": "timestamp_trunc( cast(date(2024, 1, 1) as timestamp), day )",
+        "implementation": "bigquery__date_trunc",
         "sqlglot": "SELECT DATE_TRUNC(CURRENT_DATE, DAY)"
       },
       "dateadd": {
-        "dbt_macro": "datetime_add( cast( date(2024, 1, 1) as datetime), interval 1 day )",
+        "dbt_macro": "datetime_add( cast( cast('2024-01-01' as date) as datetime), interval 1 day )",
+        "implementation": "bigquery__dateadd",
         "sqlglot": "SELECT DATE_ADD(CURRENT_DATE, INTERVAL '1' DAY)"
       },
       "datediff": {
-        "dbt_macro": "datetime_diff( cast(date(2024, 1, 1) as datetime), cast(date(2024, 1, 1) as datetime), day )",
+        "dbt_macro": "datetime_diff( cast(cast('2024-01-02' as date) as datetime), cast(cast('2024-01-01' as date) as datetime), day )",
+        "implementation": "bigquery__datediff",
         "sqlglot": "SELECT DATE_DIFF(CURRENT_DATE, CURRENT_DATE, DAY)"
       },
       "equals": {
-        "dbt_macro": "(a = b)"
+        "dbt_macro": "(a = b)",
+        "implementation": "bigquery__equals"
       },
       "escape_single_quotes": {
-        "dbt_macro": "a"
+        "dbt_macro": "a",
+        "implementation": "bigquery__escape_single_quotes"
       },
       "except": {
-        "dbt_macro": "except distinct"
+        "dbt_macro": "except distinct",
+        "implementation": "bigquery__except"
       },
       "hash": {
         "dbt_macro": "to_hex(md5(cast(a as string)))",
+        "implementation": "bigquery__hash",
         "sqlglot": "SELECT MD5('a')"
       },
       "intersect": {
-        "dbt_macro": "intersect distinct"
+        "dbt_macro": "intersect distinct",
+        "implementation": "bigquery__intersect"
       },
       "last_day": {
-        "dbt_macro": "cast( datetime_add( cast( datetime_add( cast( timestamp_trunc( cast(date(2024, 1, 1) as timestamp), month ) as datetime), interval 1 month ) as datetime), interval -1 day ) as date)"
+        "dbt_macro": "cast( datetime_add( cast( datetime_add( cast( timestamp_trunc( cast(date(2024, 1, 1) as timestamp), month ) as datetime), interval 1 month ) as datetime), interval -1 day ) as date)",
+        "implementation": "default__last_day"
       },
       "length": {
         "dbt_macro": "length( a )",
+        "implementation": "default__length",
         "sqlglot": "SELECT LENGTH('a')"
       },
       "listagg": {
-        "dbt_macro": "string_agg( a, ',' order by 1 limit 10 )"
+        "dbt_macro": "string_agg( a, ',' order by 1 limit 10 )",
+        "implementation": "bigquery__listagg"
       },
       "position": {
         "dbt_macro": "strpos( b, a )",
+        "implementation": "bigquery__position",
         "sqlglot": "SELECT INSTR('b', 'a')"
       },
       "replace": {
         "dbt_macro": "replace( a, b, c )",
+        "implementation": "default__replace",
         "sqlglot": "SELECT REPLACE('a', 'b', 'c')"
       },
       "right": {
         "dbt_macro": "case when 2 = 0 then '' else substr( a, -1 * (2) ) end",
+        "implementation": "bigquery__right",
         "sqlglot": "SELECT RIGHT('a', 2)"
+      },
+      "safe_cast": {
+        "dbt_macro": "safe_cast('1' as bigint)",
+        "implementation": "bigquery__safe_cast"
       },
       "split_part": {
         "dbt_macro": "split( a-b, - )[safe_offset(0)]",
+        "implementation": "bigquery__split_part",
         "sqlglot": "SELECT SPLIT('a-b', '-')[OFFSET(0)]"
       },
       "string_literal": {
-        "dbt_macro": "'''a'''"
+        "dbt_macro": "'''a'''",
+        "implementation": "bigquery__string_literal"
       }
     }
   },
@@ -127,6 +162,7 @@
       "array_concat": "compile-verified",
       "array_construct": "compile-verified",
       "bool_or": "compile-verified",
+      "cast": "compile-verified",
       "cast_bool_to_text": "compile-verified",
       "concat": "compile-verified",
       "current_timestamp": "compile-verified",
@@ -145,97 +181,131 @@
       "position": "compile-verified",
       "replace": "compile-verified",
       "right": "compile-verified",
+      "safe_cast": "compile-verified",
       "split_part": "compile-verified",
       "string_literal": "compile-verified"
     },
     "functions": {
       "any_value": {
         "dbt_macro": "any(a)",
+        "implementation": "clickhouse__any_value",
         "sqlglot": "SELECT any(a)"
       },
       "array_append": {
-        "dbt_macro": "arrayPushBack( [ 1 , 2 ] , 3)"
+        "dbt_macro": "arrayPushBack( [ 1 , 2 ] , 3)",
+        "implementation": "clickhouse__array_append"
       },
       "array_concat": {
-        "dbt_macro": "arrayConcat( [ 1 ] , [ 2 ] )"
+        "dbt_macro": "arrayConcat( [ 1 ] , [ 2 ] )",
+        "implementation": "clickhouse__array_concat"
       },
       "array_construct": {
-        "dbt_macro": "[ 1 , 2 , 3 ]"
+        "dbt_macro": "[ 1 , 2 , 3 ]",
+        "implementation": "clickhouse__array_construct"
       },
       "bool_or": {
         "dbt_macro": "max(True) > 0",
+        "implementation": "clickhouse__bool_or",
         "sqlglot": "SELECT maxOrNull(a <> 0)"
       },
+      "cast": {
+        "dbt_macro": "cast('1' as bigint)",
+        "implementation": "default__cast"
+      },
       "cast_bool_to_text": {
-        "dbt_macro": "multiIf(True > 0, 'true', True = 0, 'false', NULL)"
+        "dbt_macro": "multiIf(True > 0, 'true', True = 0, 'false', NULL)",
+        "implementation": "clickhouse__cast_bool_to_text"
       },
       "concat": {
         "dbt_macro": "a || b",
+        "implementation": "default__concat",
         "sqlglot": "SELECT CONCAT('a', 'b')"
       },
       "current_timestamp": {
         "dbt_macro": "now()",
+        "implementation": "clickhouse__current_timestamp",
         "sqlglot": "SELECT CURRENT_TIMESTAMP()"
       },
       "date": {
-        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD')"
+        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD')",
+        "implementation": "default__date"
       },
       "date_trunc": {
         "dbt_macro": "date_trunc('day', to_date('2024-01-01', 'YYYY-MM-DD'))",
+        "implementation": "default__date_trunc",
         "sqlglot": "SELECT dateTrunc('DAY', CURRENT_DATE())"
       },
       "dateadd": {
-        "dbt_macro": "dateadd( day, 1, to_date('2024-01-01', 'YYYY-MM-DD') )",
+        "dbt_macro": "dateadd( day, 1, cast('2024-01-01' as date) )",
+        "implementation": "default__dateadd",
         "sqlglot": "SELECT DATE_ADD(DAY, '1', CURRENT_DATE())"
       },
       "datediff": {
-        "dbt_macro": "datediff( day, to_date('2024-01-01', 'YYYY-MM-DD'), to_date('2024-01-01', 'YYYY-MM-DD') )",
+        "dbt_macro": "datediff( day, cast('2024-01-01' as date), cast('2024-01-02' as date) )",
+        "implementation": "default__datediff",
         "sqlglot": "SELECT DATE_DIFF(DAY, CURRENT_DATE(), CURRENT_DATE())"
       },
       "equals": {
-        "dbt_macro": "(a = b)"
+        "dbt_macro": "(a = b)",
+        "implementation": "default__equals"
       },
       "escape_single_quotes": {
-        "dbt_macro": "a"
+        "dbt_macro": "a",
+        "implementation": "default__escape_single_quotes"
       },
       "except": {
-        "dbt_macro": "except"
+        "dbt_macro": "except",
+        "implementation": "default__except"
       },
       "hash": {
         "dbt_macro": "lower(hex(MD5(toString(a ))))",
+        "implementation": "clickhouse__hash",
         "sqlglot": "SELECT MD5('a')"
       },
       "intersect": {
-        "dbt_macro": "intersect"
+        "dbt_macro": "intersect",
+        "implementation": "default__intersect"
       },
       "last_day": {
-        "dbt_macro": "dateadd( day, -1, dateadd( month, 1, date_trunc('month', to_date('2024-01-01', 'YYYY-MM-DD')) ) )"
+        "dbt_macro": "dateadd( day, -1, dateadd( month, 1, date_trunc('month', to_date('2024-01-01', 'YYYY-MM-DD')) ) )",
+        "implementation": "clickhouse__last_day"
       },
       "length": {
         "dbt_macro": "length( a )",
+        "implementation": "default__length",
         "sqlglot": "SELECT LENGTH('a')"
       },
       "listagg": {
-        "dbt_macro": "arrayStringConcat(arraySlice(arrayMap(x -> x.1, arraySort(x -> x.2, arrayZip(array_agg(a), array_agg(1)))), 1, 10), ',')"
+        "dbt_macro": "arrayStringConcat(arraySlice(arrayMap(x -> x.1, arraySort(x -> x.2, arrayZip(array_agg(a), array_agg(1)))), 1, 10), ',')",
+        "implementation": "clickhouse__listagg"
       },
       "position": {
         "dbt_macro": "position( a in b )",
+        "implementation": "default__position",
         "sqlglot": "SELECT POSITION('b', 'a')"
       },
       "replace": {
         "dbt_macro": "replaceAll(a,'b','c')",
+        "implementation": "clickhouse__replace",
         "sqlglot": "SELECT REPLACE('a', 'b', 'c')"
       },
       "right": {
         "dbt_macro": "right( a, 2 )",
+        "implementation": "default__right",
         "sqlglot": "SELECT RIGHT('a', 2)"
+      },
+      "safe_cast": {
+        "dbt_macro": "CAST('1' AS bigint)",
+        "implementation": "clickhouse__safe_cast"
       },
       "split_part": {
         "dbt_macro": "splitByString(-, a-b)[1]",
+        "implementation": "clickhouse__split_part",
         "sqlglot": "SELECT splitByString('-', 'a-b')[1]"
       },
       "string_literal": {
-        "dbt_macro": "'a'"
+        "dbt_macro": "'a'",
+        "implementation": "default__string_literal"
       }
     }
   },
@@ -247,6 +317,7 @@
       "array_concat": "compile-verified",
       "array_construct": "compile-verified",
       "bool_or": "compile-verified",
+      "cast": "compile-verified",
       "cast_bool_to_text": "compile-verified",
       "concat": "compile-verified",
       "current_timestamp": "compile-verified",
@@ -265,97 +336,131 @@
       "position": "compile-verified",
       "replace": "compile-verified",
       "right": "compile-verified",
+      "safe_cast": "compile-verified",
       "split_part": "compile-verified",
       "string_literal": "compile-verified"
     },
     "functions": {
       "any_value": {
         "dbt_macro": "arbitrary(a)",
+        "implementation": "duckdb__any_value",
         "sqlglot": "SELECT ANY_VALUE(a)"
       },
       "array_append": {
-        "dbt_macro": "array_append( array[ 1 , 2 ] , 3)"
+        "dbt_macro": "array_append( array[ 1 , 2 ] , 3)",
+        "implementation": "default__array_append"
       },
       "array_concat": {
-        "dbt_macro": "array_cat( array[ 1 ] , array[ 2 ] )"
+        "dbt_macro": "array_cat( array[ 1 ] , array[ 2 ] )",
+        "implementation": "default__array_concat"
       },
       "array_construct": {
-        "dbt_macro": "array[ 1 , 2 , 3 ]"
+        "dbt_macro": "array[ 1 , 2 , 3 ]",
+        "implementation": "default__array_construct"
       },
       "bool_or": {
         "dbt_macro": "bool_or(True)",
+        "implementation": "default__bool_or",
         "sqlglot": "SELECT BOOL_OR(CAST(a AS BOOLEAN))"
       },
+      "cast": {
+        "dbt_macro": "cast('1' as bigint)",
+        "implementation": "default__cast"
+      },
       "cast_bool_to_text": {
-        "dbt_macro": "cast(True as TEXT)"
+        "dbt_macro": "cast(True as TEXT)",
+        "implementation": "default__cast_bool_to_text"
       },
       "concat": {
         "dbt_macro": "a || b",
+        "implementation": "default__concat",
         "sqlglot": "SELECT 'a' || 'b'"
       },
       "current_timestamp": {
         "dbt_macro": "now()",
+        "implementation": "duckdb__current_timestamp",
         "sqlglot": "SELECT CURRENT_TIMESTAMP"
       },
       "date": {
-        "dbt_macro": "make_date(2024, 1, 1)"
+        "dbt_macro": "make_date(2024, 1, 1)",
+        "implementation": "duckdb__date"
       },
       "date_trunc": {
         "dbt_macro": "date_trunc('day', make_date(2024, 1, 1))",
+        "implementation": "default__date_trunc",
         "sqlglot": "SELECT DATE_TRUNC('DAY', CURRENT_DATE)"
       },
       "dateadd": {
-        "dbt_macro": "(make_date(2024, 1, 1) + cast(1 as bigint) * interval 1 day)",
+        "dbt_macro": "(cast('2024-01-01' as date) + cast(1 as bigint) * interval 1 day)",
+        "implementation": "duckdb__dateadd",
         "sqlglot": "SELECT CURRENT_DATE + INTERVAL '1' DAY"
       },
       "datediff": {
-        "dbt_macro": "(date_diff('day', make_date(2024, 1, 1)::timestamp, make_date(2024, 1, 1)::timestamp ))",
+        "dbt_macro": "(date_diff('day', cast('2024-01-01' as date)::timestamp, cast('2024-01-02' as date)::timestamp ))",
+        "implementation": "duckdb__datediff",
         "sqlglot": "SELECT DATE_DIFF('DAY', CURRENT_DATE, CURRENT_DATE)"
       },
       "equals": {
-        "dbt_macro": "(a = b)"
+        "dbt_macro": "(a = b)",
+        "implementation": "default__equals"
       },
       "escape_single_quotes": {
-        "dbt_macro": "a"
+        "dbt_macro": "a",
+        "implementation": "default__escape_single_quotes"
       },
       "except": {
-        "dbt_macro": "except"
+        "dbt_macro": "except",
+        "implementation": "default__except"
       },
       "hash": {
         "dbt_macro": "md5(cast(a as TEXT))",
+        "implementation": "default__hash",
         "sqlglot": "SELECT UNHEX(MD5('a'))"
       },
       "intersect": {
-        "dbt_macro": "intersect"
+        "dbt_macro": "intersect",
+        "implementation": "default__intersect"
       },
       "last_day": {
-        "dbt_macro": "cast( ( (date_trunc('month', make_date(2024, 1, 1)) + cast(1 as bigint) * interval 1 month) + cast(-1 as bigint) * interval 1 day) as date)"
+        "dbt_macro": "cast( ( (date_trunc('month', make_date(2024, 1, 1)) + cast(1 as bigint) * interval 1 month) + cast(-1 as bigint) * interval 1 day) as date)",
+        "implementation": "duckdb__last_day"
       },
       "length": {
         "dbt_macro": "length( a )",
+        "implementation": "default__length",
         "sqlglot": "SELECT LENGTH('a')"
       },
       "listagg": {
-        "dbt_macro": "list_aggr( (array_agg( a order by 1 ))[1:10], 'string_agg', ',' )"
+        "dbt_macro": "list_aggr( (array_agg( a order by 1 ))[1:10], 'string_agg', ',' )",
+        "implementation": "duckdb__listagg"
       },
       "position": {
         "dbt_macro": "position( a in b )",
+        "implementation": "default__position",
         "sqlglot": "SELECT STRPOS('b', 'a')"
       },
       "replace": {
         "dbt_macro": "replace( a, b, c )",
+        "implementation": "default__replace",
         "sqlglot": "SELECT REPLACE('a', 'b', 'c')"
       },
       "right": {
         "dbt_macro": "right( a, 2 )",
+        "implementation": "default__right",
         "sqlglot": "SELECT RIGHT('a', 2)"
+      },
+      "safe_cast": {
+        "dbt_macro": "try_cast('1' as bigint)",
+        "implementation": "duckdb__safe_cast"
       },
       "split_part": {
         "dbt_macro": "string_split(a-b, -)[ 1 ]",
+        "implementation": "duckdb__split_part",
         "sqlglot": "SELECT STR_SPLIT('a-b', '-')[1]"
       },
       "string_literal": {
-        "dbt_macro": "'a'"
+        "dbt_macro": "'a'",
+        "implementation": "default__string_literal"
       }
     }
   },
@@ -367,6 +472,7 @@
       "array_concat": "compile-verified",
       "array_construct": "compile-verified",
       "bool_or": "compile-verified",
+      "cast": "compile-verified",
       "cast_bool_to_text": "compile-verified",
       "concat": "compile-verified",
       "current_timestamp": "compile-verified",
@@ -385,97 +491,131 @@
       "position": "compile-verified",
       "replace": "compile-verified",
       "right": "compile-verified",
+      "safe_cast": "compile-verified",
       "split_part": "compile-verified",
       "string_literal": "compile-verified"
     },
     "functions": {
       "any_value": {
         "dbt_macro": "min(a)",
+        "implementation": "postgres__any_value",
         "sqlglot": "SELECT ANY_VALUE(a)"
       },
       "array_append": {
-        "dbt_macro": "array_append( array[ 1 , 2 ] , 3)"
+        "dbt_macro": "array_append( array[ 1 , 2 ] , 3)",
+        "implementation": "default__array_append"
       },
       "array_concat": {
-        "dbt_macro": "array_cat( array[ 1 ] , array[ 2 ] )"
+        "dbt_macro": "array_cat( array[ 1 ] , array[ 2 ] )",
+        "implementation": "default__array_concat"
       },
       "array_construct": {
-        "dbt_macro": "array[ 1 , 2 , 3 ]"
+        "dbt_macro": "array[ 1 , 2 , 3 ]",
+        "implementation": "default__array_construct"
       },
       "bool_or": {
         "dbt_macro": "bool_or(True)",
+        "implementation": "default__bool_or",
         "sqlglot": "SELECT BOOL_OR(a)"
       },
+      "cast": {
+        "dbt_macro": "cast('1' as bigint)",
+        "implementation": "default__cast"
+      },
       "cast_bool_to_text": {
-        "dbt_macro": "cast(True as TEXT)"
+        "dbt_macro": "cast(True as TEXT)",
+        "implementation": "default__cast_bool_to_text"
       },
       "concat": {
         "dbt_macro": "a || b",
+        "implementation": "default__concat",
         "sqlglot": "SELECT 'a' || 'b'"
       },
       "current_timestamp": {
         "dbt_macro": "now()",
+        "implementation": "postgres__current_timestamp",
         "sqlglot": "SELECT CURRENT_TIMESTAMP"
       },
       "date": {
-        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD')"
+        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD')",
+        "implementation": "default__date"
       },
       "date_trunc": {
         "dbt_macro": "date_trunc('day', to_date('2024-01-01', 'YYYY-MM-DD'))",
+        "implementation": "default__date_trunc",
         "sqlglot": "SELECT DATE_TRUNC('DAY', CURRENT_DATE)"
       },
       "dateadd": {
-        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD') + ((interval '1 day') * (1))",
+        "dbt_macro": "cast('2024-01-01' as date) + ((interval '1 day') * (1))",
+        "implementation": "postgres__dateadd",
         "sqlglot": "SELECT CURRENT_DATE + INTERVAL '1 DAY'"
       },
       "datediff": {
-        "dbt_macro": "((to_date('2024-01-01', 'YYYY-MM-DD'))::date - (to_date('2024-01-01', 'YYYY-MM-DD'))::date)",
+        "dbt_macro": "((cast('2024-01-02' as date))::date - (cast('2024-01-01' as date))::date)",
+        "implementation": "postgres__datediff",
         "sqlglot": "SELECT (CAST(CURRENT_DATE AS DATE) - CAST(CURRENT_DATE AS DATE))"
       },
       "equals": {
-        "dbt_macro": "(a = b)"
+        "dbt_macro": "(a = b)",
+        "implementation": "postgres__equals"
       },
       "escape_single_quotes": {
-        "dbt_macro": "a"
+        "dbt_macro": "a",
+        "implementation": "default__escape_single_quotes"
       },
       "except": {
-        "dbt_macro": "except"
+        "dbt_macro": "except",
+        "implementation": "default__except"
       },
       "hash": {
         "dbt_macro": "md5(cast(a as TEXT))",
+        "implementation": "default__hash",
         "sqlglot": "SELECT MD5_DIGEST('a')"
       },
       "intersect": {
-        "dbt_macro": "intersect"
+        "dbt_macro": "intersect",
+        "implementation": "default__intersect"
       },
       "last_day": {
-        "dbt_macro": "cast( date_trunc('month', to_date('2024-01-01', 'YYYY-MM-DD')) + ((interval '1 month') * (1)) + ((interval '1 day') * (-1)) as date)"
+        "dbt_macro": "cast( date_trunc('month', to_date('2024-01-01', 'YYYY-MM-DD')) + ((interval '1 month') * (1)) + ((interval '1 day') * (-1)) as date)",
+        "implementation": "postgres__last_day"
       },
       "length": {
         "dbt_macro": "length( a )",
+        "implementation": "default__length",
         "sqlglot": "SELECT LENGTH('a')"
       },
       "listagg": {
-        "dbt_macro": "array_to_string( (array_agg( a order by 1 ))[1:10], ',' )"
+        "dbt_macro": "array_to_string( (array_agg( a order by 1 ))[1:10], ',' )",
+        "implementation": "postgres__listagg"
       },
       "position": {
         "dbt_macro": "position( a in b )",
+        "implementation": "default__position",
         "sqlglot": "SELECT POSITION('a' IN 'b')"
       },
       "replace": {
         "dbt_macro": "replace( a, b, c )",
+        "implementation": "default__replace",
         "sqlglot": "SELECT REPLACE('a', 'b', 'c')"
       },
       "right": {
         "dbt_macro": "right( a, 2 )",
+        "implementation": "default__right",
         "sqlglot": "SELECT RIGHT('a', 2)"
+      },
+      "safe_cast": {
+        "dbt_macro": "cast('1' as bigint)",
+        "implementation": "default__safe_cast"
       },
       "split_part": {
         "dbt_macro": "split_part( a-b, -, 1 )",
+        "implementation": "postgres__split_part",
         "sqlglot": "SELECT SPLIT('a-b', '-')[1]"
       },
       "string_literal": {
-        "dbt_macro": "'a'"
+        "dbt_macro": "'a'",
+        "implementation": "default__string_literal"
       }
     }
   },
@@ -487,6 +627,7 @@
       "array_concat": "compile-verified",
       "array_construct": "compile-verified",
       "bool_or": "compile-verified",
+      "cast": "compile-verified",
       "cast_bool_to_text": "compile-verified",
       "concat": "compile-verified",
       "current_timestamp": "compile-verified",
@@ -505,97 +646,131 @@
       "position": "compile-verified",
       "replace": "compile-verified",
       "right": "compile-verified",
+      "safe_cast": "compile-verified",
       "split_part": "compile-verified",
       "string_literal": "compile-verified"
     },
     "functions": {
       "any_value": {
         "dbt_macro": "any_value(a)",
+        "implementation": "default__any_value",
         "sqlglot": "SELECT ANY_VALUE(a)"
       },
       "array_append": {
-        "dbt_macro": "array_append(array_construct( 1 , 2 ), 3)"
+        "dbt_macro": "array_append(array_construct( 1 , 2 ), 3)",
+        "implementation": "default__array_append"
       },
       "array_concat": {
-        "dbt_macro": "array_cat(array_construct( 1 ), array_construct( 2 ))"
+        "dbt_macro": "array_cat(array_construct( 1 ), array_construct( 2 ))",
+        "implementation": "default__array_concat"
       },
       "array_construct": {
-        "dbt_macro": "array_construct( 1 , 2 , 3 )"
+        "dbt_macro": "array_construct( 1 , 2 , 3 )",
+        "implementation": "snowflake__array_construct"
       },
       "bool_or": {
         "dbt_macro": "boolor_agg(True)",
+        "implementation": "snowflake__bool_or",
         "sqlglot": "SELECT BOOLOR_AGG(a)"
       },
+      "cast": {
+        "dbt_macro": "cast('1' as bigint)",
+        "implementation": "snowflake__cast"
+      },
       "cast_bool_to_text": {
-        "dbt_macro": "cast(True as TEXT)"
+        "dbt_macro": "cast(True as TEXT)",
+        "implementation": "default__cast_bool_to_text"
       },
       "concat": {
         "dbt_macro": "a || b",
+        "implementation": "default__concat",
         "sqlglot": "SELECT CONCAT('a', 'b')"
       },
       "current_timestamp": {
         "dbt_macro": "convert_timezone('UTC', current_timestamp())",
+        "implementation": "snowflake__current_timestamp",
         "sqlglot": "SELECT CURRENT_TIMESTAMP()"
       },
       "date": {
-        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD')"
+        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD')",
+        "implementation": "default__date"
       },
       "date_trunc": {
         "dbt_macro": "date_trunc('day', to_date('2024-01-01', 'YYYY-MM-DD'))",
+        "implementation": "default__date_trunc",
         "sqlglot": "SELECT DATE_TRUNC('DAY', CURRENT_DATE)"
       },
       "dateadd": {
-        "dbt_macro": "dateadd( day, 1, to_date('2024-01-01', 'YYYY-MM-DD') )",
+        "dbt_macro": "dateadd( day, 1, cast('2024-01-01' as date) )",
+        "implementation": "default__dateadd",
         "sqlglot": "SELECT DATEADD(DAY, '1', CURRENT_DATE)"
       },
       "datediff": {
-        "dbt_macro": "datediff( day, to_date('2024-01-01', 'YYYY-MM-DD'), to_date('2024-01-01', 'YYYY-MM-DD') )",
+        "dbt_macro": "datediff( day, cast('2024-01-01' as date), cast('2024-01-02' as date) )",
+        "implementation": "default__datediff",
         "sqlglot": "SELECT DATEDIFF(DAY, CURRENT_DATE, CURRENT_DATE)"
       },
       "equals": {
-        "dbt_macro": "(a = b)"
+        "dbt_macro": "(a = b)",
+        "implementation": "snowflake__equals"
       },
       "escape_single_quotes": {
-        "dbt_macro": "a"
+        "dbt_macro": "a",
+        "implementation": "snowflake__escape_single_quotes"
       },
       "except": {
-        "dbt_macro": "except"
+        "dbt_macro": "except",
+        "implementation": "default__except"
       },
       "hash": {
         "dbt_macro": "md5(cast(a as TEXT))",
+        "implementation": "default__hash",
         "sqlglot": "SELECT MD5_BINARY('a')"
       },
       "intersect": {
-        "dbt_macro": "intersect"
+        "dbt_macro": "intersect",
+        "implementation": "default__intersect"
       },
       "last_day": {
-        "dbt_macro": "cast( dateadd( day, -1, dateadd( month, 1, date_trunc('month', to_date('2024-01-01', 'YYYY-MM-DD')) ) ) as date)"
+        "dbt_macro": "cast( dateadd( day, -1, dateadd( month, 1, date_trunc('month', to_date('2024-01-01', 'YYYY-MM-DD')) ) ) as date)",
+        "implementation": "default__last_day"
       },
       "length": {
         "dbt_macro": "length( a )",
+        "implementation": "default__length",
         "sqlglot": "SELECT LENGTH('a')"
       },
       "listagg": {
-        "dbt_macro": "array_to_string( array_slice( array_agg( a )within group (order by 1) ,0 ,10 ), ',' )"
+        "dbt_macro": "array_to_string( array_slice( array_agg( a )within group (order by 1) ,0 ,10 ), ',' )",
+        "implementation": "default__listagg"
       },
       "position": {
         "dbt_macro": "position( a in b )",
+        "implementation": "default__position",
         "sqlglot": "SELECT CHARINDEX('a', 'b')"
       },
       "replace": {
         "dbt_macro": "replace( a, b, c )",
+        "implementation": "default__replace",
         "sqlglot": "SELECT REPLACE('a', 'b', 'c')"
       },
       "right": {
         "dbt_macro": "case when 2 = 0 then '' else right( a, 2 ) end",
+        "implementation": "snowflake__right",
         "sqlglot": "SELECT RIGHT('a', 2)"
+      },
+      "safe_cast": {
+        "dbt_macro": "try_cast('1' as bigint)",
+        "implementation": "snowflake__safe_cast"
       },
       "split_part": {
         "dbt_macro": "split_part( a-b, -, 1 )",
+        "implementation": "default__split_part",
         "sqlglot": "SELECT SPLIT('a-b', '-')[0]"
       },
       "string_literal": {
-        "dbt_macro": "'a'"
+        "dbt_macro": "'a'",
+        "implementation": "default__string_literal"
       }
     }
   },
@@ -607,6 +782,7 @@
       "array_concat": "compile-verified",
       "array_construct": "compile-verified",
       "bool_or": "compile-verified",
+      "cast": "compile-verified",
       "cast_bool_to_text": "compile-verified",
       "concat": "compile-verified",
       "current_timestamp": "compile-verified",
@@ -625,97 +801,131 @@
       "position": "compile-verified",
       "replace": "compile-verified",
       "right": "compile-verified",
+      "safe_cast": "compile-verified",
       "split_part": "compile-verified",
       "string_literal": "compile-verified"
     },
     "functions": {
       "any_value": {
         "dbt_macro": "min(a)",
+        "implementation": "trino__any_value",
         "sqlglot": "SELECT ARBITRARY(a)"
       },
       "array_append": {
-        "dbt_macro": "concat(array[ 1 , 2 ], array[ 3 ])"
+        "dbt_macro": "concat(array[ 1 , 2 ], array[ 3 ])",
+        "implementation": "trino__array_append"
       },
       "array_concat": {
-        "dbt_macro": "concat(array[ 1 ], array[ 2 ])"
+        "dbt_macro": "concat(array[ 1 ], array[ 2 ])",
+        "implementation": "trino__array_concat"
       },
       "array_construct": {
-        "dbt_macro": "array[ 1 , 2 , 3 ]"
+        "dbt_macro": "array[ 1 , 2 , 3 ]",
+        "implementation": "trino__array_construct"
       },
       "bool_or": {
         "dbt_macro": "bool_or(True)",
+        "implementation": "trino__bool_or",
         "sqlglot": "SELECT BOOL_OR(a)"
       },
+      "cast": {
+        "dbt_macro": "cast('1' as bigint)",
+        "implementation": "default__cast"
+      },
       "cast_bool_to_text": {
-        "dbt_macro": "cast(True as VARCHAR)"
+        "dbt_macro": "cast(True as VARCHAR)",
+        "implementation": "default__cast_bool_to_text"
       },
       "concat": {
         "dbt_macro": "a || b",
+        "implementation": "default__concat",
         "sqlglot": "SELECT CONCAT(CAST('a' AS VARCHAR), CAST('b' AS VARCHAR))"
       },
       "current_timestamp": {
         "dbt_macro": "current_timestamp",
+        "implementation": "trino__current_timestamp",
         "sqlglot": "SELECT CURRENT_TIMESTAMP"
       },
       "date": {
-        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD')"
+        "dbt_macro": "to_date('2024-01-01', 'YYYY-MM-DD')",
+        "implementation": "default__date"
       },
       "date_trunc": {
         "dbt_macro": "date_trunc('day', to_date('2024-01-01', 'YYYY-MM-DD'))",
+        "implementation": "trino__date_trunc",
         "sqlglot": "SELECT DATE_TRUNC('DAY', CURRENT_DATE)"
       },
       "dateadd": {
-        "dbt_macro": "date_add('day', 1, to_date('2024-01-01', 'YYYY-MM-DD'))",
+        "dbt_macro": "date_add('day', 1, cast('2024-01-01' as date))",
+        "implementation": "trino__dateadd",
         "sqlglot": "SELECT DATE_ADD('DAY', CAST('1' AS BIGINT), CURRENT_DATE)"
       },
       "datediff": {
-        "dbt_macro": "((to_milliseconds((CAST(CAST(to_date('2024-01-01', 'YYYY-MM-DD') AS TIMESTAMP) AS DATE) - CAST(CAST(to_date('2024-01-01', 'YYYY-MM-DD') AS TIMESTAMP) AS DATE)))) / 86400000)",
+        "dbt_macro": "((to_milliseconds((CAST(CAST(cast('2024-01-02' as date) AS TIMESTAMP) AS DATE) - CAST(CAST(cast('2024-01-01' as date) AS TIMESTAMP) AS DATE)))) / 86400000)",
+        "implementation": "trino__datediff",
         "sqlglot": "SELECT DATE_DIFF('DAY', DATE_TRUNC('DAY', CURRENT_DATE), DATE_TRUNC('DAY', CURRENT_DATE))"
       },
       "equals": {
-        "dbt_macro": "(a = b)"
+        "dbt_macro": "(a = b)",
+        "implementation": "default__equals"
       },
       "escape_single_quotes": {
-        "dbt_macro": "a"
+        "dbt_macro": "a",
+        "implementation": "default__escape_single_quotes"
       },
       "except": {
-        "dbt_macro": "except"
+        "dbt_macro": "except",
+        "implementation": "default__except"
       },
       "hash": {
         "dbt_macro": "lower(to_hex(md5(to_utf8(cast(a as varchar)))))",
+        "implementation": "trino__hash",
         "sqlglot": "SELECT MD5(TO_UTF8('a'))"
       },
       "intersect": {
-        "dbt_macro": "intersect"
+        "dbt_macro": "intersect",
+        "implementation": "default__intersect"
       },
       "last_day": {
-        "dbt_macro": "cast( date_add('day', -1, date_add('month', 1, date_trunc('month', to_date('2024-01-01', 'YYYY-MM-DD')))) as date)"
+        "dbt_macro": "cast( date_add('day', -1, date_add('month', 1, date_trunc('month', to_date('2024-01-01', 'YYYY-MM-DD')))) as date)",
+        "implementation": "default__last_day"
       },
       "length": {
         "dbt_macro": "length( a )",
+        "implementation": "default__length",
         "sqlglot": "SELECT LENGTH('a')"
       },
       "listagg": {
-        "dbt_macro": "array_join( slice( array_agg(a order by 1) , 1, 10) , ',')"
+        "dbt_macro": "array_join( slice( array_agg(a order by 1) , 1, 10) , ',')",
+        "implementation": "trino__listagg"
       },
       "position": {
         "dbt_macro": "position( a in b )",
+        "implementation": "default__position",
         "sqlglot": "SELECT STRPOS('b', 'a')"
       },
       "replace": {
         "dbt_macro": "replace( a, b, c )",
+        "implementation": "default__replace",
         "sqlglot": "SELECT REPLACE('a', 'b', 'c')"
       },
       "right": {
         "dbt_macro": "case when 2 = 0 then '' else substr(a, -1 * (2)) end",
+        "implementation": "trino__right",
         "sqlglot": "SELECT SUBSTR('a', LENGTH('a') - (2 - 1))"
+      },
+      "safe_cast": {
+        "dbt_macro": "try_cast('1' as bigint)",
+        "implementation": "trino__safe_cast"
       },
       "split_part": {
         "dbt_macro": "split_part( a-b, -, 1 )",
+        "implementation": "trino__split_part",
         "sqlglot": "SELECT SPLIT('a-b', '-')[1]"
       },
       "string_literal": {
-        "dbt_macro": "'a'"
+        "dbt_macro": "'a'",
+        "implementation": "default__string_literal"
       }
     }
   }

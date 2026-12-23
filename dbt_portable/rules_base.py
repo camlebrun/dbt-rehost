@@ -13,7 +13,6 @@ from collections.abc import Callable
 from dbt_portable.constants import CONFIDENCE_COMPILE, SUPPORT_NATIVE
 from dbt_portable.findings import Match
 from dbt_portable.jinja_mask import comment_spans, inside_spans, target_guarded_spans
-from dbt_portable.text_helpers import find_concat_calls, format_concat_arg
 
 # Neither Jinja comments nor SQL already dispatched on `target.type` are ever
 # matched. A docstring's backticked words look exactly like BigQuery identifiers
@@ -41,11 +40,7 @@ class Rule(ABC):
 
 
 class RegexRule(Rule):
-    """A Rule driven by a single regex: one capture -> one finding -> one rewrite.
-
-    Covers every pattern except CONCAT (variable-arity argument list — needs
-    paren-aware parsing, see ConcatRule).
-    """
+    """A Rule driven by a single regex: one capture -> one finding -> one rewrite."""
 
     def __init__(
         self,
@@ -138,48 +133,3 @@ class RegexRule(Rule):
             return self.replacement(m)
 
         return self.pattern.sub(_sub, text)
-
-
-class ConcatRule(Rule):
-    """CONCAT(a, b, ...) — unbounded argument list, needs paren/quote-aware splitting
-    (a regex can't safely split args that may themselves contain nested calls or
-    string literals with commas)."""
-
-    kind = "CONCAT(...)"
-    support = SUPPORT_NATIVE
-    fixable = True
-
-    def _describe(self, args: list[str]) -> str:
-        fields = ", ".join(format_concat_arg(a) for a in args)
-        return f"dbt.concat([{fields}])"
-
-    def find(self, text: str) -> list[Match]:
-        matches = []
-        skipped = self._skipped_spans(text)
-        for start, end, args in find_concat_calls(text):
-            if inside_spans(start, skipped):
-                continue
-            lineno = text.count("\n", 0, start) + 1
-            matches.append(
-                Match(
-                    line=lineno,
-                    snippet=text[start:end],
-                    macro=self._describe(args),
-                    kind=self.kind,
-                    support=self.support,
-                    confidence=self.confidence,
-                    start=start,
-                    end=end,
-                )
-            )
-        return matches
-
-    def fix(self, text: str) -> str:
-        skipped = self._skipped_spans(text)
-        calls = [c for c in find_concat_calls(text) if not inside_spans(c[0], skipped)]
-        if not calls:
-            return text
-        # Rewrite back-to-front so earlier spans' character offsets stay valid.
-        for start, end, args in sorted(calls, key=lambda c: c[0], reverse=True):
-            text = text[:start] + "{{ " + self._describe(args) + " }}" + text[end:]
-        return text

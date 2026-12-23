@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from dbt_portable.rules_base import ConcatRule, RegexRule
+from dbt_portable.rules_base import RegexRule
 
 
 def make_rule(**overrides):
@@ -58,19 +58,3 @@ def test_already_fixed_override_takes_precedence():
 def test_kind_can_be_callable():
     rule = make_rule(kind=lambda m: "dynamic-kind")
     assert rule.find("select FOO()")[0].kind == "dynamic-kind"
-
-
-def test_concat_rule_find_and_fix():
-    rule = ConcatRule()
-    text = "select CONCAT(a, b) as c"
-    matches = rule.find(text)
-    assert len(matches) == 1
-    assert matches[0].macro == 'dbt.concat(["a", "b"])'
-    assert rule.fix(text) == 'select {{ dbt.concat(["a", "b"]) }} as c'
-
-
-def test_concat_rule_skips_comment():
-    rule = ConcatRule()
-    text = "{# CONCAT(a, b) in prose #}\nselect 1"
-    assert rule.find(text) == []
-    assert rule.fix(text) == text

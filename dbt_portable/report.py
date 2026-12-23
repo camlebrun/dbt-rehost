@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from difflib import unified_diff
 from pathlib import Path
 
 from rich.console import Console
@@ -11,6 +13,7 @@ from rich.table import Table
 
 from dbt_portable.constants import (
     MACRO_REFERENCE,
+    SUPPORT_HARDCODED,
     SUPPORT_MANUAL,
     SUPPORT_NATIVE,
     SUPPORT_SQLGLOT_FALLBACK,
@@ -71,6 +74,7 @@ class Reporter:
         support_style = {
             SUPPORT_NATIVE: "[green]" + SUPPORT_NATIVE + "[/green]",
             SUPPORT_SQLGLOT_FALLBACK: "[yellow]" + SUPPORT_SQLGLOT_FALLBACK + "[/yellow]",
+            SUPPORT_HARDCODED: "[green]" + SUPPORT_HARDCODED + "[/green]",
             SUPPORT_MANUAL: "[red]" + SUPPORT_MANUAL + "[/red]",
             SUPPORT_TARGET_TERNARY: "[green]" + SUPPORT_TARGET_TERNARY + "[/green]",
         }
@@ -90,6 +94,17 @@ class Reporter:
 
         self.console.print(table)
 
+    def write_diff(self, out_path: Path, title: str, changed: list[tuple[Path, str, str]]) -> None:
+        lines = [f"# {title}", "", f"Files changed: {len(changed)}."]
+        for path, original, updated in changed:
+            rel = path.relative_to(self.project_dir)
+            diff = list(unified_diff(original.splitlines(), updated.splitlines(), "source", "fixed", lineterm=""))
+            # Longer than any run of backticks inside, or the block would end early.
+            fence = "`" * max(3, 1 + max(len(run) for line in diff for run in re.findall("`+", line) or [""]))
+            lines += ["", f"## `{rel}`", "", f"{fence}diff", *diff, fence]
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
     def render_diff(self, path: Path, original: str, updated: str) -> None:
         rel = path.relative_to(self.project_dir)
         self.console.print(f"[bold cyan]{rel}[/bold cyan]")
@@ -97,8 +112,8 @@ class Reporter:
         # a line (unlike function_probe.py's zip, which must be 1:1 by construction).
         for old_line, new_line in zip(original.splitlines(), updated.splitlines(), strict=False):
             if old_line != new_line:
-                self.console.print(f"  [red]- {old_line.strip()}[/red]")
-                self.console.print(f"  [green]+ {new_line.strip()}[/green]")
+                self.console.print(f"  [red]- {escape(old_line.strip())}[/red]")
+                self.console.print(f"  [green]+ {escape(new_line.strip())}[/green]")
 
     def analyze_summary(self, out: Path, files: list[Path], findings: list[Finding]) -> None:
         by_kind: dict[str, int] = {}
@@ -125,13 +140,13 @@ class Reporter:
                 self.console.print(
                     f"[green]Nothing to auto-fix.[/green] [yellow]{manual_findings} manual-only finding"
                     f"{'s' if plural else ''} {'remain' if plural else 'remains'} — run `analyze` to see "
-                    "them (support: \"manual rewrite\"); `fix` never touches these.[/yellow]"
+                    "them (support: \"manual rewrite\"); rewrites never touch these.[/yellow]"
                 )
             else:
                 self.console.print("[green]Nothing to fix — no non-portable SQL found.[/green]")
         elif apply:
             self.console.print(
-                Panel.fit(f"[bold]{changed_files}[/bold] file(s) fixed", title="✔ fix complete", border_style="green")
+                Panel.fit(f"[bold]{changed_files}[/bold] file(s) fixed", title="✔ rewrite complete", border_style="green")
             )
         else:
             self.console.print(

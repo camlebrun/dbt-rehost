@@ -25,7 +25,7 @@
     "confidence": {
       "bool": "compile-verified",
       "date": "compile-verified",
-      "float64": "compile-verified",
+      "float64": "sqlglot-unverified",
       "int64": "compile-verified",
       "numeric": "compile-verified",
       "string": "compile-verified",
@@ -34,7 +34,7 @@
     "types": {
       "bool": "boolean",
       "date": "date",
-      "float64": "decimal",
+      "float64": "Float64",
       "int64": "bigint",
       "numeric": "Decimal(28, 6)",
       "string": "String",
@@ -88,7 +88,7 @@
     "confidence": {
       "bool": "compile-verified",
       "date": "compile-verified",
-      "float64": "compile-verified",
+      "float64": "sqlglot-unverified",
       "int64": "compile-verified",
       "numeric": "compile-verified",
       "string": "compile-verified",
@@ -97,7 +97,7 @@
     "types": {
       "bool": "boolean",
       "date": "date",
-      "float64": "decimal",
+      "float64": "DOUBLE",
       "int64": "bigint",
       "numeric": "numeric(28,6)",
       "string": "TEXT",
@@ -109,7 +109,7 @@
     "confidence": {
       "bool": "compile-verified",
       "date": "compile-verified",
-      "float64": "compile-verified",
+      "float64": "sqlglot-unverified",
       "int64": "compile-verified",
       "numeric": "compile-verified",
       "string": "compile-verified",
@@ -118,7 +118,7 @@
     "types": {
       "bool": "boolean",
       "date": "date",
-      "float64": "decimal",
+      "float64": "DOUBLE",
       "int64": "bigint",
       "numeric": "decimal(28, 6)",
       "string": "VARCHAR",

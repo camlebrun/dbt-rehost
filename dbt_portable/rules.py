@@ -1,17 +1,6 @@
-"""Concrete Rule instances and builders.
-
-Most rules (including build_cast_rule/build_sql_rules) are static — every
-CAST_TYPE_CANDIDATES entry is a single, trustworthy macro/translate_type call,
-no probing or ternary needed. `float64` maps to `api.Column.translate_type
-('numeric')` rather than `dbt.type_float()`/`dbt.type_numeric()` — see the
-comment on CAST_TYPE_CANDIDATES (constants.py) and
-docs/cross_database_portability_learnings.md for the measured reasoning.
-
-Only contract `data_type:`/seed `column_types:` rewrites
-(build_contract_data_type_rule/build_seed_column_type_rule) still need probed
-literals built per `--target`/`--hybrid` invocation: properties.yml/seed yml
-can't use the dbt.* macro namespace at all, so there's no macro-only fix
-available there.
+"""Rules for what sql_rewriter.py doesn't cover: YAML literals (properties.yml can't
+use the dbt.* macros at all, so they need probed literals) and Jinja already written
+in a .sql file.
 """
 
 from __future__ import annotations
@@ -21,83 +10,21 @@ import re
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
     CONFIDENCE_SQLGLOT,
-    SUPPORT_FORMULA_REWRITE,
-    SUPPORT_SQLGLOT_FALLBACK,
+    DECIMAL_KEEPS_FRACTION,
+    SUPPORT_HARDCODED,
     SUPPORT_TARGET_TERNARY,
 )
-from dbt_portable.rules_base import ConcatRule, RegexRule, Rule
-from dbt_portable.text_helpers import format_macro_arg, transpile_to_duckdb
-
-BACKTICK_IDENTIFIER_RULE = RegexRule(
-    # BigQuery uses backticks to quote identifiers that collide with reserved
-    # words/keywords (`` `type` ``, `` `source` ``); DuckDB (and most other
-    # adapters) use double quotes for that, and backtick-quoted identifiers are a
-    # hard parser error there ("syntax error at or near \"`\""). `adapter.quote()`
-    # is dbt's own adapter-aware identifier-quoting function (not one of the 34
-    # cross-database macros, but part of the public Jinja context) — it emits the
-    # right quote character per adapter automatically. Runs before the cast rule so
-    # a backtick-quoted cast() argument becomes a `{{ ... }}` block that
-    # format_macro_arg correctly unwraps instead of re-quoting.
-    pattern=re.compile(r"`(?P<ident>[A-Za-z_][A-Za-z0-9_]*)`"),
-    kind="`identifier`",
-    describe=lambda m: f"adapter.quote('{m.group('ident')}')",
-)
+from dbt_portable.rules_base import RegexRule, Rule
 
 
-def _with_boolean_alias(types: dict[str, str]) -> dict[str, str]:
-    """BigQuery's literal type name is `bool`, but raw SQL sometimes spells casts
-    `as boolean` — same probed literal, just matched under an extra pattern key."""
-    out = dict(types)
-    if "bool" in out:
-        out["boolean"] = out["bool"]
-    return out
-
-
-def _target_ternary(target_type: str, bq_type: str, target_dialect: str, hybrid: bool = True, wrap: bool = True) -> str:
-    """Single source of truth for every `target.type` ternary this module emits —
-    bare Jinja expression form (`wrap=False`, used inline inside an already-open
-    `{{ ... }}` block, e.g. a macro argument) or a standalone quoted-Jinja-string
-    form (`wrap=True`, used as a YAML scalar value: `data_type: "{{ ... }}"`).
-    `hybrid=False` drops the BigQuery side entirely (a one-way cutover) — only
-    meaningful for `wrap=True` call sites (contract/seed YAML); cast/macro-call
-    sites in raw .sql always pass `hybrid=True`, since dropping BigQuery support
-    there would break the `dev` target outright, not just opt out of a ternary.
-    """
-    ternary = f"'{target_type}' if target.type == '{target_dialect}' else '{bq_type}'" if hybrid else f"'{target_type}'"
-    return f'"{{{{ {ternary} }}}}"' if wrap else f"({ternary})"
-
-
-# `(?<![A-Za-z_])` blocks matching "cast(" as a bare substring of a longer
-# identifier — critically BigQuery's own native `SAFE_CAST(x AS type)`
-# function (a real BigQuery builtin, distinct from dbt's `dbt.safe_cast()`
-# macro, and not translatable 1:1 to every adapter — DuckDB has no `SAFE_CAST`
-# keyword at all, only `TRY_CAST`). Without this guard, the plain `cast\(...\)`
-# pattern matches the "cast(...)" tail of "safe_cast(...)" too, and the
-# rewrite would prepend `dbt.safe_cast(...)` after the literal "safe_" already
-# there, producing a corrupted `safe_dbt.safe_cast(...)`. The `(?:safe_)?`
-# prefix is matched (not blocked) explicitly instead: both `cast(x as int64)`
-# and `safe_cast(x as int64)` are equally rewritten to `dbt.safe_cast(...)` —
-# dbt's macro already has null-on-failure semantics, so both source forms
-# collapse to the same portable output, and neither prefix survives verbatim.
-BARE_CAST_PATTERN = r"(?<![A-Za-z_])(?:safe_)?cast\("
-
-
-def build_cast_rule() -> Rule:
-    """Raw `cast(x as string)`/`safe_cast(x as int64)`/etc. found in .sql source,
-    rewritten to the single documented macro/translate_type call for that
-    abstract type (CAST_TYPE_CANDIDATES) — no ternary, no probing needed, since
-    every candidate (including `float64` -> `api.Column.translate_type
-    ('numeric')`) is trustworthy as-is."""
-    candidates = _with_boolean_alias(CAST_TYPE_CANDIDATES)
-
-    return RegexRule(
-        pattern=re.compile(
-            BARE_CAST_PATTERN + r"\s*(?P<expr>.+?)\s+as\s+(?P<type>" + "|".join(candidates) + r")\s*\)",
-            re.IGNORECASE,
-        ),
-        kind=lambda m: f"cast(... as {m.group('type').lower()})",
-        describe=lambda m: f"dbt.safe_cast({format_macro_arg(m.group('expr'))}, {candidates[m.group('type').lower()]})",
-    )
+def _target_ternary(source_type: str, target_types: dict[str, str], coexist: bool = True) -> str:
+    """YAML scalar picking the right literal: `"{{ 'a' if target.type == 'x' else 'b' }}"`,
+    with one condition per target. `coexist=False` keeps the target's literal alone."""
+    if not coexist:
+        (only,) = target_types.values()
+        return f"\"{{{{ '{only}' }}}}\""
+    branches = "".join(f"'{t}' if target.type == '{dialect}' else " for dialect, t in target_types.items())
+    return f"\"{{{{ {branches}'{source_type}' }}}}\""
 
 
 STRAY_TYPE_FLOAT_RULE = RegexRule(
@@ -109,32 +36,10 @@ STRAY_TYPE_FLOAT_RULE = RegexRule(
     pattern=re.compile(r"dbt\.type_float\(\)"),
     kind="dbt.type_float()",
     describe=lambda m: CAST_TYPE_CANDIDATES["float64"],
+    # Already inside `{{ ... }}`: no braces of its own.
+    replacement=lambda m: CAST_TYPE_CANDIDATES["float64"],
 )
 
-
-def _decimal_precision_replacement(m: re.Match) -> str:
-    return f"{m.group('prefix')}DECIMAL({m.group('p')}, {m.group('s')})"
-
-
-DECIMAL_PRECISION_RULE = RegexRule(
-    # `cast(x as numeric(p,s))`/`cast(x as decimal(p,s))` — an explicit
-    # precision/scale, which none of CAST_TYPE_CANDIDATES' bare-keyword macros
-    # can express (dbt.type_numeric() hardcodes NUMERIC(28,6)). Verified via
-    # sqlglot (bigquery -> duckdb/trino) rather than assumed: BigQuery's
-    # `NUMERIC(p,s)` and `DECIMAL(p,s)` are synonyms that both transpile to the
-    # literal `DECIMAL(p, s)` on both targets tested — a plain keyword
-    # normalization, no macro needed. So this rewrites the type keyword only
-    # (leaving `cast(`/`safe_cast(` as-is, unlike build_cast_rule, since no
-    # macro call is needed here at all — `DECIMAL(p,s)` is already valid
-    # BigQuery syntax and the correct target syntax simultaneously).
-    pattern=re.compile(
-        r"(?P<prefix>" + BARE_CAST_PATTERN + r"\s*.+?\s+as\s+)numeric\((?P<p>\d+)\s*,\s*(?P<s>\d+)\)",
-        re.IGNORECASE,
-    ),
-    kind=lambda m: f"numeric({m.group('p')},{m.group('s')})",
-    describe=lambda m: f"DECIMAL({m.group('p')}, {m.group('s')})",
-    replacement=_decimal_precision_replacement,
-)
 
 # Generic, not tied to any specific file/macro: on DuckDB, `/` between a
 # DECIMAL/NUMERIC-cast expression and a numeric literal always promotes the
@@ -169,145 +74,29 @@ DECIMAL_PRECISION_RULE = RegexRule(
 #   at `dbt build` time, per SUPPORT_NATIVE's "no ternary needed" guarantee
 #   not applying here — worth re-probing if a future case needs a different
 #   scale).
-def _decimal_division_duckdb_expr(m: re.Match) -> str:
-    return f"CAST({m.group('cast')}{m.group('ws1')}{m.group('op')}{m.group('ws2')}{m.group('divisor')} AS DECIMAL(18, 6))"
+def build_decimal_division_rule(coexist: bool) -> Rule:
+    """For a DuckDB target. The other dialects keep their expression untouched: their
+    own promotion rules were never checked, and `coexist` must not change them."""
 
+    def _describe(m: re.Match) -> str:
+        fixed = f"CAST({m.group(0)} AS DECIMAL(18, 6))"
+        if not coexist:
+            return fixed
+        return "{% if target.type != 'duckdb' %}" + m.group(0) + "{% else %}" + fixed + "{% endif %}"
 
-DECIMAL_DIVISION_RULE = RegexRule(
-    # Scoped to `target.type == 'duckdb'` only, like REGEXP_CONTAINS_RULE/
-    # INITCAP_RULE/APPROX_QUANTILES_OFFSET_RULE above: BigQuery's own division
-    # promotion semantics for DECIMAL/NUMERIC operands were never verified here
-    # (no live BigQuery access to confirm), and the enforced contract's
-    # BigQuery-side `data_type:` is left as bare `decimal` (unqualified
-    # NUMERIC) by `contract_consistency.py`'s precision-drift fix — forcing an
-    # explicit `NUMERIC(18,6)` on BigQuery too would risk a contract mismatch
-    # there that's never been tested. Original BigQuery expression is kept
-    # byte-for-byte verbatim; only the DuckDB branch gets the DECIMAL(18,6)
-    # recast.
-    pattern=re.compile(
-        r"(?<!CAST\()(?P<cast>\{\{\s*dbt\.safe_cast\([^{}]*?,\s*"
-        r"(?:'decimal'|'numeric'|api\.Column\.translate_type\(['\"]numeric['\"]\))\s*\)\s*\}\})"
-        r"(?P<ws1>\s*)(?P<op>/)(?P<ws2>\s*)(?P<divisor>[\d.]+)",
-    ),
-    kind="decimal cast immediately divided (DuckDB promotes / to DOUBLE)",
-    describe=lambda m: (
-        "{% if target.type == 'bigquery' %}...{% else %}" + _decimal_division_duckdb_expr(m) + "{% endif %}"
-    ),
-    replacement=lambda m: (
-        "{% if target.type == 'bigquery' %}"
-        f"{m.group('cast')}{m.group('ws1')}{m.group('op')}{m.group('ws2')}{m.group('divisor')}"
-        "{% else %}"
-        f"{_decimal_division_duckdb_expr(m)}"
-        "{% endif %}"
-    ),
-    support=SUPPORT_TARGET_TERNARY,
-    confidence=CONFIDENCE_SQLGLOT,
-)
+    return RegexRule(
+        pattern=re.compile(
+            r"(?<!CAST\()\{\{\s*dbt\.(?:safe_)?cast\([^{}]*?,\s*"
+            r"(?:'decimal'|'numeric'|api\.Column\.translate_type\(['\"]numeric['\"]\))\s*\)\s*\}\}"
+            r"\s*/\s*[\d.]+",
+        ),
+        kind="decimal cast immediately divided (DuckDB promotes / to DOUBLE)",
+        describe=_describe,
+        replacement=_describe,
+        support=SUPPORT_HARDCODED,
+        confidence=CONFIDENCE_SQLGLOT,
+    )
 
-
-def _double_quoted_literal_already_fixed(text: str, m: re.Match) -> bool:
-    window = text[max(0, m.start() - 200) : m.start()]
-    # Two independent sources of already-fixed text can precede this match:
-    # escape_single_quotes(...)'s own prior rewrite, and a CONCAT fix's quoted SQL
-    # string-literal arguments (e.g. `dbt.concat([..., "'_'", ...])`) — a double-quoted
-    # arg containing an apostrophe-delimited SQL literal looks identical to a raw
-    # BigQuery double-quoted literal, but is already portable Jinja, not SQL.
-    return "dbt.escape_single_quotes(" in window or "dbt.concat(" in window
-
-
-DOUBLE_QUOTED_LITERAL_RULE = RegexRule(
-    # Double-quoted string literal containing an apostrophe elsewhere in the string,
-    # e.g. "Côte-d'Or" — BigQuery accepts double quotes for strings, most other
-    # warehouses (DuckDB, Trino) treat double quotes as identifiers, not literals.
-    pattern=re.compile(r"\"([^\"\n]*'[^\"\n]*)\""),
-    kind="double-quoted string literal",
-    describe=lambda m: f'dbt.escape_single_quotes("{m.group(1)}")',
-    replacement=lambda m: f"'{{{{ dbt.escape_single_quotes(\"{m.group(1)}\") }}}}'",
-    already_fixed=_double_quoted_literal_already_fixed,
-)
-
-DATEDIFF_RULE = RegexRule(
-    # BigQuery DATE_DIFF(a, b, part) / DATETIME_DIFF(a, b, part) / TIMESTAMP_DIFF(a, b,
-    # part) all compute `a - b` in `part` units. dbt's cross-database
-    # dbt.datediff(first_date, second_date, datepart) macro computes
-    # `second_date - first_date`, so the first two arguments are swapped in `describe`.
-    pattern=re.compile(
-        r"(?:date|datetime|timestamp)_diff\(\s*(?P<a>.+?)\s*,\s*(?P<b>.+?)\s*,\s*(?P<part>\w+)\s*\)",
-        re.IGNORECASE,
-    ),
-    kind="date_diff(...)",
-    describe=lambda m: (
-        f"dbt.datediff({format_macro_arg(m.group('b'))}, {format_macro_arg(m.group('a'))}, "
-        f"{format_macro_arg(m.group('part'))})"
-    ),
-)
-
-DATEADD_RULE = RegexRule(
-    # BigQuery DATE_ADD(date, INTERVAL n unit) / DATE_SUB(date, INTERVAL n unit). Both
-    # have a native macro: dbt.dateadd(datepart, interval, from_date) accepts a
-    # negative interval, so DATE_SUB negates n.
-    pattern=re.compile(
-        r"date_(?P<sign>add|sub)\(\s*(?P<date>.+?)\s*,\s*INTERVAL\s+(?P<n>-?\d+)\s+(?P<part>\w+)\s*\)",
-        re.IGNORECASE,
-    ),
-    kind=lambda m: f"date_{m.group('sign').lower()}(...)",
-    describe=lambda m: (
-        f"dbt.dateadd({format_macro_arg(m.group('part'))}, "
-        f"{-int(m.group('n')) if m.group('sign').lower() == 'sub' else int(m.group('n'))}, "
-        f"{format_macro_arg(m.group('date'))})"
-    ),
-)
-
-REGEXP_CONTAINS_RULE = RegexRule(
-    # BigQuery REGEXP_CONTAINS(value, regexp) — no dbt macro covers regex matching, so
-    # the BigQuery expression is kept verbatim for that adapter and a sqlglot-
-    # transpiled DuckDB expression is used otherwise (see design.md decision 11).
-    # Captures a quoted (optionally raw-string `r'...'`) pattern as the second argument
-    # so the non-greedy first argument doesn't swallow commas inside nested calls, e.g.
-    # REGEXP_CONTAINS(upper(x.y), r'^(A|B)').
-    pattern=re.compile(
-        r"REGEXP_CONTAINS\(\s*(?P<value>.+?)\s*,\s*(?P<pattern>r?'(?:[^'\\]|\\.)*')\s*\)",
-        re.IGNORECASE,
-    ),
-    kind="REGEXP_CONTAINS(...)",
-    describe=lambda m: (
-        "{% if target.type == 'bigquery' %}...{% else %}<sqlglot-transpiled expression>{% endif %}"
-    ),
-    replacement=lambda m: (
-        "{% if target.type == 'bigquery' %}"
-        f"{m.group(0)}"
-        "{% else %}"
-        f"{transpile_to_duckdb(m.group(0))}"
-        "{% endif %}"
-    ),
-    support=SUPPORT_SQLGLOT_FALLBACK,
-    confidence=CONFIDENCE_SQLGLOT,
-)
-
-INITCAP_RULE = RegexRule(
-    # BigQuery INITCAP(expr) — no dbt cross-database macro covers title-casing (not
-    # one of the 34 documented macros), and DuckDB has no native INITCAP function
-    # (confirmed: "Catalog Error: Scalar Function with name initcap does not
-    # exist!"). Same treatment as REGEXP_CONTAINS_RULE above: keep the BigQuery
-    # call verbatim for that adapter, sqlglot-transpile for everything else
-    # (verified `sqlglot.transpile("SELECT INITCAP(x)", read="bigquery",
-    # write="duckdb")` produces a working REGEXP_EXTRACT_ALL/LIST_TRANSFORM
-    # expression with equivalent semantics).
-    pattern=re.compile(r"(?<!dbt\.)\bINITCAP\(\s*(?P<expr>.+?)\s*\)", re.IGNORECASE),
-    kind="INITCAP(...)",
-    describe=lambda m: (
-        "{% if target.type == 'bigquery' %}...{% else %}<sqlglot-transpiled expression>{% endif %}"
-    ),
-    replacement=lambda m: (
-        "{% if target.type == 'bigquery' %}"
-        f"{m.group(0)}"
-        "{% else %}"
-        f"{transpile_to_duckdb(m.group(0))}"
-        "{% endif %}"
-    ),
-    support=SUPPORT_SQLGLOT_FALLBACK,
-    confidence=CONFIDENCE_SQLGLOT,
-)
 
 STALE_APPROX_QUANTILE_MEDIAN_RULE = RegexRule(
     # A model may already have gone through an *older* version of
@@ -329,79 +118,6 @@ STALE_APPROX_QUANTILE_MEDIAN_RULE = RegexRule(
 )
 
 
-def _approx_quantile_duckdb_expr(m: re.Match) -> str:
-    fraction = int(m.group("k")) / int(m.group("n"))
-    if fraction == 0.5:
-        return f"median({m.group('expr')})"
-    return f"approx_quantile({m.group('expr')}, {fraction})"
-
-
-APPROX_QUANTILES_OFFSET_RULE = RegexRule(
-    # BigQuery APPROX_QUANTILES(expr, n)[OFFSET(k)] — no dbt cross-database macro
-    # covers this (not one of the 34 documented macros). sqlglot parses it
-    # correctly (ApproxQuantiles wrapped in a Bracket/offset node — verified via
-    # sqlglot.parse_one(..., read='bigquery')) but its DuckDB generator has no
-    # transform rule for that node shape: transpiling emits
-    # `APPROX_QUANTILE(x, [0, 0.01, ..., 1])[51]` — DuckDB's approx_quantile(x, pos)
-    # takes a single fraction (per DuckDB's own Approximate Aggregates docs), not an
-    # array, so that output asks for 101 quantiles and then mis-indexes into them
-    # (index 51 of a 0..100 array is the 99th percentile, not the 50th). A known
-    # generation-coverage gap for this dialect pair, not a parsing bug — sqlglot is
-    # not used here. BigQuery's APPROX_QUANTILES(expr, n) returns an (n+1)-element
-    # array indexed 0..n, each slot i representing the i/n quantile, so OFFSET(k)
-    # always means fraction = k/n — a plain arithmetic rewrite of the two numbers
-    # already present in the match, not a hardcoded value. BigQuery's own
-    # expression is kept verbatim (target.type ternary, like REGEXP_CONTAINS_RULE)
-    # since APPROX_QUANTILES/OFFSET are valid there.
-    #
-    # DuckDB-side output is NOT always `approx_quantile(expr, fraction)`: verified
-    # empirically (ad-hoc DECIMAL(18,3) table, DuckDB 1.10.1) that
-    # `approx_quantile()` on a DECIMAL input returns a wrong *value* (not just the
-    # wrong type — a 4-row table with true median 1.879 returned the integer 2),
-    # a DuckDB T-Digest gap for DECIMAL inputs, not a documented limitation. When
-    # the rewritten fraction is exactly the median (k/n == 0.5), this emits
-    # DuckDB's exact `median(expr)` instead — verified to return the correct
-    # value with the correct DECIMAL type, no cast needed. Every other fraction
-    # still emits `approx_quantile(expr, fraction)`; no non-median quantile is
-    # currently used in this repo, but the same DECIMAL-input correctness bug
-    # would apply if one is added later — worth re-verifying against a real
-    # DECIMAL-typed sample before trusting it, same as this rule was.
-    pattern=re.compile(
-        r"approx_quantiles\(\s*(?P<expr>[^,()]+?)\s*,\s*(?P<n>\d+)\s*\)\s*\[\s*offset\(\s*(?P<k>\d+)\s*\)\s*\]",
-        re.IGNORECASE,
-    ),
-    kind="APPROX_QUANTILES(...)[OFFSET(...)]",
-    describe=lambda m: (
-        "{% if target.type == 'bigquery' %}...{% else %}" + _approx_quantile_duckdb_expr(m) + "{% endif %}"
-    ),
-    replacement=lambda m: (
-        "{% if target.type == 'bigquery' %}"
-        f"{m.group(0)}"
-        "{% else %}"
-        f"{_approx_quantile_duckdb_expr(m)}"
-        "{% endif %}"
-    ),
-    support=SUPPORT_FORMULA_REWRITE,
-    confidence=CONFIDENCE_SQLGLOT,
-)
-
-BARE_CURRENT_DATE_RULE = RegexRule(
-    # Bare CURRENT_DATE() call, not already wrapped in a cross-database macro. The
-    # surrounding-quote lookaround excludes occurrences inside an already-fixed
-    # `dbt.dateadd(..., 'current_date()')`/`dbt.datediff(...)` call, where
-    # `current_date()` is preserved verbatim as a quoted Jinja string argument (not
-    # live SQL) by DATEADD_RULE/DATEDIFF_RULE. No native `dbt.current_date()` macro
-    # exists (checked the cross-database macros reference — only
-    # `dbt.current_timestamp()` does), so the fix casts a timestamp to date instead;
-    # `dbt.cast` (not `safe_cast`) since that cast cannot fail.
-    pattern=re.compile(r"(?<!')\bcurrent_date\s*\(\s*\)(?!')", re.IGNORECASE),
-    kind="CURRENT_DATE()",
-    describe=lambda m: "dbt.cast(dbt.current_timestamp(), api.Column.translate_type('date'))",
-)
-
-CONCAT_RULE = ConcatRule()
-
-
 def _exclude_date_timestamp(bq_types: dict[str, str]) -> dict[str, str]:
     """`date`/`timestamp` are excluded from contract/seed type rewrites: same
     literal valid on both BigQuery and every target dialect probed so far —
@@ -410,19 +126,23 @@ def _exclude_date_timestamp(bq_types: dict[str, str]) -> dict[str, str]:
 
 
 def build_contract_data_type_rule(
-    bq_types: dict[str, str], target_types: dict[str, str], target_dialect: str, hybrid: bool
+    source_types: dict[str, str], target_types: dict[str, dict[str, str]], source: str, coexist: bool
 ) -> Rule:
-    """`data_type:` contract literals."""
-    contract_types = _exclude_date_timestamp(bq_types)
-    contract_targets = {bq: target_types[bq] for bq in contract_types}
+    """`data_type:` contract literals. `target_types` is dialect -> probed types."""
+    contract_types = _exclude_date_timestamp(source_types)
+    # BigQuery projects write the abstract names themselves (`int64`, `string`);
+    # elsewhere the column carries the source's own literal.
+    written = {name: name for name in contract_types}
+    if source != "bigquery":
+        written |= {literal.lower(): name for name, literal in contract_types.items()}
 
     def _ternary(m: re.Match) -> str:
-        bq_type = m.group("type").lower()
-        return _target_ternary(contract_targets[bq_type], contract_types[bq_type], target_dialect, hybrid)
+        name = written[m.group("type").lower()]
+        return _target_ternary(contract_types[name], {d: types[name] for d, types in target_types.items()}, coexist)
 
     return RegexRule(
         pattern=re.compile(
-            r"^(?P<indent>[ \t]*)data_type:[ \t]*(?P<type>" + "|".join(contract_types) + r")[ \t]*$",
+            r"^(?P<indent>[ \t]*)data_type:[ \t]*(?P<type>" + "|".join(map(re.escape, written)) + r")[ \t]*$",
             re.IGNORECASE | re.MULTILINE,
         ),
         kind=lambda m: f"data_type: {m.group('type').lower()}",
@@ -433,37 +153,29 @@ def build_contract_data_type_rule(
 
 
 def build_seed_column_type_rule(
-    bq_types: dict[str, str], target_types: dict[str, str], target_dialect: str, hybrid: bool
-) -> Rule:
+    source_types: dict[str, str], target_types: dict[str, dict[str, str]], coexist: bool
+) -> Rule | None:
     """dbt seed `config.column_types.<col>: <type>` has the same portability trap as
-    contract `data_type:`, but the literal can appear in *either* direction —
-    BigQuery's probed literal if written for the dev/prod target, or the target
-    dialect's probed literal if written against `--target`. Every key normalizes to
-    the same (bigquery_literal, target_literal) pair regardless of which was written.
-    """
-    seed_types = _exclude_date_timestamp(bq_types)
-    pattern_map: dict[str, tuple[str, str]] = {}
-    for bq_type in seed_types:
-        bq_literal, target_literal = seed_types[bq_type], target_types[bq_type]
-        # Same literal on both dialects (e.g. int64 -> "bigint" everywhere,
-        # per type_map.json) needs no ternary — a plain literal is already
-        # portable. Skipping it here also avoids flagging
-        # build_seed_missing_column_types_rules' own plain-literal output as
-        # a further "fix" (it would just wrap it in a no-op `'bigint' if ...
-        # else 'bigint'` ternary).
-        if bq_literal == target_literal:
-            continue
-        pattern_map[bq_literal.lower()] = (bq_literal, target_literal)
-        pattern_map[target_literal.lower()] = (bq_literal, target_literal)
+    contract `data_type:`, but the literal can appear in *either* direction: the
+    source's probed literal, or a target's. None when every dialect agrees on every
+    literal: nothing to fix, and a no-op ternary would only add noise."""
+    abstract_by_literal: dict[str, str] = {}
+    for name, source_literal in _exclude_date_timestamp(source_types).items():
+        literals = {source_literal, *(types[name] for types in target_types.values())}
+        if len({literal.lower() for literal in literals}) > 1:
+            for literal in literals:
+                abstract_by_literal.setdefault(literal.lower(), name)
+    if not abstract_by_literal:
+        return None
 
     def _ternary(m: re.Match) -> str:
-        bq_literal, target_literal = pattern_map[m.group("type").lower()]
-        return _target_ternary(target_literal, bq_literal, target_dialect, hybrid)
+        name = abstract_by_literal[m.group("type").lower()]
+        return _target_ternary(source_types[name], {d: types[name] for d, types in target_types.items()}, coexist)
 
     return RegexRule(
         pattern=re.compile(
             r"^(?P<indent>[ \t]*)(?P<col>\w+):[ \t]*(?P<type>"
-            + "|".join(re.escape(k) for k in pattern_map)
+            + "|".join(re.escape(k) for k in abstract_by_literal)
             + r")[ \t]*$",
             re.IGNORECASE | re.MULTILINE,
         ),
@@ -503,9 +215,8 @@ SEED_MISSING_COLUMN_TYPES: dict[str, dict[str, str]] = {
 }
 
 
-def build_seed_missing_column_types_rules(
-    bq_types: dict[str, str], target_types: dict[str, str], target_dialect: str, hybrid: bool
-) -> list[Rule]:
+def build_seed_missing_column_types_rules(coexist: bool) -> list[Rule]:
+    """BigQuery to DuckDB only: the literals below exist for no other dialect."""
     rules: list[Rule] = []
     for seed_name, columns in SEED_MISSING_COLUMN_TYPES.items():
         # (col, rendered ternary) pairs, computed once — kept apart from the
@@ -516,10 +227,9 @@ def build_seed_missing_column_types_rules(
             (
                 col,
                 _target_ternary(
-                    SEED_DDL_TYPE_LITERALS[abstract_type][target_dialect],
                     SEED_DDL_TYPE_LITERALS[abstract_type]["bigquery"],
-                    target_dialect,
-                    hybrid,
+                    {"duckdb": SEED_DDL_TYPE_LITERALS[abstract_type]["duckdb"]},
+                    coexist,
                 ),
             )
             for col, abstract_type in columns.items()
@@ -548,57 +258,68 @@ def build_seed_missing_column_types_rules(
     return rules
 
 
-SOURCE_DATABASE_RULE = RegexRule(
-    # `sources: - name: ... database: <bigquery_project_id>` — a source-level
-    # `database:` hardcoded to the BigQuery project id makes `source(...)`
-    # resolve to a catalog that doesn't exist on any other adapter (confirmed:
-    # `dbt run --target duckdb` on a model selecting this source raised
-    # `Binder Error: Catalog "my-project" does not exist!`). No probing
-    # needed — `target.database` is standard dbt Jinja context on every adapter
-    # (resolves to the target's own configured database/catalog, e.g. the
-    # DuckDB file's catalog name), so this is a static ternary like
-    # SUPPORT_TARGET_TERNARY's contract data_type rewrite, not a probed literal.
-    # Static, so the pattern is scoped to a bare identifier value (letters,
-    # digits, underscore, hyphen — a valid BigQuery project id shape) with
-    # nothing else on the line, so it can't accidentally match an
-    # already-rewritten `database: "{{ ... }}"` line (starts with `"`, not an
-    # identifier char) — naturally idempotent, no idempotent_marker needed.
-    pattern=re.compile(r"^(?P<indent>[ \t]*)database:[ \t]*(?P<db>[A-Za-z_][\w-]*)[ \t]*$", re.MULTILINE),
-    kind=lambda m: f"database: {m.group('db')}",
-    describe=lambda m: f"target.type == 'bigquery' ternary (keeps '{m.group('db')}' on BigQuery, target.database elsewhere)",
-    replacement=lambda m: (
-        f"{m.group('indent')}database: \"{{{{ '{m.group('db')}' if target.type == 'bigquery' else target.database }}}}\""
-    ),
-    support=SUPPORT_TARGET_TERNARY,
-)
+def build_source_database_rule(source: str, coexist: bool) -> Rule:
+    def _value(m: re.Match) -> str:
+        if not coexist:
+            return "{{ target.database }}"
+        return f"{{{{ '{m.group('db')}' if target.type == '{source}' else target.database }}}}"
+
+    return RegexRule(
+        # `sources: - name: ... database: <bigquery_project_id>` — a source-level
+        # `database:` hardcoded to the BigQuery project id makes `source(...)`
+        # resolve to a catalog that doesn't exist on any other adapter (confirmed:
+        # `dbt run --target duckdb` on a model selecting this source raised
+        # `Binder Error: Catalog "my-project" does not exist!`). No probing
+        # needed — `target.database` is standard dbt Jinja context on every adapter
+        # (resolves to the target's own configured database/catalog, e.g. the
+        # DuckDB file's catalog name), so this is a static ternary like
+        # SUPPORT_TARGET_TERNARY's contract data_type rewrite, not a probed literal.
+        # Static, so the pattern is scoped to a bare identifier value (letters,
+        # digits, underscore, hyphen — a valid BigQuery project id shape) with
+        # nothing else on the line, so it can't accidentally match an
+        # already-rewritten `database: "{{ ... }}"` line (starts with `"`, not an
+        # identifier char) — naturally idempotent, no idempotent_marker needed.
+        pattern=re.compile(r"^(?P<indent>[ \t]*)database:[ \t]*(?P<db>[A-Za-z_][\w-]*)[ \t]*$", re.MULTILINE),
+        kind=lambda m: f"database: {m.group('db')}",
+        describe=_value,
+        replacement=lambda m: f'{m.group("indent")}database: "{_value(m)}"',
+        support=SUPPORT_TARGET_TERNARY,
+    )
 
 
-INCREMENTAL_PREDICATES_RULE = RegexRule(
-    # `config.incremental_predicates` is a list of raw SQL predicate strings
-    # spliced verbatim into the MERGE statement — like contract `data_type`/seed
-    # `column_types`, properties.yml can't use the dbt.* macro namespace here (no
-    # model-compilation Jinja context, just plain yml rendering: confirmed by
-    # `dbt run --target duckdb` raising "Compilation Error ... 'dbt' is
-    # undefined" when a dbt.dateadd(...) call was tried in this position), so a
-    # BigQuery-only date function (DATE_SUB/DATE_ADD/DATE_DIFF/...) has no
-    # macro-only fix. The only proven-working escape hatch (already shipped in
-    # agg_daily_fuel) is a `target.type == 'duckdb'` ternary that disables the
-    # predicate entirely on DuckDB — merge runs unfiltered there instead, which
-    # is fine for a single-file local target with no partition pruning to lose.
-    pattern=re.compile(
-        r"^(?P<indent>[ \t]*)incremental_predicates:[ \t]*"
-        r"(?P<list>\[[^\n\]]*(?:date_(?:add|sub)|date_diff|datetime_diff|timestamp_diff)\([^\n\]]*\])"
-        r"[ \t]*$",
-        re.MULTILINE | re.IGNORECASE,
-    ),
-    kind="incremental_predicates (unguarded BigQuery-only function)",
-    describe=lambda m: f"none if target.type == 'duckdb' else {m.group('list')}",
-    replacement=lambda m: (
-        f"{m.group('indent')}incremental_predicates: \"{{{{ none if target.type == 'duckdb' else "
-        f"{m.group('list').replace(chr(34), chr(92) + chr(34))} }}}}\""
-    ),
-    support=SUPPORT_TARGET_TERNARY,
-)
+def build_incremental_predicates_rule(coexist: bool) -> Rule:
+    """For a DuckDB target. Only DuckDB: dropping the filter of a MERGE on a real
+    warehouse would mean a full scan at every run."""
+
+    def _value(m: re.Match) -> str:
+        if not coexist:
+            return "null"
+        predicates = m.group("list").replace(chr(34), chr(92) + chr(34))
+        return f"\"{{{{ none if target.type == 'duckdb' else {predicates} }}}}\""
+
+    return RegexRule(
+        # `config.incremental_predicates` is a list of raw SQL predicate strings
+        # spliced verbatim into the MERGE statement — like contract `data_type`/seed
+        # `column_types`, properties.yml can't use the dbt.* macro namespace here (no
+        # model-compilation Jinja context, just plain yml rendering: confirmed by
+        # `dbt run --target duckdb` raising "Compilation Error ... 'dbt' is
+        # undefined" when a dbt.dateadd(...) call was tried in this position), so a
+        # BigQuery-only date function (DATE_SUB/DATE_ADD/DATE_DIFF/...) has no
+        # macro-only fix. The only proven-working escape hatch (already shipped in
+        # agg_daily_fuel) is a `target.type == 'duckdb'` ternary that disables the
+        # predicate entirely on DuckDB — merge runs unfiltered there instead, which
+        # is fine for a single-file local target with no partition pruning to lose.
+        pattern=re.compile(
+            r"^(?P<indent>[ \t]*)incremental_predicates:[ \t]*"
+            r"(?P<list>\[[^\n\]]*(?:date_(?:add|sub)|date_diff|datetime_diff|timestamp_diff)\([^\n\]]*\])"
+            r"[ \t]*$",
+            re.MULTILINE | re.IGNORECASE,
+        ),
+        kind="incremental_predicates (unguarded BigQuery-only function)",
+        describe=_value,
+        replacement=lambda m: f"{m.group('indent')}incremental_predicates: {_value(m)}",
+        support=SUPPORT_TARGET_TERNARY,
+    )
 
 
 # `data_gouv.fuel_prices`/`fuel_prices_historic` are BigQuery-only external
@@ -624,10 +345,12 @@ SOURCE_EXTERNAL_LOCATION_MAP: dict[str, str] = {
 }
 
 
-def build_source_external_location_rules() -> list[Rule]:
+def build_source_external_location_rules(coexist: bool) -> list[Rule]:
     rules: list[Rule] = []
     for anchor_pattern, read_parquet_expr in SOURCE_EXTERNAL_LOCATION_MAP.items():
         ternary = f"\"{{{{ \\\"{read_parquet_expr}\\\" if target.type == 'duckdb' else none }}}}\""
+        if not coexist:
+            ternary = f'"{read_parquet_expr}"'
 
         def _replacement(m: re.Match, _ternary: str = ternary) -> str:
             # `error_after:` is a child of `freshness:`, one level deeper than
@@ -664,41 +387,13 @@ def build_source_external_location_rules() -> list[Rule]:
     return rules
 
 
-def build_sql_rules(source: str = "bigquery", target: str = "duckdb") -> list[Rule]:
-    """The .sql rewrites that are valid for this pair. They were all written for
-    BigQuery sources, some with DuckDB-only output: for any other pair they would
-    produce wrong SQL, so those constructs are only reported (see sql_detector.py).
-    """
-    if source != "bigquery":
-        return [STRAY_TYPE_FLOAT_RULE]
-    duckdb_only: list[Rule] = [
-        DECIMAL_DIVISION_RULE,
-        REGEXP_CONTAINS_RULE,
-        APPROX_QUANTILES_OFFSET_RULE,
-        STALE_APPROX_QUANTILE_MEDIAN_RULE,
-        INITCAP_RULE,
-    ]
-    rules: list[Rule] = [
-        # Runs first: turns backtick-quoted identifiers into `{{ adapter.quote(...) }}`
-        # blocks, so the cast rule below sees a `{{ ... }}` expr it correctly unwraps
-        # instead of a raw backtick token it would otherwise wrap in quotes verbatim.
-        BACKTICK_IDENTIFIER_RULE,
-        build_cast_rule(),
-        STRAY_TYPE_FLOAT_RULE,
-        DECIMAL_PRECISION_RULE,
-        DECIMAL_DIVISION_RULE,
-        DOUBLE_QUOTED_LITERAL_RULE,
-        DATEDIFF_RULE,
-        DATEADD_RULE,
-        REGEXP_CONTAINS_RULE,
-        APPROX_QUANTILES_OFFSET_RULE,
-        STALE_APPROX_QUANTILE_MEDIAN_RULE,
-        INITCAP_RULE,
-        # Runs after DATEDIFF_RULE/DATEADD_RULE: those already consume and rewrite any
-        # current_date() nested inside date_sub/date_add/date_diff calls (preserved
-        # verbatim as a quoted Jinja string argument in their output, which
-        # BARE_CURRENT_DATE_RULE's surrounding-quote lookaround skips regardless).
-        BARE_CURRENT_DATE_RULE,
-        CONCAT_RULE,
-    ]
-    return rules if target == "duckdb" else [rule for rule in rules if rule not in duckdb_only]
+def build_jinja_rules(source: str, targets: list[str], coexist: bool) -> list[Rule]:
+    """Repairs to dbt macro calls already present in .sql files."""
+    rules: list[Rule] = []
+    # `decimal` instead of type_float() would drop decimals on the other dialects.
+    if DECIMAL_KEEPS_FRACTION.issuperset([source, *targets]):
+        rules.append(STRAY_TYPE_FLOAT_RULE)
+    if "duckdb" in targets:
+        rules.append(build_decimal_division_rule(coexist))
+        rules.append(STALE_APPROX_QUANTILE_MEDIAN_RULE)
+    return rules

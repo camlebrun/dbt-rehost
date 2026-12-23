@@ -7,22 +7,23 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
+from dbt_portable.compile_check import compile_check
 from dbt_portable.constants import CONFIDENCE_ORDER, SCAN_DIRS
-from dbt_portable.findings import Finding, Match
-from dbt_portable.function_probe import FunctionProber
+from dbt_portable.findings import Finding
+from dbt_portable.function_probe import FunctionProber, macro_works
 from dbt_portable.incremental import build_incremental_strategy_rules
 from dbt_portable.project import ProjectConfig
 from dbt_portable.rules import (
-    INCREMENTAL_PREDICATES_RULE,
-    SOURCE_DATABASE_RULE,
     build_contract_data_type_rule,
+    build_incremental_predicates_rule,
+    build_jinja_rules,
     build_seed_column_type_rule,
     build_seed_missing_column_types_rules,
+    build_source_database_rule,
     build_source_external_location_rules,
-    build_sql_rules,
 )
 from dbt_portable.rules_base import Rule
-from dbt_portable.sql_detector import SqlDetector
+from dbt_portable.sql_rewriter import Macro, SqlRewriter
 from dbt_portable.type_probe import TypeProber
 
 
@@ -35,72 +36,75 @@ class FileGroup:
     roots: list[str]
     suffixes: tuple[str, ...]
     rules: list[Rule]
-    detector: SqlDetector | None = None
 
 
-def _macro_confidence(config: ProjectConfig, source: str, target: str) -> Callable[[str], str]:
-    """Confidence tier of a dbt macro for this pair: the weaker of its two sides."""
+def probed_macros(config: ProjectConfig, dialects: list[str]) -> Callable[[str], Macro]:
+    """What probing says about each dbt macro on every one of `dialects`. Probed on
+    first use, so a project without such SQL compiles nothing."""
 
     @cache
-    def _tiers(prober_class: type[FunctionProber] | type[TypeProber], dialect: str) -> dict[str, str]:
-        return prober_class(config).confidence(dialect)
+    def _probe(dialect: str) -> tuple[dict, dict[str, str]]:
+        prober = FunctionProber(config)
+        return prober.get(dialect), prober.confidence(dialect)
 
-    def _confidence(macro: str) -> str:
-        tiers: list[str] = []
-        for dialect in (source, target):
-            if macro in ("cast", "safe_cast"):
-                tiers += _tiers(TypeProber, dialect).values()
-            else:
-                tiers.append(_tiers(FunctionProber, dialect)[macro])
-        return min(tiers, key=CONFIDENCE_ORDER.index)
+    @cache
+    def _macro(name: str) -> Macro:
+        probes = {d: _probe(d) for d in dialects}
+        return Macro(
+            works=all(macro_works(name, functions[name]["dbt_macro"], d) for d, (functions, _) in probes.items()),
+            confidence=min((tiers[name] for _, tiers in probes.values()), key=CONFIDENCE_ORDER.index),
+        )
 
-    return _confidence
+    return _macro
 
 
 def build_file_groups(
     config: ProjectConfig,
-    target_dialect: str,
-    hybrid: bool,
-    dialect_input: str = "bigquery",
+    targets: list[str],
+    coexist: bool,
+    source: str = "bigquery",
     prober: TypeProber | None = None,
+    macro: Callable[[str], Macro] | None = None,
 ) -> list[FileGroup]:
-    """Probes dialect_input<->target_dialect types (one `dbt compile` run per
-    dialect, cached by TypeProber) and builds the type-aware rules from the
-    result. `dialect_input` is the *source* dialect the existing SQL/YAML is
-    written in — `bigquery` by default (this repo's actual source dialect), but
-    never assumed: pass `--dialect-input` to scan/fix SQL authored against a
-    different source adapter."""
+    """The rules for rewriting `source` SQL/YAML so that it runs on `targets`, next to
+    `source` (`coexist`) or instead of it."""
+    targets = [t for t in dict.fromkeys(targets) if t != source]
+    if not targets:
+        raise ValueError(f"No target dialect other than the source ('{source}')")
     prober = prober or TypeProber(config)
-    bq_types, target_types = prober.get_pair(dialect_input, target_dialect)
+    source_types = prober.get(source)
+    target_types = {t: prober.get(t) for t in targets}
 
-    # Every dialect the project can run on, not just this pair: a strategy has to
-    # work wherever the model is built.
-    strategy_sql_rule, strategy_yml_rule = build_incremental_strategy_rules(
-        [dialect_input, target_dialect, *config.dialects()]
-    )
-    # These rules hold a literal for one specific pair, wrong for any other.
-    is_bigquery = dialect_input == "bigquery"
-    is_bigquery_to_duckdb = is_bigquery and target_dialect == "duckdb"
+    # Every dialect the project can run on, not just these: a strategy has to work
+    # wherever the model is built.
+    strategy_sql_rule, strategy_yml_rule = build_incremental_strategy_rules([source, *targets, *config.dialects()])
+    bigquery_to_duckdb = source == "bigquery" and "duckdb" in targets
 
-    sql_rules = [*build_sql_rules(dialect_input, target_dialect), strategy_sql_rule]
-    yml_rules = [
-        build_contract_data_type_rule(bq_types, target_types, target_dialect, hybrid),
-        *([SOURCE_DATABASE_RULE] if is_bigquery else []),
-        *([*build_source_external_location_rules(), INCREMENTAL_PREDICATES_RULE] if is_bigquery_to_duckdb else []),
+    sql_rules: list[Rule] = [
+        SqlRewriter(
+            source,
+            targets,
+            macro or probed_macros(config, [source, *targets]),
+            coexist,
+            compile_check=lambda rewrites: compile_check(config, rewrites),
+        ),
+        *build_jinja_rules(source, targets, coexist),
+        strategy_sql_rule,
+    ]
+    yml_rules: list[Rule] = [
+        build_contract_data_type_rule(source_types, target_types, source, coexist),
+        build_source_database_rule(source, coexist),
         strategy_yml_rule,
     ]
-    seed_rules = [
-        build_seed_column_type_rule(bq_types, target_types, target_dialect, hybrid),
-        *(
-            build_seed_missing_column_types_rules(bq_types, target_types, target_dialect, hybrid)
-            if is_bigquery_to_duckdb
-            else []
-        ),
-    ]
-    detector = SqlDetector(dialect_input, target_dialect, _macro_confidence(config, dialect_input, target_dialect))
+    if bigquery_to_duckdb:
+        yml_rules += [*build_source_external_location_rules(coexist), build_incremental_predicates_rule(coexist)]
+    seed_rule = build_seed_column_type_rule(source_types, target_types, coexist)
+    seed_rules: list[Rule] = [seed_rule] if seed_rule else []
+    if source == "bigquery" and targets == ["duckdb"]:
+        seed_rules += build_seed_missing_column_types_rules(coexist)
 
     return [
-        FileGroup(roots=SCAN_DIRS, suffixes=(".sql",), rules=sql_rules, detector=detector),
+        FileGroup(roots=SCAN_DIRS, suffixes=(".sql",), rules=sql_rules),
         # properties.yml files under models/ — where contract `data_type:` lives.
         # macros/ has no contract declarations, so unlike the SQL group this only
         # scans `models`, not all of SCAN_DIRS.
@@ -165,12 +169,7 @@ class Scanner:
     @staticmethod
     def _find(path: Path, group: FileGroup) -> list[Finding]:
         text = path.read_text(encoding="utf-8")
-        matches: list[Match] = [match for rule in group.rules for match in rule.find(text)]
-        if group.detector:
-            # When a rewrite rule covers the same construct, keep its finding: it
-            # shows what `fix` will actually write.
-            covered = {match.start for match in matches}
-            matches += [match for match in group.detector.find(text) if match.start not in covered]
+        matches = [match for rule in group.rules for match in rule.find(text)]
         return [
             Finding(
                 file=path,
@@ -203,7 +202,11 @@ class Scanner:
         """Every (path, original, updated) whose content actually changed."""
         changed: list[tuple[Path, str, str]] = []
         for group in self.groups:
-            for path in self._iter_group_files(group, paths):
+            files = self._iter_group_files(group, paths)
+            for rule in group.rules:
+                if isinstance(rule, SqlRewriter):
+                    rule.prepare(path.read_text(encoding="utf-8") for path in files)
+            for path in files:
                 original = path.read_text(encoding="utf-8")
                 updated = self._fix_text(original, group.rules)
                 if updated != original:

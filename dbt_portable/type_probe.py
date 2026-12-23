@@ -12,7 +12,14 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from dbt_portable.constants import CAST_TYPE_CANDIDATES, TYPE_MAP_CACHE_PATH
+from sqlglot import exp
+
+from dbt_portable.constants import (
+    CAST_TYPE_CANDIDATES,
+    CONFIDENCE_SQLGLOT,
+    DECIMAL_KEEPS_FRACTION,
+    TYPE_MAP_CACHE_PATH,
+)
 from dbt_portable.probe_base import Prober, _adapter_version, compile_probe
 from dbt_portable.project import ProjectConfig
 
@@ -48,4 +55,12 @@ class TypeProber(Prober):
             if not m:
                 raise RuntimeError(f"Could not find probed type for '{name}' in compiled output for {dialect}")
             types[name] = m.group("type").strip()
+        if dialect not in DECIMAL_KEEPS_FRACTION:
+            types["float64"] = exp.DataType.build("double", nullable=False).sql(dialect)
         return types
+
+    def _initial_confidence(self, dialect: str, name: str) -> str:
+        # The one literal sqlglot provides rather than a compile.
+        if name == "float64" and dialect not in DECIMAL_KEEPS_FRACTION:
+            return CONFIDENCE_SQLGLOT
+        return super()._initial_confidence(dialect, name)

@@ -1,163 +1,98 @@
 from __future__ import annotations
 
+import pytest
+import yaml
+
 from dbt_portable.rules import (
-    BACKTICK_IDENTIFIER_RULE,
-    BARE_CURRENT_DATE_RULE,
-    CONCAT_RULE,
-    DATEADD_RULE,
-    DATEDIFF_RULE,
-    DECIMAL_PRECISION_RULE,
-    INCREMENTAL_PREDICATES_RULE,
-    SOURCE_DATABASE_RULE,
-    build_cast_rule,
     build_contract_data_type_rule,
+    build_decimal_division_rule,
+    build_incremental_predicates_rule,
+    build_jinja_rules,
     build_seed_column_type_rule,
     build_seed_missing_column_types_rules,
+    build_source_database_rule,
     build_source_external_location_rules,
-    build_sql_rules,
 )
 
 
-def test_backtick_identifier_rule():
-    text = "select `type` from t"
-    assert BACKTICK_IDENTIFIER_RULE.fix(text) == "select {{ adapter.quote('type') }} from t"
+def contract(source="bigquery", coexist=True, targets=None):
+    targets = targets or {"duckdb": {"int64": "bigint"}}
+    return build_contract_data_type_rule({"int64": "int64"}, targets, source, coexist)
 
 
-def test_cast_rule_string():
-    rule = build_cast_rule()
-    text = "select cast(x as string) as y"
-    fixed = rule.fix(text)
-    assert "dbt.safe_cast('x', api.Column.translate_type('string'))" in fixed
+def test_contract_coexist_keeps_the_source():
+    fixed = contract().fix("      data_type: int64")
+    assert fixed == "      data_type: \"{{ 'bigint' if target.type == 'duckdb' else 'int64' }}\""
 
 
-def test_cast_rule_safe_cast_prefix_collapses():
-    rule = build_cast_rule()
-    text = "select safe_cast(x as int64) as y"
-    fixed = rule.fix(text)
-    assert "safe_dbt" not in fixed
-    assert "dbt.safe_cast('x', dbt.type_bigint())" in fixed
+def test_contract_coexist_with_several_targets():
+    rule = contract(targets={"trino": {"int64": "bigint"}, "clickhouse": {"int64": "Int64"}}, source="snowflake")
+    fixed = rule.fix("data_type: int64")
+    expected = "{{ 'bigint' if target.type == 'trino' else 'Int64' if target.type == 'clickhouse' else 'int64' }}"
+    assert yaml.safe_load(fixed) == {"data_type": expected}
 
 
-def test_cast_rule_matches_uppercase_sql():
-    rule = build_cast_rule()
-    text = "SELECT CAST(x AS STRING) AS y FROM t"
-    fixed = rule.fix(text)
-    assert "dbt.safe_cast('x', api.Column.translate_type('string'))" in fixed
+def test_contract_migrate_drops_the_source():
+    assert contract(coexist=False).fix("data_type: int64") == "data_type: \"{{ 'bigint' }}\""
 
 
-def test_decimal_precision_rule_matches_uppercase_sql():
-    text = "SELECT CAST(x AS NUMERIC(10,2)) AS y FROM t"
-    fixed = DECIMAL_PRECISION_RULE.fix(text)
-    assert "CAST(x AS DECIMAL(10, 2))" in fixed
+def test_contract_reads_the_source_dialects_own_literals():
+    rule = build_contract_data_type_rule({"string": "TEXT"}, {"trino": {"string": "VARCHAR"}}, "snowflake", True)
+    assert "'VARCHAR' if target.type == 'trino' else 'TEXT'" in rule.fix("data_type: text")
 
 
-def test_datediff_rule_matches_uppercase_sql():
-    text = "SELECT DATE_DIFF(a, b, DAY) AS d FROM t"
-    fixed = DATEDIFF_RULE.fix(text)
-    assert "dbt.datediff('b', 'a', 'DAY')" in fixed
+def test_seed_type_is_rewritten_from_either_side():
+    rule = build_seed_column_type_rule({"int64": "int64"}, {"duckdb": {"int64": "bigint"}}, True)
+    for literal in ("int64", "bigint"):
+        assert "'bigint' if target.type == 'duckdb' else 'int64'" in rule.fix(f"  id: {literal}")
 
 
-def test_decimal_precision_rule():
-    text = "select cast(x as numeric(10,2)) as y"
-    fixed = DECIMAL_PRECISION_RULE.fix(text)
-    assert "cast(x as DECIMAL(10, 2))" in fixed
+def test_seed_rule_is_absent_when_literals_agree():
+    assert build_seed_column_type_rule({"int64": "bigint"}, {"duckdb": {"int64": "BIGINT"}}, True) is None
 
 
-def test_datediff_rule_swaps_args():
-    text = "select date_diff(a, b, day) as d"
-    fixed = DATEDIFF_RULE.fix(text)
-    assert "dbt.datediff('b', 'a', 'day')" in fixed
+def test_missing_seed_column_types_are_inserted():
+    rules = build_seed_missing_column_types_rules(coexist=True)
+    fixed = rules[0].fix("  - name: seed_scraping__stations_brands\n  - name: other_seed\n")
+    assert "column_types:" in fixed and "station_id:" in fixed
 
 
-def test_dateadd_rule_negates_for_sub():
-    text = "select date_sub(x, INTERVAL 3 day) as d"
-    fixed = DATEADD_RULE.fix(text)
-    assert "dbt.dateadd('day', -3, 'x')" in fixed
+def test_source_database():
+    text = "    database: my-project"
+    coexist = build_source_database_rule("snowflake", True).fix(text)
+    assert coexist == "    database: \"{{ 'my-project' if target.type == 'snowflake' else target.database }}\""
+    assert build_source_database_rule("snowflake", False).fix(text) == '    database: "{{ target.database }}"'
 
 
-def test_dateadd_rule_positive_for_add():
-    text = "select date_add(x, INTERVAL 3 day) as d"
-    fixed = DATEADD_RULE.fix(text)
-    assert "dbt.dateadd('day', 3, 'x')" in fixed
-
-
-def test_bare_current_date_rule():
-    text = "select CURRENT_DATE() as d"
-    fixed = BARE_CURRENT_DATE_RULE.fix(text)
-    assert "dbt.cast(dbt.current_timestamp(), api.Column.translate_type('date'))" in fixed
-
-
-def test_concat_rule_via_module_instance():
-    text = "select CONCAT(a, b) as c"
-    fixed = CONCAT_RULE.fix(text)
-    assert 'dbt.concat(["a", "b"])' in fixed
-
-
-def test_build_contract_data_type_rule_hybrid_ternary():
-    bq_types = {"int64": "int64"}
-    target_types = {"int64": "bigint"}
-    rule = build_contract_data_type_rule(bq_types, target_types, "duckdb", hybrid=True)
-    text = "      data_type: int64"
-    fixed = rule.fix(text)
-    assert "'bigint' if target.type == 'duckdb' else 'int64'" in fixed
-
-
-def test_build_contract_data_type_rule_non_hybrid_cutover():
-    bq_types = {"int64": "int64"}
-    target_types = {"int64": "bigint"}
-    rule = build_contract_data_type_rule(bq_types, target_types, "duckdb", hybrid=False)
-    text = "      data_type: int64"
-    fixed = rule.fix(text)
-    assert fixed == "      data_type: \"{{ 'bigint' }}\""
-
-
-def test_build_seed_column_type_rule_skips_identical_literals():
-    bq_types = {"date": "date"}
-    target_types = {"date": "date"}
-    rule = build_seed_column_type_rule(bq_types, target_types, "duckdb", hybrid=True)
-    text = "      my_col: date"
-    assert rule.find(text) == []
-
-
-def test_build_seed_column_type_rule_ternary():
-    bq_types = {"int64": "int64"}
-    target_types = {"int64": "bigint"}
-    rule = build_seed_column_type_rule(bq_types, target_types, "duckdb", hybrid=True)
-    text = "      station_id: int64"
-    fixed = rule.fix(text)
-    assert "'bigint' if target.type == 'duckdb' else 'int64'" in fixed
-
-
-def test_build_seed_missing_column_types_rules_inserts_config():
-    rules = build_seed_missing_column_types_rules({}, {"duckdb": "bigint"}, "duckdb", hybrid=True)
-    assert len(rules) == 2
-    text = "  - name: seed_scraping__stations_brands\n  - name: other_seed\n"
-    fixed = rules[0].fix(text)
-    assert "config:" in fixed
-    assert "column_types:" in fixed
-    assert "station_id:" in fixed
-
-
-def test_source_database_rule():
-    text = "    database: my-bq-project"
-    fixed = SOURCE_DATABASE_RULE.fix(text)
-    assert "\"{{ 'my-bq-project' if target.type == 'bigquery' else target.database }}\"" in fixed
-
-
-def test_incremental_predicates_rule():
+def test_incremental_predicates():
     text = "  incremental_predicates: [\"date_diff(a, b, day) > 0\"]"
-    fixed = INCREMENTAL_PREDICATES_RULE.fix(text)
-    assert "none if target.type == 'duckdb'" in fixed
+    assert "none if target.type == 'duckdb'" in build_incremental_predicates_rule(True).fix(text)
+    assert build_incremental_predicates_rule(False).fix(text) == "  incremental_predicates: null"
 
 
-def test_build_source_external_location_rules_inserts_meta_block():
-    rules = build_source_external_location_rules()
-    assert len(rules) == 2
-    text = "    error_after: {count: 49, period: hour}\n"
-    fixed = rules[0].fix(text)
+@pytest.mark.parametrize("coexist", [True, False])
+def test_external_location_is_inserted(coexist):
+    fixed = build_source_external_location_rules(coexist)[0].fix("    error_after: {count: 49, period: hour}\n")
     assert "external_location:" in fixed
+    assert ("target.type" in fixed) is coexist
 
 
-def test_build_sql_rules_returns_nonempty_list():
-    rules = build_sql_rules()
-    assert len(rules) > 5
+def test_decimal_division():
+    text = "select {{ dbt.cast('x', 'decimal') }} / 100.0"
+    fixed = build_decimal_division_rule(True).fix(text)
+    assert fixed.startswith("select {% if target.type != 'duckdb' %}{{ dbt.cast('x', 'decimal') }} / 100.0{% else %}")
+    assert build_decimal_division_rule(True).fix(fixed) == fixed
+    once = build_decimal_division_rule(False).fix(text)
+    assert once == "select CAST({{ dbt.cast('x', 'decimal') }} / 100.0 AS DECIMAL(18, 6))"
+    assert build_decimal_division_rule(False).fix(once) == once
+
+
+def test_type_float_is_left_alone_where_decimal_drops_the_fraction():
+    def fix(targets):
+        text = "{{ dbt.type_float() }}"
+        for rule in build_jinja_rules("bigquery", targets, True):
+            text = rule.fix(text)
+        return text
+
+    assert fix(["duckdb"]) == "{{ 'decimal' }}"
+    assert fix(["duckdb", "snowflake"]) == "{{ dbt.type_float() }}"
