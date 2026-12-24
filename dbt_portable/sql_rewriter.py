@@ -49,6 +49,7 @@ from dbt_portable.rules_base import Rule, Strategy
 from dbt_portable.sql_detector import (
     CONDITION,
     DIVISION,
+    DOUBLE_COLON_DIALECTS,
     INTERVAL,
     NO_EQUIVALENT,
     SUBTRACTION,
@@ -86,6 +87,9 @@ _NULLS |= {"databricks": "smallest", "clickhouse": "last", "duckdb": "last", "tr
 NULLS_ORDER = "OrderBy nulls"
 _PLACEHOLDER = re.compile(r"(__jinja_\d+__)")
 _OVER = re.compile(r"\s*over\b", re.IGNORECASE)
+#: `cast(null as {{ dbt.type_string() }})` or `null::{{ dbt.type_string() }}`, once masked.
+_TYPED_NULL = re.compile(r"cast\s*\(\s*null\s+as\s+(__jinja_\d+__)\s*\)|null\s*::\s*(__jinja_\d+__)", re.IGNORECASE)
+_DBT_TYPE = re.compile(r"\{\{\s*dbt\.type_\w+\(\s*\)\s*\}\}")
 _PLAIN_NAME = re.compile(r"[A-Za-z_]\w*")
 #: Can't be a name without quotes on at least one dialect, though sqlglot reads them as one.
 _RESERVED = frozenset(
@@ -518,6 +522,9 @@ class SqlRewriter(Rule):
         whole: str = "",
         types: dict[str, str] | None = None,
     ) -> _Result | None:
+        typed_null = _TYPED_NULL.fullmatch(fragment)
+        if typed_null and _DBT_TYPE.fullmatch(rendering.restore(typed_null[1] or typed_null[2])):
+            return self._check_typed_null(fragment, name, typed_null[1] or typed_null[2])
         verdicts = self._verdicts(fragment, windowed)
         problems: dict[str, Problem] = {}
         differences: dict[str, Difference] = {}
@@ -612,6 +619,18 @@ class SqlRewriter(Rule):
         order = (SUPPORT_REGISTERED, SUPPORT_HARDCODED, SUPPORT_SQLGLOT_FALLBACK, SUPPORT_NATIVE)
         support = next(s for s in order if s in supports)
         return problem.kind, "", support, _weakest(tiers_used), Piece(fragment, variants), tuple(problems)
+
+    def _check_typed_null(self, fragment: str, name: str, dbt_type: str) -> _Result | None:
+        """dbt writes the type of each dialect, and NULL is NULL whatever the type. Not a column:
+        FLOAT has 4 bytes or 8."""
+        others = {t: f"CAST(NULL AS {dbt_type})" for t in self.targets if name == "::" and t not in DOUBLE_COLON_DIALECTS}
+        if "clickhouse" in self.targets:  # an error there when the type isn't Nullable
+            others["clickhouse"] = f"CAST(NULL AS Nullable({dbt_type}))"
+        if not others:
+            return None
+        tier = CONFIDENCE_RUN if set(others) == {"clickhouse"} else CONFIDENCE_SQLGLOT
+        piece = Piece(fragment, {self.source: fragment, **others})
+        return "NULL with a type from dbt", "", SUPPORT_HARDCODED, tier, piece, tuple(others)
 
     def _verdicts(self, fragment: str, windowed: bool) -> dict[str, Verdict]:
         """What was executed for this function, for each target that has evidence."""

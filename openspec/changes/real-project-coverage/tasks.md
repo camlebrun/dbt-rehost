@@ -3,7 +3,8 @@ bring Trino from 92.9 % above 95 %.
 
 ## 1. False alarms
 
-- [ ] 1.1 Find why `cast(null as {{ dbt.type_string() }})` is still reported. Red: no finding on any target
+- [x] 1.1 Find why `cast(null as {{ dbt.type_string() }})` is still reported. Red: nothing by hand on any target
+  (ClickHouse refuses it as it is: rewritten with `Nullable`)
 - [ ] 1.2 `date(a)` to Snowflake: a case with a DATE, one with a TIMESTAMP, one without a type
 
 ## 2. QUALIFY
