@@ -8,7 +8,8 @@ Each task is red, green, then the whole suite. Section 1 comes first: it is abou
 
 ## 2. The types
 
-- [ ] 2.1 Check `adapter.get_column_schema_from_query` on DuckDB, Postgres, Trino, ClickHouse and the emulator: every type, no row read
+- [x] 2.1 Check `adapter.get_column_schema_from_query` on DuckDB, Postgres, Trino, ClickHouse and the emulator: every type, no row read
+- [ ] 2.1b Red: Snowflake's `FIXED` is not an integer. Postgres by `pg_typeof`. Then the decimals on Snowflake
 - [ ] 2.2 `dbt-portable types`: inputs, CTEs, result, per model, in `.dbt_portable/types.json`, with a hash
 - [ ] 2.3 `SqlRewriter` takes the map of the model; the alias exclusion stays for the catalog and the YAML only
 - [ ] 2.4 Without the file: the YAML, then the catalog

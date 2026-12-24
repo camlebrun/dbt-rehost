@@ -33,10 +33,21 @@ data. It keeps a hash of each compiled model: a model changed since is unknown, 
 
 Order when several exist: this file, the `data_type` of the YAML, the catalog.
 
-### Through dbt's adapter
-The project's own profile, by `adapter.get_column_schema_from_query` on the compiled SQL, to have one path
-for the six dialects. **Not verified yet**: task 2.1 checks on each engine that it returns every type, and
-reads no data. If an engine doesn't, that engine gets its own `DESCRIBE`.
+### Through dbt's adapter, except on Postgres and Snowflake
+The project's own profile, by `adapter.get_column_schema_from_query` on an empty subquery (`where false limit 0`).
+Tried on 2026-12-24 (a prototype, outside the repository): `examples/fuel` built on each engine, 48 queries, and
+the 110 columns of the models compared with the types of their tables.
+
+| Engine | Same type | What is wrong |
+|---|---|---|
+| DuckDB, ClickHouse, Trino | 110 of 110 | nothing |
+| Postgres | 84 | 26 unknown: psycopg2 says `LONGINTEGER` for `bigint` |
+| Snowflake (emulator) | 102 | **7 wrong**: `FIXED` for any number, so decimals were taken for integers. One more is an integer whose real type, `UBIGINT`, the tool doesn't know |
+| BigQuery | not tried | a dry run, to ask for |
+
+- **Postgres**: `pg_typeof` on the same empty subquery gives 110 of 110.
+- **Snowflake**: `FIXED` is unknown, never an integer: a wrong type gives a wrong value in silence. To get the
+  number of decimals, look at `describe result`, then try it. Not tried yet.
 
 ## Risks / Trade-offs
 
