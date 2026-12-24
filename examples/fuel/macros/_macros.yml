@@ -1,0 +1,9 @@
+version: 2
+
+macros:
+  - name: surrogate_key
+    description: MD5 of the columns, as text. NULL counts as a value.
+    arguments:
+      - name: columns
+        type: list
+        description: SQL expressions, at least two.

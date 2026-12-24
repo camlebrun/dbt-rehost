@@ -10,20 +10,25 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
 
+from dbt_portable.catalog import column_types
 from dbt_portable.constants import (
     CONFIDENCE_COMPILE,
+    CONFIDENCE_RUN,
     CONFIDENCE_SQLGLOT,
     SUPPORT_CONFIG_WARNING,
     SUPPORT_NATIVE,
+    SUPPORT_NO_MACRO,
     SUPPORT_TARGET_TERNARY,
 )
-from dbt_portable.incremental import build_incremental_strategy_rules
+from dbt_portable.incremental import APPENDS_BY_DEFAULT, MissingStrategyRule, build_incremental_strategy_rules, sets_a_strategy
+from dbt_portable.jinja_strings import JinjaStringRule
 from dbt_portable.project import ProjectConfig
 from dbt_portable.rules import (
     build_contract_data_type_rule,
     build_incremental_predicates_rule,
     build_jinja_rules,
-    build_seed_column_type_rule,
+    build_other_contract_types_rules,
+    build_seed_column_type_rules,
     build_seed_missing_column_types_rules,
     build_source_database_rule,
     build_source_external_location_rules,
@@ -59,14 +64,19 @@ class BuiltinContext(RuleContext):
         # wherever the model is built.
         return build_incremental_strategy_rules([self.source, *self.targets, *self.config.dialects()])
 
+    def missing_strategy(self, yml: bool) -> list[Rule]:
+        if not APPENDS_BY_DEFAULT.intersection(self.targets):
+            return []
+        return [MissingStrategyRule(self.targets, self.coexist, sets_a_strategy(self.config.project_dir), yml)]
+
 
 def _sql_expressions(c: BuiltinContext) -> list[Rule]:
-    return [SqlRewriter(c.source, c.targets, c.macro, c.coexist, c.compile_check, c.strategies, c.render_calls)]
+    types = column_types(c.config.project_dir, c.source) if c.config.project_dir else {}
+    return [SqlRewriter(c.source, c.targets, c.macro, c.coexist, c.compile_check, c.strategies, c.render_calls, types=types)]
 
 
 def _seed_column_types(c: BuiltinContext) -> list[Rule]:
-    rule = build_seed_column_type_rule(c.source_types, c.target_types, c.coexist)
-    return [rule] if rule else []
+    return build_seed_column_type_rules(c.source_types, c.target_types, c.coexist)
 
 
 BUILTIN_RULES: tuple[RuleSpec, ...] = (
@@ -85,6 +95,13 @@ BUILTIN_RULES: tuple[RuleSpec, ...] = (
         lambda c: build_jinja_rules(c.source, list(c.targets), c.coexist),
     ),
     RuleSpec(
+        "sql-in-jinja-string",
+        ("sql",),
+        SUPPORT_NO_MACRO,
+        CONFIDENCE_SQLGLOT,
+        lambda c: [JinjaStringRule(c.source, c.targets)],
+    ),
+    RuleSpec(
         "incremental-strategy-sql",
         ("sql",),
         SUPPORT_CONFIG_WARNING,
@@ -92,11 +109,32 @@ BUILTIN_RULES: tuple[RuleSpec, ...] = (
         lambda c: [c.strategy_rules()[0]],
     ),
     RuleSpec(
+        "missing-strategy-sql",
+        ("sql",),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_RUN,
+        lambda c: c.missing_strategy(yml=False),
+    ),
+    RuleSpec(
+        "missing-strategy-yml",
+        ("models_yml", "project_yml"),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_RUN,
+        lambda c: c.missing_strategy(yml=True),
+    ),
+    RuleSpec(
         "contract-data-type",
         ("models_yml",),
         SUPPORT_TARGET_TERNARY,
         CONFIDENCE_COMPILE,
         lambda c: [build_contract_data_type_rule(c.source_types, c.target_types, c.source, c.coexist)],
+    ),
+    RuleSpec(
+        "contract-other-types",
+        ("models_yml",),
+        "per finding: auto-fixed, or report only when sqlglot has no equivalent",
+        CONFIDENCE_SQLGLOT,
+        lambda c: build_other_contract_types_rules(c.source, list(c.targets), c.coexist) if c.source == "bigquery" else [],
     ),
     RuleSpec(
         "source-database",

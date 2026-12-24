@@ -204,6 +204,7 @@ def _rewriter(compiles=True, coexist=True, targets=("postgres",)):
         coexist,
         compile_check=lambda rewrites: [compiles] * len(rewrites),
         strategies=registry.registered_strategies(),
+        evidence=lambda target, key: None,  # nothing was executed: what a strategy is for
     )
 
 
@@ -301,12 +302,12 @@ def test_rules_list_tells_built_in_from_registered(project, capsys):
     assert "registered in Python" in _row("try-cast") and registry.PER_FINDING in _row("try-cast")
 
 
-def _context(source="bigquery", targets=("duckdb",)):
+def _context(source="bigquery", targets=("duckdb",), project_dir=None):
     return BuiltinContext(
         source=source,
         targets=targets,
         coexist=True,
-        config=ProjectConfig(project_dir=None, profile_name="p", profile_outputs={}),
+        config=ProjectConfig(project_dir=project_dir, profile_name="p", profile_outputs={}),
         prober=type("P", (), {"get": lambda self, d: dict.fromkeys(TYPES, d)})(),
         macro=lambda name: Macro(True, CONFIDENCE_COMPILE),
         compile_check=lambda rewrites: [True] * len(rewrites),
@@ -314,10 +315,10 @@ def _context(source="bigquery", targets=("duckdb",)):
 
 
 @pytest.mark.parametrize("spec", BUILTIN_RULES, ids=lambda spec: spec.name)
-def test_built_in_listing_matches_the_real_rules(spec):
-    rules = spec.build(_context())
+def test_built_in_listing_matches_the_real_rules(spec, tmp_path):
+    rules = spec.build(_context(targets=("trino",), project_dir=tmp_path) if "missing-strategy" in spec.name else _context())
     assert rules or spec.name == "contract-consistency"
-    if spec.name in ("sql-expressions", "jinja-repairs"):  # listed as varying per finding
+    if spec.name in ("sql-expressions", "jinja-repairs", "contract-other-types"):  # listed as varying per finding
         return
     assert {(rule.support, rule.confidence) for rule in rules} <= {(spec.support, spec.confidence)}
 

@@ -1,0 +1,244 @@
+# Expressions run on BigQuery, then on each target after conversion: same rows, same values.
+# `python conformance/run.py` stores the results in dbt_portable/evidence.json.
+
+# One table for every case. Each row holds an edge: leap day, Sunday, Monday, year end, clock
+# change in Paris, accents, empty text, zero, and NULL everywhere.
+columns: {id: int64, g: int64, s: string, p: string, q: string, n: int64, m: int64, f: float64, x: numeric,
+  b: bool, d: date, d2: date, t: timestamp, u: timestamp, j: string, ymd: string, e: int64, label: string, moment: string}
+rows:
+  - [1, 1, Hello World, "a,b,c", "12", 7, 2, 1.5, "10.25", true, 2024-02-29, 2023-12-31, "2024-02-29 23:30:15", "2024-02-29 22:45:00", '{"a":{"b":1},"k":"v"}', "20240229", 1709249415, same, "2024-02-29 23:30:15"]
+  - [2, 1, "Été no 12", x, 12abc, -7, 2, -0.5, "-3.14", false, 2024-03-31, 2024-04-01, "2024-03-31 01:30:00", "2024-03-31 03:00:00", '{"k":null}', "20240331", 0, same, "2024-02-29 23:30:15"]
+  - [3, 2, "", "", "", 0, 0, 0.0, "0", null, 2024-12-30, 2025-01-01, "2024-12-30 00:00:00", "2024-12-29 23:59:59", '{}', "20241230", 86400, same, "2024-02-29 23:30:15"]
+  - [4, 3, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
+  - [5, 1, a.b-c_d, "c,,d", " 5 ", 3, 5, 2.5, "7.125", true, 2024-12-31, 2024-01-01, "2024-12-31 12:59:59", "2023-12-31 13:00:00", '{"a":[1,2],"k":3}', "19991231", 946684799, same, "2024-02-29 23:30:15"]
+  - [6, 2, "O'Neil 7", "a", "2024-01-31", 10, 4, -1.25, "0.5", false, 2023-01-01, 2020-02-29, "2023-01-01 00:00:00", "2022-12-31 22:15:00", '{"k":true,"a":"z"}', "20000101", 1, same, "2024-02-29 23:30:15"]
+
+# Known differences that depend on the type of a column, which SQL alone doesn't show. They
+# don't block the function: the report mentions them.
+caveats:
+  cast(f as int64): BigQuery rounds a FLOAT64 half away from zero, this target doesn't.
+  safe_cast(concat(cast(id as string), '.5') as int64): BigQuery returns NULL for text such as '1.5', this target rounds it.
+  cast(x as int64): BigQuery rounds a NUMERIC half away from zero, this target doesn't.
+  cast(timestamp '1969-12-28 00:00:00' as date): A date before 1970 is out of range for this target's DATE.
+
+# Cases about a function inside another: what its result can be used for.
+counts_for:
+  round(safe_divide(x, m), 2): safe_divide(x, m)
+  round(safe_divide(n, m), 2): safe_divide(n, m)
+
+scalar:
+  - round(safe_divide(x, m), 2)
+  - round(safe_divide(n, m), 2)
+  # types
+  - safe_cast(q as int64)
+  - safe_cast(q as float64)
+  - safe_cast(q as date)
+  - safe_cast(q as numeric)
+  - cast(n as string)
+  - cast(d as string)
+  - cast(b as string)
+  - cast(n as float64)
+  - cast('43.30551' as float64)
+  - cast(n as numeric)
+  - cast(ymd as int64)
+  - cast(t as date)
+  - cast(d as timestamp)
+  - cast(n as bignumeric)
+  - cast(t as datetime)
+  - cast(moment as datetime)
+  - cast(t as time)
+  - safe_cast(q as datetime)
+  - safe_cast(q as time)
+  - safe_cast(q as timestamp)
+  - to_hex(cast(s as bytes))
+  - to_base64(cast(s as bytes))
+  # a condition as the value of a column
+  - n = 7
+  - n != 7
+  - n > m
+  - n >= m
+  - n < m
+  - n <= m
+  - n in (7, 10)
+  - n not in (7, 10)
+  - extract(dayofweek from d) in (1, 7)
+  - n between 1 and 8
+  - s is null
+  - s is not null
+  - s like 'H%'
+  - b and n > 1
+  - b or n > 1
+  - not b
+  # conditions and numbers
+  - n / 2
+  - n / (m + 1)
+  - x / 4
+  - n / 2 / 5
+  - if(b, n, m)
+  - ifnull(n, 0)
+  - nullif(n, 0)
+  - coalesce(n, 0)
+  - safe_divide(n, m)
+  - safe_divide(x, f)
+  - round(x, 1)
+  - round(f, 1)
+  - mod(n, 2)
+  - div(n, 2)
+  - greatest(n, m)
+  - least(n, m)
+  - sign(n)
+  - ceil(x)
+  - floor(x)
+  - trunc(x)
+  - abs(n)
+  # text
+  - concat(s, '-', p)
+  - length(s)
+  - lower(s)
+  - upper(s)
+  - trim(s)
+  - ltrim(s, 'H')
+  - replace(s, 'l', 'L')
+  - substr(s, 2, 3)
+  - substr(s, -2)
+  - substr('Café', -2)
+  - left(s, 2)
+  - right(s, 2)
+  - right('Été', 1)
+  - lpad(s, 3, '*')
+  - reverse(s)
+  - repeat(s, 2)
+  - initcap(s)
+  - strpos(s, 'o')
+  - strpos(s, '1')
+  - starts_with(s, 'H')
+  - ends_with(s, 'd')
+  - contains_substr(s, 'WORLD')
+  - split(p, ',')[offset(0)]
+  - split(p, ',')[safe_offset(1)]
+  - array_length(split(p, ','))
+  - regexp_contains(s, r'o')
+  - regexp_contains(s, r'^\w+$')
+  - regexp_extract(s, r'o (\w)')
+  - regexp_extract(s, r'\d+')
+  - regexp_replace(s, r'[aeo]', '_')
+  - to_hex(md5(s))
+  - to_hex(sha256(s))
+  - json_value(j, '$.k')
+  - json_value(j, '$.a.b')
+  - json_value(j, '$.a')
+  - json_extract_scalar(j, '$.k')
+  - json_query(j, '$.a')
+  - json_extract(j, '$.a')
+  - to_json_string(parse_json(j))
+  - json_value_array(j, '$.a')
+  - split(p, ',')
+  - array_to_string(split(p, ','), '|')
+  # dates
+  - date_trunc(d, month)
+  - date_trunc(d, quarter)
+  - date_trunc(d, year)
+  - date_trunc(d, week)
+  - date_trunc(d, week(monday))
+  - date_trunc(d, isoweek)
+  - timestamp_trunc(t, day)
+  - timestamp_trunc(t, hour)
+  - timestamp_trunc(t, month)
+  - date_add(d, interval 1 day)
+  - date_add(d, interval n day)
+  - date_add(d, interval 1 week)
+  - date_add(d, interval 1 month)
+  - date_sub(d, interval 1 month)
+  - date_sub(d, interval n month)
+  - date_diff(d, d2, day)
+  - date_diff(d, d2, week)
+  - date_diff(d, d2, isoweek)
+  - date_diff(d, d2, month)
+  - date_diff(d, d2, year)
+  - timestamp_add(t, interval 1 hour)
+  - timestamp_sub(t, interval 90 minute)
+  - timestamp_add(t, interval 1 day)
+  - timestamp_diff(t, u, second)
+  - timestamp_diff(t, u, minute)
+  - timestamp_diff(t, u, hour)
+  - timestamp_diff(t, u, day)
+  - last_day(d)
+  - last_day(d, month)
+  - extract(year from d)
+  - extract(month from d)
+  - extract(day from d)
+  - extract(hour from t)
+  - extract(dayofweek from d)
+  - extract(dayofyear from d)
+  - extract(isoweek from d)
+  - extract(quarter from d)
+  - format_date('%Y-%m', d)
+  - format_date('%Y%m%d', d)
+  - format_date('%b %d', d)
+  - format_timestamp('%Y-%m-%d %H:%M:%S', t)
+  - parse_date('%Y%m%d', ymd)
+  - parse_timestamp('%Y%m%d', ymd)
+  - parse_timestamp('%Y-%m-%d %H:%M:%S', moment)
+  - format_timestamp('%H:%M', t)
+  - timestamp_add(t, interval 30 minute)
+  - date_add(d, interval 6 day)
+  - date(t)
+  - date(t, 'Europe/Paris')
+  - unix_seconds(t)
+  - unix_millis(t)
+  - timestamp_millis(e)
+  - extract(minute from t)
+  - extract(date from t)
+  - datetime(t)
+  - datetime(t, 'Europe/Paris')
+  - time(t)
+  - datetime_trunc(cast(t as datetime), hour)
+  - datetime_trunc(cast(t as datetime), month)
+  - datetime_add(cast(t as datetime), interval 1 day)
+  - datetime_sub(cast(t as datetime), interval 90 minute)
+  - datetime_diff(cast(t as datetime), cast(u as datetime), hour)
+  - datetime_diff(cast(t as datetime), cast(u as datetime), day)
+  - time_trunc(cast(t as time), hour)
+  - time_add(cast(t as time), interval 1 hour)
+  - time_diff(cast(t as time), cast(u as time), minute)
+  - format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))
+  - format_time('%H:%M', cast(t as time))
+  - parse_datetime('%Y-%m-%d %H:%M:%S', moment)
+  - parse_time('%H:%M:%S', substr(moment, 12))
+  - timestamp_seconds(e)
+
+aggregate: # grouped by g; group 3 has only NULLs
+  - countif(b)
+  - logical_or(b)
+  - logical_and(b)
+  - any_value(g)
+  - string_agg(s, '|' order by id)
+  - string_agg(s, '|' order by id desc)
+  - string_agg(label)
+  - count(distinct m)
+  - approx_count_distinct(m)
+  - sum(n)
+  - sum(x)
+  - avg(x)
+  - max(t)
+  - stddev_samp(f)
+  - avg(n)
+  - approx_quantiles(n, 2)[offset(1)]
+  - approx_quantiles(id, 4)[offset(1)]
+  - approx_quantiles(n, 10)[offset(9)]
+  - array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]
+  - max(d)
+  - array_agg(s ignore nulls order by id)
+
+order: # where NULLs go
+  - row_number() over (order by n)
+  - row_number() over (order by n desc)
+  - lag(id) over (order by n)
+
+window:
+  - row_number() over (partition by g order by id)
+  - lag(n) over (order by id)
+  - rank() over (order by g)
+  - avg(x) over (order by id rows between 2 preceding and current row)
+  - sum(n) over (partition by g order by id)
+  - last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)

@@ -1,0 +1,17 @@
+name: fuel
+version: 1.0.0
+profile: fuel
+flags:
+  send_anonymous_usage_stats: false
+models:
+  fuel:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
+seeds:
+  fuel:
+    raw:
+      +schema: raw

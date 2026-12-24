@@ -14,8 +14,8 @@ which DuckDB itself rejects. This errs on the side of reporting.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import sqlglot
@@ -68,6 +68,13 @@ _UNRELIABLE_NODES_BY_DIALECT: dict[str, tuple[type[exp.Expr], ...]] = {"snowflak
 
 # Read the same everywhere by sqlglot, but BigQuery alone has them.
 _BIGQUERY_ONLY = {"ERROR", "FARM_FINGERPRINT", "RANGE_BUCKET", "ST_GEOGPOINT"}
+#: Same, but they have a translation. Snowflake's emulator accepts them, Snowflake doesn't.
+_BIGQUERY_NAMES = frozenset(
+    """
+    datetime datetime_add datetime_diff datetime_sub datetime_trunc format_datetime format_time parse_datetime
+    parse_time time_add time_diff time_sub time_trunc timestamp_micros timestamp_millis unix_micros unix_millis
+    """.upper().split()
+)
 _BIGQUERY_ONLY_PREFIXES = ("AEAD.", "HLL_COUNT.", "KEYS.", "ML.", "NET.")
 
 # Dialects accepting the `expr::type` shorthand.
@@ -76,7 +83,14 @@ _DOUBLE_COLON_DIALECTS = {"clickhouse", "databricks", "duckdb", "postgres", "red
 # Keywords that can precede `(` without being a function call.
 _NOT_FUNCTIONS = {"ALL", "ANY", "EXISTS", "FILTER", "GROUP", "PRIMARY", "ROW", "SOME", "TABLE", "WINDOW"}
 _SUBSCRIPTS = {"OFFSET", "ORDINAL", "SAFE_OFFSET", "SAFE_ORDINAL"}
+_AFTER_COLUMNS = {TokenType.FROM, TokenType.R_PAREN, TokenType.UNION, TokenType.WHERE, TokenType.SEMICOLON}
+_AFTER_ORDER = {"LIMIT", "OFFSET", "FETCH", "ROWS", "RANGE", "GROUPS", "UNION", ";", ")"}
 _CLOSING = {TokenType.L_PAREN: TokenType.R_PAREN, TokenType.L_BRACKET: TokenType.R_BRACKET}
+
+DIVISION, SUBTRACTION, INTERVAL, CONDITION = "/", "-", "interval", "condition"
+_INTERVAL_UNITS = {"YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "HOUR", "MINUTE", "SECOND"}
+_KINDS = {"::": "expr::type", DIVISION: "a / b", SUBTRACTION: "a - b", INTERVAL: "a + interval"}
+_KINDS[CONDITION] = "condition in a SELECT"
 
 NO_EQUIVALENT = "no reliable automatic equivalent, rewrite by hand"
 
@@ -115,10 +129,19 @@ class SqlDetector:
         self.foreign_string_quotes = _quotes(source_tokenizer.QUOTES) - _quotes(target_tokenizer.QUOTES)
 
     def check(self, fragment: str, name: str) -> Problem | None:
+        problem = self.problem(fragment, name)
+        node, translated = problem.node, problem.translated
+        if node is None or translated is None or node.find(exp.Anonymous) or self._only_in_source(name, node):
+            return problem
+        if self.source == "bigquery" and name.upper() in _BIGQUERY_NAMES:
+            same = translated.upper().startswith(f"{name.upper()}(")
+            return replace(problem, translated=None) if same else problem
+        return None if self._reads_the_same(fragment, name, translated) else problem
+
+    def problem(self, fragment: str, name: str) -> Problem:
+        """What to know about `fragment` to rewrite it, whether or not it needs it."""
         node = parse(fragment, self.source)
-        if (self.source, self.target) == ("bigquery", "duckdb") and isinstance(node, exp.Length):
-            return None  # the same; sqlglot only adds a branch for BYTES
-        kind = "expr::type" if name == "::" else f"{name.upper()}(...)"
+        kind = _KINDS.get(name) or f"{name.upper()}(...)"
         if node is None:
             return Problem(kind, None, None)
         if isinstance(node, exp.Cast):
@@ -132,8 +155,6 @@ class SqlDetector:
         translated = None if unreliable else generate(node, self.target)
         if self._only_in_source(name, node):
             translated = None
-        elif translated is not None and not node.find(exp.Anonymous) and self._reads_the_same(fragment, name, translated):
-            return None
         return Problem(kind, node, translated)
 
     def _only_in_source(self, name: str, node: exp.Expr) -> bool:
@@ -144,6 +165,8 @@ class SqlDetector:
             return True
         if isinstance(node, exp.Date) and node.args.get("zone"):
             return True  # `date(t, 'Europe/Paris')`
+        if isinstance(node, exp.GroupConcat) and node.find(exp.Limit):
+            return True  # `string_agg(a, ',' limit 2)`
         return isinstance(node, exp.GenerateDateArray) and self.target == "snowflake"
 
     def _reads_the_same(self, fragment: str, name: str, translated: str) -> bool:
@@ -160,10 +183,21 @@ class SqlDetector:
         return _words(fragment, self.source) <= _words(translated, self.target)
 
 
+def window_spans(tokens: list[Token], calls: Iterable[tuple[int, int, str]]) -> Iterator[tuple[int, int]]:
+    """`f(x) over (...)` as a whole, for each of these calls."""
+    closing = _matching_tokens(tokens)
+    starts = {end: start for start, end, _ in calls}
+    for i, token in enumerate(tokens[:-1]):
+        if i == 0 or token.text.upper() != "OVER" or tokens[i - 1].end + 1 not in starts:
+            continue
+        yield starts[tokens[i - 1].end + 1], tokens[closing.get(i + 1, i + 1)].end + 1
+
+
 def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tuple[int, int, str]]:
     """(start, end, function name) of every call and `::` cast."""
     function_tokens = Dialect.get_or_raise(source).parser_class.FUNC_TOKENS
     closing = _matching_tokens(tokens)
+    stars = {star.start for star, _ in star_spans(tokens)}
     for i, token in enumerate(tokens):
         previous = tokens[i - 1].token_type if i else None
         if token.token_type is TokenType.DCOLON:
@@ -183,6 +217,8 @@ def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tu
             or name.startswith(PLACEHOLDER_PREFIX)
             # `date_trunc(d, week(monday))`: a date part.
             or (name.upper() == "WEEK" and tokens[i + 2].text.upper().endswith("DAY"))
+            # `* replace (a as b)`
+            or (name.upper() == "REPLACE" and token.start in stars)
             # `as numeric(18, 3)`, `::varchar(10)`: a type, not a call.
             or previous in (TokenType.ALIAS, TokenType.DCOLON)
             # `x[OFFSET(1)]`: part of the subscript.
@@ -193,9 +229,185 @@ def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tu
         while first >= 2 and tokens[first - 1].token_type is TokenType.DOT:
             first -= 2  # `net.host(x)`, `safe.parse_date(x)`
         last = closing[i + 1]
-        if last + 1 in closing and tokens[last + 1].token_type is TokenType.L_BRACKET:
+        # `f(x)[1]`, and `quantileExact(0.5)(n)`
+        if last + 1 in closing and (tokens[last + 1].token_type is TokenType.L_BRACKET or source == "clickhouse"):
             last = closing[last + 1]
         yield tokens[first].start, tokens[last].end + 1, text[tokens[first].start : token.end + 1]
+
+
+def division_spans(tokens: list[Token], windows: Iterable[tuple[int, int]]) -> Iterator[tuple[int, int, str]]:
+    """Every `a / b`. Of `a / b / c`, only the first: what follows divides its result."""
+    closing = _matching_tokens(tokens)
+    window_starts = {end: start for start, end in windows}
+    starts = {token.start: i for i, token in enumerate(tokens)}
+    for i, token in enumerate(tokens):
+        if token.token_type is not TokenType.SLASH or i == 0 or i + 1 >= len(tokens):
+            continue
+        window = window_starts.get(tokens[i - 1].end + 1)
+        first = starts[window] if window is not None else _operand_start(tokens, i - 1, closing)
+        if first is None or (first and tokens[first - 1].token_type is TokenType.SLASH):
+            continue
+        last = i + 1
+        if tokens[last].token_type is TokenType.DASH and last + 1 < len(tokens):
+            last += 1
+        last = closing.get(last, last)
+        while last + 1 < len(tokens):
+            if tokens[last + 1].token_type is TokenType.DOT and last + 2 < len(tokens):
+                last += 2
+            elif last + 1 in closing and tokens[last].token_type is not TokenType.R_PAREN:
+                last = closing[last + 1]
+            else:
+                break
+        yield tokens[first].start, tokens[last].end + 1, DIVISION
+
+
+def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tuple[int, int, str]]:
+    """The columns of a SELECT that are a condition: `a = b as same`, without the alias."""
+    closing = _matching_tokens(tokens)
+    tests: tuple[type[exp.Expr], ...] = (exp.Predicate, exp.Connector, exp.Not)
+    if source == "clickhouse":  # 0 or 1 there too
+        tests += (exp.StartsWith, exp.EndsWith)
+    for i, token in enumerate(tokens):
+        if token.token_type is not TokenType.SELECT:
+            continue
+        first = j = i + 1
+        while True:
+            at_end = j >= len(tokens) or tokens[j].token_type in _AFTER_COLUMNS
+            if at_end or tokens[j].token_type is TokenType.COMMA:
+                last = j - 1
+                if last - 2 >= first and tokens[last - 1].token_type is TokenType.ALIAS:
+                    last -= 2
+                while last > first and closing.get(first) == last:  # `(a = b)`
+                    first, last = first + 1, last - 1
+                if last > first:
+                    start, end = tokens[first].start, tokens[last].end + 1
+                    if isinstance(parse(text[start:end], source), tests):
+                        yield start, end, CONDITION
+                if at_end:
+                    break
+                first = j + 1
+            j = closing.get(j, j) + 1
+
+
+def minus_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
+    """Every `a - b` between two columns, calls or casts."""
+    closing = _matching_tokens(tokens)
+    names = (TokenType.VAR, TokenType.IDENTIFIER)
+    for i, token in enumerate(tokens[1:-1], 1):
+        after = tokens[i + 1]
+        if token.token_type is not TokenType.DASH:
+            continue
+        closed = closing.get(i + 1, len(tokens)) + 1
+        in_parentheses = closed < len(tokens) and tokens[closed].token_type is TokenType.DCOLON  # `(d)::date`
+        if not (after.token_type in names or after.text.upper() == "CAST" or in_parentheses):
+            continue
+        before = i - 1
+        if tokens[before - 1].token_type is TokenType.DCOLON:
+            before -= 2
+        first, last = _operand_start(tokens, before, closing), closing[i + 1] if in_parentheses else i + 1
+        while last + 2 < len(tokens) and tokens[last + 1].token_type in (TokenType.DOT, TokenType.DCOLON):
+            last += 2
+        if first is not None:
+            yield tokens[first].start, tokens[closing.get(last + 1, last)].end + 1
+
+
+def interval_spans(tokens: list[Token]) -> Iterator[tuple[int, int, str]]:
+    """`a + interval 1 day`, for each interval added or taken away."""
+    closing = _matching_tokens(tokens)
+    for i, token in enumerate(tokens):
+        if token.token_type is not TokenType.INTERVAL or i < 2 or i + 1 >= len(tokens):
+            continue
+        if tokens[i - 1].token_type not in (TokenType.PLUS, TokenType.DASH):
+            continue
+        before = i - 2
+        if tokens[before - 1].token_type is TokenType.DCOLON:
+            before -= 2
+        first, last = _operand_start(tokens, before, closing), closing.get(i + 1, i + 1)
+        if last + 1 < len(tokens) and tokens[last + 1].text.upper().rstrip("S") in _INTERVAL_UNITS:
+            last += 1
+        if first is not None:
+            yield tokens[first].start, tokens[last].end + 1, INTERVAL
+
+
+def order_spans(tokens: list[Token]) -> Iterator[tuple[int, int, bool]]:
+    """(start, end, descending) of what a window, or a query with a LIMIT, is ordered by, when it
+    doesn't say where NULLs go. Not the ORDER BY of an aggregate."""
+    closing = _matching_tokens(tokens)
+    opening: dict[int, int] = {}
+    for start, end in sorted(closing.items()):  # the innermost comes last
+        opening.update(dict.fromkeys(range(start + 1, end), start))
+    for i, token in enumerate(tokens):
+        if token.token_type is not TokenType.ORDER_BY:
+            continue
+        parent = opening.get(i)
+        last = closing[parent] if parent is not None else len(tokens)
+        terms, first, j = [], i + 1, i + 1
+        while j < last and tokens[j].text.upper() not in _AFTER_ORDER:
+            if tokens[j].token_type is TokenType.COMMA:
+                terms.append((first, j - 1))
+                first = j + 1
+            j = closing.get(j, j) + 1
+        terms.append((first, min(j, last) - 1))
+        in_query = parent is None or tokens[parent + 1].text.upper() in ("SELECT", "WITH")
+        limited = in_query and j < last and tokens[j].text.upper() in ("LIMIT", "FETCH", "OFFSET")
+        if not limited:
+            if parent is None or not parent or tokens[parent - 1].text.upper() == "GROUP":
+                continue  # `within group (order by a)`
+            named = tokens[parent - 1].token_type is TokenType.ALIAS and parent + 1 == i
+            partitioned = tokens[parent + 1].token_type is TokenType.PARTITION_BY
+            if not (tokens[parent - 1].text.upper() == "OVER" or named or partitioned):
+                continue
+        for start, end in terms:
+            if start <= end and not any(t.text.upper() == "NULLS" for t in tokens[start : end + 1]):
+                yield tokens[start].start, tokens[end].end + 1, tokens[end].text.upper() == "DESC"
+
+
+def shape_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
+    """What may be the SQL of a case without being a call: a column of a SELECT, what is between
+    parentheses, a CASE."""
+    closing = _matching_tokens(tokens)
+    cases: list[int] = []
+    for i, token in enumerate(tokens):
+        if token.token_type is TokenType.L_PAREN and i in closing and closing[i] > i + 1:
+            yield tokens[i + 1].start, tokens[closing[i] - 1].end + 1
+        if token.token_type is TokenType.CASE:
+            cases.append(i)
+        elif token.token_type is TokenType.END and cases:
+            yield tokens[cases.pop()].start, token.end + 1
+        if token.token_type is not TokenType.SELECT:
+            continue
+        first = j = i + 1
+        while True:
+            at_end = j >= len(tokens) or tokens[j].token_type in _AFTER_COLUMNS
+            if at_end or tokens[j].token_type is TokenType.COMMA:
+                last = j - 1
+                if last - 2 >= first and tokens[last - 1].token_type is TokenType.ALIAS:
+                    last -= 2
+                if last > first:
+                    yield tokens[first].start, tokens[last].end + 1
+                if at_end:
+                    break
+                first = j + 1
+            j = closing.get(j, j) + 1
+
+
+def today_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
+    """`current_date`, with or without its parentheses. Not a call for the others."""
+    for i, token in enumerate(tokens):
+        if token.token_type is TokenType.CURRENT_DATE and not (i and tokens[i - 1].token_type is TokenType.DOT):
+            empty = [t.token_type for t in tokens[i + 1 : i + 3]] == [TokenType.L_PAREN, TokenType.R_PAREN]
+            if empty or i + 1 == len(tokens) or tokens[i + 1].token_type is not TokenType.L_PAREN:
+                yield token.start, tokens[i + 2 if empty else i].end + 1
+
+
+def star_spans(tokens: list[Token]) -> Iterator[tuple[Token, str]]:
+    """The EXCEPT and REPLACE of `* except (a) replace (b as c)`."""
+    closing = _matching_tokens(tokens)
+    for i, token in enumerate(tokens):
+        j = i + 1
+        while token.token_type is TokenType.STAR and j + 1 in closing and tokens[j].text.upper() in ("EXCEPT", "REPLACE"):
+            yield tokens[j], tokens[j].text.upper()
+            j = closing[j + 1] + 1
 
 
 def _quotes(quotes: list) -> set[str]:
@@ -240,7 +452,9 @@ def parse(sql: str, dialect: str) -> exp.Expr | None:
     except SqlglotError:
         return None
     # A fragment is one expression; anything else means it was misread.
-    return None if isinstance(node, exp.Command) else node
+    if isinstance(node, exp.Command):
+        return None
+    return node.transform(_is_null) if dialect == "clickhouse" else node
 
 
 def generate(node: exp.Expr, dialect: str) -> str | None:
@@ -253,10 +467,19 @@ def generate(node: exp.Expr, dialect: str) -> str | None:
         node = node.copy().transform(_count_case)
     try:
         return node.sql(dialect, unsupported_level=ErrorLevel.RAISE)
-    except SqlglotError:
+    except (SqlglotError, AttributeError, TypeError):  # sqlglot fails on `datetime(a)` for DuckDB
         return None
     finally:
         logger.setLevel(level)
+
+
+def _is_null(node: exp.Expr) -> exp.Expr:
+    """`isNull(a)`, that sqlglot doesn't know."""
+    name = node.name.upper() if isinstance(node, exp.Anonymous) else ""
+    if name not in ("ISNULL", "ISNOTNULL") or len(node.expressions) != 1:
+        return node
+    null = exp.Is(this=node.expressions[0], expression=exp.Null())
+    return null if name == "ISNULL" else exp.Not(this=null)
 
 
 def _count_case(node: exp.Expr) -> exp.Expr:

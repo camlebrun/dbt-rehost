@@ -1,0 +1,53 @@
+fuel:
+  target: duckdb
+  outputs:
+    bigquery:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('FUEL_BQ_PROJECT', 'set-FUEL_BQ_PROJECT') }}"
+      dataset: "{{ env_var('FUEL_SCHEMA', 'dbt_portable_fuel') }}"
+      location: EU
+      threads: 8
+      maximum_bytes_billed: 100000000 # 100 MB: far more than these seeds
+    duckdb:
+      type: duckdb
+      path: fuel.duckdb
+      schema: "{{ env_var('FUEL_SCHEMA', 'dbt_portable_fuel') }}"
+      threads: 4
+    postgres:
+      type: postgres
+      host: 127.0.0.1
+      port: 55432
+      user: postgres
+      password: "{{ env_var('CONFORMANCE_PASSWORD', 'pw') }}"
+      dbname: postgres
+      schema: "{{ env_var('FUEL_SCHEMA', 'dbt_portable_fuel') }}"
+      threads: 4
+    trino:
+      type: trino
+      method: none
+      host: 127.0.0.1
+      port: 58080
+      user: conformance
+      database: iceberg
+      schema: "{{ env_var('FUEL_SCHEMA', 'dbt_portable_fuel') }}"
+      threads: 2
+    clickhouse:
+      type: clickhouse
+      host: 127.0.0.1
+      port: 58123
+      user: default
+      custom_settings:
+        join_use_nulls: 1 # otherwise a left join without a match gives 0 or '' instead of NULL
+      password: "{{ env_var('CONFORMANCE_PASSWORD', 'pw') }}"
+      schema: "{{ env_var('FUEL_SCHEMA', 'dbt_portable_fuel') }}"
+      threads: 4
+    snowflake: # an account of yours, or the emulator of conformance/project.py
+      type: snowflake
+      account: "{{ env_var('FUEL_SF_ACCOUNT', 'emulator') }}"
+      user: "{{ env_var('FUEL_SF_USER', 'emulator') }}"
+      password: "{{ env_var('FUEL_SF_PASSWORD', 'emulator') }}"
+      database: "{{ env_var('FUEL_SF_DATABASE', 'DB') }}"
+      warehouse: "{{ env_var('FUEL_SF_WAREHOUSE', 'WH') }}"
+      schema: "{{ env_var('FUEL_SCHEMA', 'dbt_portable_fuel') }}"
+      threads: 1

@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 
 from dbt_portable.constants import SUPPORT_HARDCODED, SUPPORT_NO_MACRO
-from dbt_portable.hardcoded import Hardcoded
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
 
@@ -32,7 +31,7 @@ def fix(expression, **kwargs):
         ("date_sub(d, interval 3 day)", "{{ dbt.dateadd('day', -3, 'd') }}"),
         # BigQuery is (later, earlier), dbt's macro is (earlier, later).
         ("date_diff(a, b, day)", "{{ dbt.datediff('b', 'a', 'day') }}"),
-        ("date_diff(a, date_add(b, interval 1 day), day)", "{{ dbt.datediff(dbt.dateadd('day', 1, 'b'), 'a', 'day') }}"),
+        ("date_diff(a, safe_cast(b as int64), day)", "{{ dbt.datediff(dbt.safe_cast('b', dbt.type_bigint()), 'a', 'day') }}"),
         ("`type`", "{{ adapter.quote('type') }}"),
         ('"plain"', "'plain'"),
         ('"it\'s"', "'{{ dbt.escape_single_quotes(\"it's\") }}'"),
@@ -51,7 +50,7 @@ def test_macro_comes_before_sqlglot():
 
 def test_coexist_dispatches_on_the_configured_dialects_only():
     fixed = fix("iff(a, 'x', 'y')", source="snowflake", targets=["trino"])
-    assert fixed == "{% if target.type == 'snowflake' %}iff(a, 'x', 'y'){% else %}IF(a, 'x', 'y'){% endif %}"
+    assert fixed == "{% if target.type == 'snowflake' %}iff(a, 'x', 'y'){% else %}if(a, 'x', 'y'){% endif %}"
 
 
 def test_coexist_with_several_targets_keeps_unaffected_ones_on_the_source_branch():
@@ -110,13 +109,16 @@ def test_nothing_is_written_without_a_compile_check():
 @pytest.mark.parametrize("target", ["clickhouse", "postgres"])
 def test_safe_cast_is_left_alone_where_it_would_raise(target):
     sut = rewriter(targets=[target], broken=("safe_cast",))
-    sql = "select safe_cast(a as int64)"
+    sql = "select safe_cast(a as bool)"
     assert sut.fix(sql) == sql
     assert "NULL on failure" in sut.find(sql)[0].macro
 
 
 def test_float_is_not_cast_to_decimal_where_that_drops_the_fraction():
-    assert fix("cast(a as float64)") == "{{ dbt.cast('a', 'decimal') }}"
+    fixed = fix("cast(a as float64)", targets=["postgres"])
+    assert "%}cast(a as float64){% else %}{{ dbt.cast('a', 'decimal') }}{% endif %}" in fixed
+    # DECIMAL(18,3) there: 43.3055 became 43.306
+    assert fix("cast(a as float64)", coexist=False) == "CAST(a AS DOUBLE)"
     assert fix("cast(a as float64)", targets=["snowflake"], coexist=False) == "CAST(a AS DOUBLE)"
 
 
@@ -138,14 +140,9 @@ def test_control_flow_inside_a_call_is_left_alone():
 def test_quantile_is_the_hand_written_rewrite():
     (match,) = rewriter().find("select approx_quantiles(p, 100)[offset(90)]")
     assert (match.support, match.confidence) == (SUPPORT_HARDCODED, "run-verified")
-    assert fix("approx_quantiles(p, 100)[offset(90)]", coexist=False) == "quantile_cont(p, 0.9)"
+    assert fix("approx_quantiles(p, 100)[offset(90)]", coexist=False) == "QUANTILE_DISC(p, 0.9)"
     distinct = "approx_quantiles(distinct p, 100)[offset(90)]"
     assert fix(distinct) == distinct
-
-
-def test_hand_written_rewrite_needs_evidence():
-    with pytest.raises(ValueError, match="evidence"):
-        Hardcoded(render=lambda node: "x", evidence=" ")
 
 
 def test_operator_replacing_a_call_gets_parentheses():
@@ -180,7 +177,7 @@ class _Dbt:
     ("sql", "expected"),
     [
         ("ifnull(safe_cast(a as int64), 0)", "COALESCE(try_cast(a as bigint), 0)"),
-        ("cast(date_add(d, interval 1 day) as string)", "cast((d + interval 1 day) as TEXT)"),
+        ("cast(date_add(d, interval 1 day) as string)", "cast(CAST(d + INTERVAL (1) DAY AS DATE) as TEXT)"),
         # The author's own Jinja has no value here: it stays where it was.
         ("cast({{ c }} as string)", "cast({{ c }} as TEXT)"),
         ("cast(upper({{ c }}) as string)", "cast(upper({{ c }}) as TEXT)"),
@@ -214,3 +211,50 @@ def test_migrate_renders_each_macro_once_for_all_files():
     migrate.prepare(texts)
     assert [migrate.fix(t) for t in texts] == ["select cast(a as TEXT)", "select cast(a as TEXT), cast(b as TEXT)"]
     assert [len(batch) for batch in batches] == [2]
+
+
+def test_qualify_is_reported_where_it_does_not_exist():
+    query = "select a from t qualify row_number() over (order by a nulls first) = 1"
+    assert [m.kind for m in rewriter(targets=["trino", "postgres"], coexist=True).find(query)] == ["QUALIFY"]
+    assert rewriter(targets=["duckdb", "snowflake"]).find(query) == []
+
+
+def test_star_except():
+    query = "select * except (a) replace (b as c) from t"
+    assert rewriter(coexist=False).fix(query) == "select * exclude (a) replace (b as c) from t"
+    assert rewriter(targets=["clickhouse"], coexist=False).find(query) == []
+    kinds = [m.kind for m in rewriter(targets=["trino"]).find(query)]
+    assert kinds == ["* EXCEPT (...)", "* REPLACE (...)"]
+
+
+def test_sqlglot_failing_on_a_function_does_not_stop_the_run():
+    assert rewriter().find("select datetime(a) from t")
+
+
+def test_sql_in_a_jinja_string_is_reported():
+    from dbt_portable.jinja_strings import JinjaStringRule
+
+    rule = JinjaStringRule("bigquery", ["trino"])
+    (match,) = rule.find("select {{ my_macro('ifnull(a, b)') }} from t")
+    assert match.snippet == "'ifnull(a, b)'" and "ifnull differs on trino" in match.macro
+    for fine in (
+        "{{ my_macro('coalesce(a, b)') }}",
+        "{{ exceptions.raise_compiler_error('ifnull(a, b)') }}",
+        "{{ m('ifnull(a, b)' if target.type == 'bigquery' else 'coalesce(a, b)') }}",
+        "{# {{ m('ifnull(a, b)') }} #}",
+    ):
+        assert rule.find(fine) == []
+
+
+def test_each_target_gets_the_version_proven_for_it():
+    """A macro is right on DuckDB and wrong on Postgres: neither has to give up."""
+    fixed = fix("safe_cast(a as int64)", targets=["duckdb", "postgres"])
+    assert "{% elif target.type == 'duckdb' %}{{ dbt.safe_cast('a', dbt.type_bigint()) }}" in fixed
+    assert "PG_INPUT_IS_VALID" in fixed
+
+
+def test_what_is_inside_is_converted_even_if_the_call_around_it_is_not():
+    """DuckDB reads `round` as BigQuery does, not the `safe_divide` in it."""
+    fixed = fix("round(safe_divide(a, b), 2)", targets=["duckdb", "clickhouse"])
+    assert "{% if target.type == 'bigquery' %}round(safe_divide(a, b), 2)" in fixed
+    assert "target.type == 'duckdb' %}round(CASE WHEN" in fixed and fixed.count("safe_divide") == 1

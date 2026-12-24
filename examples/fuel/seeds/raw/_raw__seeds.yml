@@ -1,0 +1,30 @@
+version: 2
+
+seeds:
+  - name: raw_stations
+    description: Stations as the source sends them, everything as text. Invented.
+    config:
+      column_types:
+        station_id: string
+        name: string
+        city: string
+        postcode: string
+        latitude: string
+        longitude: string
+        services: string
+  - name: raw_prices
+    description: One row per price sent, with duplicates and prices that can't be read. Invented.
+    config:
+      column_types:
+        station_id: string
+        fuel: string
+        price_text: string
+        updated_at: string
+        payload: string
+  - name: raw_app_events
+    description: Pages opened in the app. Invented.
+    config:
+      column_types:
+        user_name: string
+        occurred_at: string
+        page: string

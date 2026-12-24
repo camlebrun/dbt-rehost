@@ -7,7 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
-SCAN_DIRS = ["models", "macros"]
+SCAN_DIRS = ["models", "macros", "tests", "snapshots"]
 TYPE_MAP_CACHE_PATH = PACKAGE_ROOT / "type_map.json"
 FUNCTION_MAP_CACHE_PATH = PACKAGE_ROOT / "function_map.json"
 
@@ -16,11 +16,13 @@ FUNCTION_MAP_CACHE_PATH = PACKAGE_ROOT / "function_map.json"
 # execution (`dbt show`/`dbt run`) earns CONFIDENCE_RUN.
 CONFIDENCE_COMPILE = "compile-verified"
 CONFIDENCE_RUN = "run-verified"
+# Executed, but on an emulator of the warehouse: it can differ from the real one.
+CONFIDENCE_EMULATOR = "emulator-verified"
 # Only sqlglot's word for it, or a hand-written formula: nothing was compiled.
 CONFIDENCE_SQLGLOT = "sqlglot-unverified"
 
 # Weakest first: a finding is only as sure as its least verified side.
-CONFIDENCE_ORDER = (CONFIDENCE_SQLGLOT, CONFIDENCE_COMPILE, CONFIDENCE_RUN)
+CONFIDENCE_ORDER = (CONFIDENCE_SQLGLOT, CONFIDENCE_COMPILE, CONFIDENCE_EMULATOR, CONFIDENCE_RUN)
 
 # Per-provider support levels shown in the "Support" column of the CLI table and report.
 SUPPORT_NATIVE = "native macro — auto-fixed"
@@ -45,10 +47,10 @@ SUPPORT_LEVELS = (
     SUPPORT_TARGET_TERNARY,
 )
 
-# Dialects where a bare `decimal` keeps a fractional part. Elsewhere its default
-# scale is 0 (Snowflake, Trino, ClickHouse), so casting a float to it would drop
-# every decimal without any error.
-DECIMAL_KEEPS_FRACTION = frozenset({"bigquery", "duckdb", "postgres"})
+# Dialects where a bare `decimal` can stand for a float. Elsewhere its default scale
+# drops decimals without any error: 0 on Snowflake, Trino and ClickHouse, 3 on DuckDB,
+# where the latitude 43.3055 became 43.306.
+DECIMAL_KEEPS_FRACTION = frozenset({"bigquery", "postgres"})
 
 # Abstract type name -> dbt cross-database macro/literal to probe, per
 # https://docs.getdbt.com/reference/dbt-jinja-functions/cross-database-macros. These

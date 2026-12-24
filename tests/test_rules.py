@@ -8,7 +8,8 @@ from dbt_portable.rules import (
     build_decimal_division_rule,
     build_incremental_predicates_rule,
     build_jinja_rules,
-    build_seed_column_type_rule,
+    build_other_contract_types_rules,
+    build_seed_column_type_rules,
     build_seed_missing_column_types_rules,
     build_source_database_rule,
     build_source_external_location_rules,
@@ -42,13 +43,13 @@ def test_contract_reads_the_source_dialects_own_literals():
 
 
 def test_seed_type_is_rewritten_from_either_side():
-    rule = build_seed_column_type_rule({"int64": "int64"}, {"duckdb": {"int64": "bigint"}}, True)
+    rule, _ = build_seed_column_type_rules({"int64": "int64"}, {"duckdb": {"int64": "bigint"}}, True)
     for literal in ("int64", "bigint"):
         assert "'bigint' if target.type == 'duckdb' else 'int64'" in rule.fix(f"  id: {literal}")
 
 
 def test_seed_rule_is_absent_when_literals_agree():
-    assert build_seed_column_type_rule({"int64": "bigint"}, {"duckdb": {"int64": "BIGINT"}}, True) is None
+    assert build_seed_column_type_rules({"int64": "bigint"}, {"duckdb": {"int64": "BIGINT"}}, True) == []
 
 
 def test_missing_seed_column_types_are_inserted():
@@ -87,15 +88,15 @@ def test_decimal_division():
     assert build_decimal_division_rule(False).fix(once) == once
 
 
-def test_type_float_is_left_alone_where_decimal_drops_the_fraction():
+def test_type_float_keeps_its_precision_on_duckdb():
     def fix(targets):
         text = "{{ dbt.type_float() }}"
         for rule in build_jinja_rules("bigquery", targets, True):
             text = rule.fix(text)
         return text
 
-    assert fix(["duckdb"]) == "{{ 'decimal' }}"
-    assert fix(["duckdb", "snowflake"]) == "{{ dbt.type_float() }}"
+    assert fix(["duckdb"]) == "{{ ('double' if target.type == 'duckdb' else dbt.type_float()) }}"
+    assert fix(["snowflake"]) == "{{ dbt.type_float() }}"
 
 
 @pytest.mark.parametrize("value", ["x", "sum(x)", "{{ c }}"])
@@ -107,3 +108,46 @@ def test_migrated_decimal_division_keeps_its_scale(value):
     assert build_decimal_division_rule(coexist=False).fix(sql) == fixed
     assert build_decimal_division_rule(coexist=False).fix(fixed) == fixed
     assert build_decimal_division_rule(coexist=True).fix(sql) == sql
+
+
+PROBED = {"float64": "decimal", "int64": "bigint", "numeric": "numeric", "string": "string"}
+ON_DUCKDB = {"float64": "DOUBLE", "int64": "bigint", "numeric": "numeric(28,6)", "string": "TEXT"}
+
+
+def seed(text, coexist=False):
+    for rule in build_seed_column_type_rules(PROBED, {"duckdb": ON_DUCKDB}, coexist):
+        text = rule.fix(text)
+    return text
+
+
+def test_seed_float_and_decimal_are_not_confused():
+    assert seed("  price: float64") == "  price: DOUBLE"
+    assert seed("  price: decimal") == "  price: numeric(28,6)"
+    assert "else 'float64'" in seed("  price: float64", coexist=True)
+
+
+def test_seed_column_types_on_one_line():
+    fixed = seed("  column_types: {a: string, b: float64, c: numeric, d: date}")
+    assert fixed == '  column_types: {a: TEXT, b: DOUBLE, c: "numeric(28,6)", d: date}'
+    assert seed(fixed) == fixed
+
+
+def test_float_contract_follows_the_casts():
+    types = {"float64": "decimal"}
+    mixed = build_contract_data_type_rule(types, {"duckdb": {"float64": "DOUBLE"}, "postgres": types}, "bigquery", True)
+    fixed = mixed.fix("data_type: float64")
+    assert "'DOUBLE' if target.type == 'duckdb' else 'decimal' if target.type == 'postgres' else 'float64'" in fixed
+
+
+def test_other_contract_types():
+    def fix(text, target="trino", coexist=False):
+        auto, manual = build_other_contract_types_rules("bigquery", [target], coexist)
+        fixed = auto.fix(text)
+        return fixed, len(auto.find(text)), len(manual.find(text)), len(auto.find(fixed))
+
+    assert fix("data_type: datetime") == ('data_type: "TIMESTAMP"', 1, 0, 0)
+    assert fix("data_type: array<string>") == ('data_type: "ARRAY(VARCHAR)"', 1, 0, 0)
+    assert fix("data_type: bignumeric") == ("data_type: bignumeric", 0, 1, 0)
+    for known in ("string", "int64", "date", "timestamp", "json"):
+        assert fix(f"data_type: {known}")[1:3] == (0, 0)
+    assert "target.type == 'trino' else 'datetime'" in fix("data_type: datetime", coexist=True)[0]

@@ -23,6 +23,30 @@ pip install -e ".[dev,adapters]"
 that one: dbt v2 rejects Postgres and Trino. Without the adapters, the tests that need them
 are skipped.
 
+## Add a function or a dialect
+
+A rewrite is written only if its cases returned BigQuery's values on that engine.
+
+1. Add the expression to `conformance/cases.yml`, with the edges where warehouses differ. The
+   table there already has NULLs, a leap day, accents and an empty text.
+2. If dbt's macro and sqlglot are both wrong, add a function to `dbt_portable/dialects/<target>.py`.
+3. Start the engines with `conformance/engines.sh` (Docker, about 4 GB), then:
+
+   ```
+   CONFORMANCE_BQ_PROJECT=<project> python conformance/run.py --bigquery   # new cases: BigQuery's values
+   python conformance/run.py [target ...]                                 # a changed rule: the engines only
+   python conformance/project.py [target ...]                             # examples/fuel, table by table
+   python conformance/project.py --coexist [target ...]                   # the same files on every target
+   ```
+
+   The BigQuery queries read no table. Commit `expected.json` and `evidence.json`.
+4. `BY_HAND`, in `tests/test_conformance.py`, lists what stays manual: changing it is a decision.
+
+A new dialect also needs its entry in `RULES`, and in `ENGINES`, `OUTPUTS` and `TYPES` of
+`conformance/run.py`. Snowflake runs on an emulator, which also accepts BigQuery's SQL: a name
+only BigQuery has goes in `_BIGQUERY_NAMES`, or it would look portable. If Trino stops, it ran out
+of memory: `docker restart dbtp-trino`.
+
 ## Before you push
 
 ```

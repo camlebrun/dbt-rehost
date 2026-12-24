@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dbt_portable.constants import CONFIDENCE_SQLGLOT, SUPPORT_NATIVE
+from dbt_portable.evidence import Verdict
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,8 @@ class Finding:
     #: 1-based; 0 when only the line is known.
     column: int = 0
     end_line: int = 0
+    #: What was executed for this function, per target.
+    evidence: dict[str, Verdict] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -38,3 +41,4 @@ class Match:
     start: int = -1
     end: int = -1
     dialects: tuple[str, ...] = ()
+    evidence: dict[str, Verdict] = field(default_factory=dict)
