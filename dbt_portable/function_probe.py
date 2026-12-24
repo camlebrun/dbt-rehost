@@ -147,13 +147,13 @@ class FunctionProber(Prober):
         # column-list extraction (which locates the `select` keyword itself)
         # unaffected by trailing comment text that has no comma to delimit it.
         content = f"{keyword_blocks}\n\nselect\n    {columns}\n"
-        compiled_sql = compile_probe(self.config, self.PROBE_MODEL_NAME, content, dialect, error_label="functions")
+        probe = compile_probe(self.config, self.PROBE_MODEL_NAME, content, dialect, error_label="functions")
 
-        rendered = self._extract_columns(compiled_sql, dialect)
-        rendered.update(self._extract_keywords(compiled_sql, dialect))
+        rendered = self._extract_columns(probe.sql, dialect)
+        rendered.update(self._extract_keywords(probe.sql, dialect))
         for name, native_sql in SQLGLOT_NATIVE_EQUIVALENTS.items():
             rendered.setdefault(name, {})["sqlglot"] = _sqlglot_transpile(native_sql, dialect)
-        for name, implementation in macro_implementations(self.config, dialect, rendered).items():
+        for name, implementation in macro_implementations(probe.macros, dialect, rendered).items():
             rendered[name]["implementation"] = implementation
         return rendered
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dbt_portable.function_probe import FunctionProber, _sqlglot_transpile
+from dbt_portable.probe_base import Probe
 from dbt_portable.project import ProjectConfig
 
 
@@ -27,7 +28,7 @@ def test_function_prober_extract_columns_and_keywords(tmp_path, monkeypatch):
             for name in KEYWORD_CANDIDATES
         )
         columns = ",\n    ".join(f"RENDERED_{name.upper()} as {name}_col" for name in FUNCTION_CANDIDATES)
-        return f"{keyword_lines}\n\nselect\n    {columns}\n"
+        return Probe(f"{keyword_lines}\n\nselect\n    {columns}\n")
 
     monkeypatch.setattr("dbt_portable.function_probe.compile_probe", _fake_compile_probe)
     prober = FunctionProber(_config(tmp_path), cache_path=tmp_path / "cache.json")

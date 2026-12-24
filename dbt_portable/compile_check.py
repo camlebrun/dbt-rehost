@@ -33,7 +33,7 @@ def compile_check(config: ProjectConfig, rewrites: list[dict[str, str]]) -> list
     content = "select 1\n" + "\n".join(blocks) + "\n"
 
     for dialect in dialects:
-        compiled = compile_probe(config, _PROBE_NAME, content, dialect, error_label="rewrites")
+        compiled = compile_probe(config, _PROBE_NAME, content, dialect, error_label="rewrites").sql
         for i, rewrite in enumerate(rewrites):
             source = next(iter(rewrite))
             m = re.search(rf"/\* REWRITE_START:{i} \*/(.*?)/\* REWRITE_END:{i} \*/", compiled, re.DOTALL)
@@ -46,7 +46,8 @@ def render_calls(config: ProjectConfig, calls: list[str], dialect: str) -> list[
     `dbt compile`. None when that SQL would be read as Jinja once in a model."""
     blocks = [f"/* CALL_START:{i} */{{{{ {call} }}}}/* CALL_END:{i} */" for i, call in enumerate(calls)]
     try:
-        compiled = compile_probe(config, _PROBE_NAME, "select 1\n" + "\n".join(blocks) + "\n", dialect, error_label="macros")
+        content = "select 1\n" + "\n".join(blocks) + "\n"
+        compiled = compile_probe(config, _PROBE_NAME, content, dialect, error_label="macros").sql
     except RuntimeError:
         # A macro can refuse its arguments (`datediff` by isoweek on Postgres): it must not
         # take the others down with it.

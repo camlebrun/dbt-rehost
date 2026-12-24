@@ -10,14 +10,20 @@ since it depends on the target project's own profiles.yml, not a constant.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 
 # No shell=True anywhere in this module — list-args subprocess.run (used
 # below) is the safe form bandit itself recommends over shell invocation.
 import subprocess  # nosec B404
+import tempfile
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import Any, NamedTuple
+
+import yaml
 
 from dbt_portable.constants import CONFIDENCE_COMPILE, CONFIDENCE_RUN
 from dbt_portable.project import ProjectConfig
@@ -32,13 +38,65 @@ def _adapter_version(dialect: str) -> str:
     return "unknown"
 
 
-def compile_probe(
-    config: ProjectConfig, filename_stem: str, content: str, dialect: str, error_label: str
-) -> str:
-    """Write `content` to `models/<filename_stem>.sql`, run `dbt compile --target
-    <name>` for `dialect` (dbt Core only, no `dbt run`/`dbt show`, no warehouse
-    connection), return the compiled SQL, and always clean up the probe file
-    regardless of outcome.
+class Probe(NamedTuple):
+    #: The compiled SQL.
+    sql: str
+    #: The name of every macro dbt knew: its own, the adapter's and the project's.
+    macros: frozenset[str] = frozenset()
+
+
+def run_dbt(config: ProjectConfig, folder: Path, dialect: str, command: list[str]) -> subprocess.CompletedProcess[str]:
+    """Runs dbt on `dialect` in `folder`, a temporary project, with the user's profile."""
+    # No shell=True, args are a fixed list (not a shell string built from
+    # untrusted input) — the target name comes from
+    # ProjectConfig.resolve_target_name (validated against profiles.yml,
+    # not raw CLI/user text) and `command` only holds this package's own
+    # constants. "dbt" is deliberately resolved via PATH, not a hardcoded
+    # absolute path, so this respects whichever venv/adapter set is currently active.
+    return subprocess.run(  # nosec B603 B607
+        [
+            *("dbt", *command, "--target", config.resolve_target_name(dialect), "--project-dir", str(folder)),
+            *("--profiles-dir", str(config.profiles_dir or config.project_dir)),
+            *("--target-path", str(folder / "target"), "--log-path", str(folder / "logs")),
+        ],
+        cwd=folder,
+        # With its usage statistics, dbt writes a `.user.yml` next to the profile.
+        env={**os.environ, "DBT_SEND_ANONYMOUS_USAGE_STATS": "false", "DBT_USE_COLORS": "false", "DBT_LOG_FORMAT": "text"},
+        capture_output=True,
+        text=True,
+    )
+
+
+def _probe_project(config: ProjectConfig, folder: Path) -> None:
+    """A dbt project with the macros of the user's, since they may replace dbt's, and none of its models,
+    sources or seeds: dbt parses them all before it compiles one, and the target may refuse any of them."""
+    path = config.project_dir / "dbt_project.yml"
+    project: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+    name = project.get("name", "dbt_portable_probe")
+    settings: dict[str, Any] = {
+        "name": name,
+        "version": "1.0.0",
+        "profile": config.profile_name,
+        "vars": project.get("vars") or {},
+        "macro-paths": [str(config.project_dir / p) for p in project.get("macro-paths") or ["macros"]],
+    }
+    dispatch = [d for d in project.get("dispatch") or [] if d.get("macro_namespace") == "dbt"]
+    if dispatch:
+        settings["dispatch"] = dispatch
+    if any(set(d.get("search_order") or []) - {name, "dbt"} for d in dispatch):
+        # A package replaces macros of dbt. dbt wants the declared packages to be the installed ones.
+        installed = project.get("packages-install-path") or "dbt_packages"
+        settings["packages-install-path"] = str(config.project_dir / installed)
+        for declared in ("packages.yml", "dependencies.yml"):
+            if (config.project_dir / declared).exists():
+                shutil.copy(config.project_dir / declared, folder / declared)
+    (folder / "dbt_project.yml").write_text(yaml.safe_dump(settings), encoding="utf-8")
+    (folder / "models").mkdir()
+
+
+def compile_probe(config: ProjectConfig, filename_stem: str, content: str, dialect: str, error_label: str) -> Probe:
+    """Compile `content` as a model on `dialect`, in a temporary project (dbt Core only, no `dbt run`/`dbt show`,
+    no warehouse connection). Nothing is written in the user's project.
 
     `--no-populate-cache` skips dbt-core's relation-cache warm-up, which is what
     actually opens a connection at startup for network-backed adapters (Trino,
@@ -47,44 +105,28 @@ def compile_probe(
     this flag, probing a network dialect fails with a connection error even though
     the compile itself needs no warehouse access."""
     target_name = config.resolve_target_name(dialect)
-    repo_root = config.project_dir
-    probe_path = repo_root / "models" / f"{filename_stem}.sql"
-    probe_path.write_text(content, encoding="utf-8")
-    try:
-        # No shell=True, args are a fixed list (not a shell string built from
-        # untrusted input) — target_name comes from
-        # ProjectConfig.resolve_target_name (validated against profiles.yml,
-        # not raw CLI/user text) and filename_stem is always one of this
-        # module's own hardcoded PROBE_MODEL_NAME constants. "dbt" is
-        # deliberately resolved via PATH, not a hardcoded absolute path, so
-        # this respects whichever venv/adapter set is currently active.
-        result = subprocess.run(  # nosec B603 B607
-            ["dbt", "compile", "--target", target_name, "--select", filename_stem, "--no-populate-cache"],
-            cwd=repo_root,
-            capture_output=True,
-            text=True,
-        )
+    with tempfile.TemporaryDirectory() as name:
+        folder = Path(name)
+        _probe_project(config, folder)
+        (folder / "models" / f"{filename_stem}.sql").write_text(content, encoding="utf-8")
+        result = run_dbt(config, folder, dialect, ["compile", "--select", filename_stem, "--no-populate-cache"])
         if result.returncode != 0:
             raise RuntimeError(
                 f"`dbt compile --target {target_name}` (dialect '{dialect}') failed while probing "
                 f"{error_label}:\n{result.stdout}\n{result.stderr}"
             )
-        compiled_matches = list((repo_root / "target" / "compiled").rglob(f"{filename_stem}.sql"))
+        compiled_matches = list((folder / "target" / "compiled").rglob(f"{filename_stem}.sql"))
         if not compiled_matches:
             raise RuntimeError(f"Probe model compiled but no output found under target/compiled/ for {dialect}")
-        return compiled_matches[0].read_text(encoding="utf-8")
-    finally:
-        probe_path.unlink(missing_ok=True)
+        manifest = folder / "target" / "manifest.json"
+        macros = json.loads(manifest.read_text(encoding="utf-8"))["macros"].values() if manifest.exists() else ()
+        return Probe(compiled_matches[0].read_text(encoding="utf-8"), frozenset(m["name"] for m in macros))
 
 
-def macro_implementations(config: ProjectConfig, dialect: str, macros: Iterable[str]) -> dict[str, str]:
-    """Which implementation `adapter.dispatch()` picks for each dbt macro, read from
-    the manifest of the compile that just ran: `<adapter>__<macro>`, or the
-    `default__<macro>` fallback, which can compile and still not suit the adapter."""
-    manifest = config.project_dir / "target" / "manifest.json"
-    if not manifest.exists():
-        return {}
-    known = {m["name"] for m in json.loads(manifest.read_text(encoding="utf-8")).get("macros", {}).values()}
+def macro_implementations(known: frozenset[str], dialect: str, macros: Iterable[str]) -> dict[str, str]:
+    """Which implementation `adapter.dispatch()` picks for each dbt macro, among those `known` to the compile
+    that just ran: `<adapter>__<macro>`, or the `default__<macro>` fallback, which can compile and still not
+    suit the adapter."""
     found = {}
     for macro in macros:
         for candidate in (f"{dialect}__{macro}", f"default__{macro}"):

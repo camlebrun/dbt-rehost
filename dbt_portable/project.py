@@ -39,6 +39,8 @@ class ProjectConfig:
     connectors: dict[str, str] = field(default_factory=dict)
     #: Python files registering the project's own rules (see registry.py).
     rule_files: tuple[Path, ...] = ()
+    #: Where profiles.yml was found. None when the configuration wasn't loaded from files.
+    profiles_dir: Path | None = None
 
     def resolve_target_name(self, dialect: str) -> str:
         """First profiles.yml output whose `type:` matches `dialect` — the
@@ -156,4 +158,5 @@ def load_project_config(project_dir: Path) -> ProjectConfig:
         profile_outputs=outputs,
         connectors=connectors,
         rule_files=rule_files,
+        profiles_dir=profiles_path.parent,
     )

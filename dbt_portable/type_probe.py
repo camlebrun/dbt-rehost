@@ -46,7 +46,7 @@ class TypeProber(Prober):
         )
         compiled_sql = compile_probe(
             self.config, self.PROBE_MODEL_NAME, f"select\n    {columns}\n", dialect, error_label="types"
-        )
+        ).sql
 
         types: dict[str, str] = {}
         for name in CAST_TYPE_CANDIDATES:

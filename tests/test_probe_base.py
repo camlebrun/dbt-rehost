@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -87,49 +88,39 @@ def test_prober_trino_without_connector_raises(tmp_path, monkeypatch):
         prober.get("trino")
 
 
-def test_compile_probe_writes_and_cleans_up_probe_file(tmp_path, monkeypatch):
-    (tmp_path / "models").mkdir()
-    (tmp_path / "target" / "compiled").mkdir(parents=True)
-    compiled_output = tmp_path / "target" / "compiled" / "probe.sql"
-    compiled_output.write_text("select 1 as x", encoding="utf-8")
+def _fake_dbt(commands, returncode=0):
+    """dbt that writes what it was asked to compile, without being started."""
 
-    def _fake_run(cmd, cwd, capture_output, text):
-        # simulate dbt compile succeeding without actually invoking dbt
-        return subprocess.CompletedProcess(cmd, returncode=0, stdout="", stderr="")
+    def _run(cmd, cwd, **kwargs):
+        commands.append(cmd)
+        if returncode == 0:
+            compiled = Path(cmd[cmd.index("--target-path") + 1]) / "compiled"
+            compiled.mkdir(parents=True)
+            (compiled / "probe.sql").write_text((Path(cwd) / "models" / "probe.sql").read_text(encoding="utf-8"))
+        return subprocess.CompletedProcess(cmd, returncode=returncode, stdout="out", stderr="err")
 
-    monkeypatch.setattr(subprocess, "run", _fake_run)
-    config = _config(tmp_path)
-    result = compile_probe(config, "probe", "select 1", "duckdb", error_label="test")
-    assert result == "select 1 as x"
-    assert not (tmp_path / "models" / "probe.sql").exists()
+    return _run
+
+
+def test_compile_probe_gives_the_sql_and_leaves_nothing(tmp_path, monkeypatch):
+    commands: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "run", _fake_dbt(commands))
+    assert compile_probe(_config(tmp_path), "probe", "select 1 as x", "duckdb", error_label="test").sql == "select 1 as x"
+    assert list(tmp_path.iterdir()) == []
+    assert not Path(commands[0][commands[0].index("--project-dir") + 1]).exists()
 
 
 def test_compile_probe_raises_on_dbt_failure(tmp_path, monkeypatch):
-    (tmp_path / "models").mkdir()
-
-    def _fake_run(cmd, cwd, capture_output, text):
-        return subprocess.CompletedProcess(cmd, returncode=1, stdout="out", stderr="err")
-
-    monkeypatch.setattr(subprocess, "run", _fake_run)
-    config = _config(tmp_path)
+    monkeypatch.setattr(subprocess, "run", _fake_dbt([], returncode=1))
     with pytest.raises(RuntimeError, match="dbt compile"):
-        compile_probe(config, "probe", "select 1", "duckdb", error_label="test")
-    assert not (tmp_path / "models" / "probe.sql").exists()
+        compile_probe(_config(tmp_path), "probe", "select 1", "duckdb", error_label="test")
+    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.parametrize("dialect", ["bigquery", "snowflake", "trino", "duckdb", "postgres", "clickhouse"])
 def test_compile_probe_always_skips_cache_population(tmp_path, monkeypatch, dialect):
-    (tmp_path / "models").mkdir()
-    compiled = tmp_path / "target" / "compiled"
-    compiled.mkdir(parents=True)
-    (compiled / "probe.sql").write_text("select 1", encoding="utf-8")
     commands: list[list[str]] = []
-
-    def _fake_run(cmd, **kwargs):
-        commands.append(cmd)
-        return subprocess.CompletedProcess(cmd, returncode=0, stdout="", stderr="")
-
-    monkeypatch.setattr(subprocess, "run", _fake_run)
+    monkeypatch.setattr(subprocess, "run", _fake_dbt(commands))
     config = ProjectConfig(project_dir=tmp_path, profile_name="p", profile_outputs={"dev": {"type": dialect}})
     compile_probe(config, "probe", "select 1", dialect, error_label="test")
     assert "--no-populate-cache" in commands[0]
