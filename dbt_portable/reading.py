@@ -122,6 +122,8 @@ def never_executed(written: exp.Expr | None, source: str, target: str, evidence:
     known = executed().get(f"{source} -> {target}")
     if known is None or written is None or executed_key(written) in known:
         return None
+    if isinstance(written, exp.Cast) and "__jinja_" in written.to.sql(source):
+        return None  # `cast(a as {{ dbt.type_string() }})`: dbt gives the type
     key = function_key(_in_bigquery(written))
     if key and all((v := evidence(d, key)) and v.step is not None for d in (source, target)):
         return None  # the same as a BigQuery function on both sides
