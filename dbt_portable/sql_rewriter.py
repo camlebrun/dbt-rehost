@@ -3,7 +3,8 @@
 For each expression, in this order and without skipping a step:
   1. the dbt cross-database macro, if its arguments map safely and it does the right
      thing on every dialect involved;
-  2. sqlglot's translation, only once it has compiled on every dialect;
+  2. sqlglot's translation, only once it has compiled on every dialect. Where a macro
+     exists but isn't safe, only the cases native.py allows;
   3. a hand-written rewrite, only with evidence from a real execution (hardcoded.py);
   4. a strategy registered by the project (registry.py), once it has compiled too.
 Otherwise it is only reported.
@@ -40,6 +41,7 @@ from dbt_portable.constants import (
 from dbt_portable.findings import Match
 from dbt_portable.hardcoded import hardcoded
 from dbt_portable.jinja_mask import MaskedSql, inside_spans, target_guarded_spans
+from dbt_portable.native import Native, native, proposal
 from dbt_portable.rules_base import Rule, Strategy
 from dbt_portable.sql_detector import Problem, SqlDetector, expression_spans, generate, parse
 
@@ -55,6 +57,23 @@ _ABSTRACT_TYPES = {
     exp.DType.VARCHAR: "string",
 }
 _PLACEHOLDER = re.compile(r"(__jinja_\d+__)")
+_OVER = re.compile(r"\s*over\b", re.IGNORECASE)
+_PLAIN_NAME = re.compile(r"[A-Za-z_]\w*")
+#: Can't be a name without quotes on at least one dialect, though sqlglot reads them as one.
+_RESERVED = frozenset(
+    """
+    account all analyse analyze and any array as asc asymmetric at authorization between both by case cast
+    check collate column connection constraint create cross cube current current_date current_time
+    current_timestamp current_user database default deferrable delete desc distinct do drop else end except
+    exists extract false fetch following for foreign from full grant group grouping groups gscluster having if
+    ilike in increment initially inner insert intersect interval into is issue join lateral leading left like
+    limit localtime localtimestamp merge minus natural new no not null of offset on only or order organization
+    outer over partition placing prepare primary proto qualify range recursive references regexp respect
+    returning revoke right rlike rollup row rows sample schema select session_user set skip some start struct
+    symmetric table tablesample then to trailing treat trigger true try_cast type unbounded union unique
+    unnest update user using value values variadic view when whenever where window with within
+    """.split()  # noqa: SIM905
+)
 #: Written only after `compile_check` accepted them.
 _COMPILED_FIRST = (SUPPORT_SQLGLOT_FALLBACK, SUPPORT_REGISTERED)
 
@@ -207,6 +226,8 @@ class SqlRewriter(Rule):
             return [_Found(0, 0, "file not checked", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(self.targets))]
 
         guarded = target_guarded_spans(rendering.masked.original)
+        for start, end in guarded:  # already dispatched: one opaque value for what encloses it
+            rendering.add(rendering.masked.masked_offset(start), rendering.masked.masked_offset(end), None, None)
         found: list[_Found] = []
 
         def _register(start: int, end: int, result: _Result | None) -> None:
@@ -230,7 +251,8 @@ class SqlRewriter(Rule):
         # Innermost first: what was already handled is a placeholder in the call
         # enclosing it, so each problem is reported once, where it is.
         for start, end, name in sorted(expression_spans(tokens, text, self.source), key=lambda s: s[1] - s[0]):
-            _register(start, end, self._check_expression(rendering.fragment(start, end), name, rendering))
+            windowed = bool(_OVER.match(text, end))
+            _register(start, end, self._check_expression(rendering.fragment(start, end), name, rendering, windowed))
         return sorted(found, key=lambda f: (f.start, f.end))
 
     def _check_quotes(
@@ -241,6 +263,8 @@ class SqlRewriter(Rule):
         foreign_strings = tuple(t for t, d in self._detectors.items() if quote in d.foreign_string_quotes)
         if token.token_type is TokenType.IDENTIFIER and foreign_names:
             kind = f"{quote}identifier{quote}"
+            if self._needs_no_quotes(token.text):
+                return kind, "", SUPPORT_NATIVE, CONFIDENCE_SQLGLOT, Piece(token.text), foreign_names
             if "." in token.text or "__jinja_" in token.text:
                 advice = "quote each part of the name on its own with adapter.quote()"
                 return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, foreign_names
@@ -263,8 +287,31 @@ class SqlRewriter(Rule):
             return kind, "", SUPPORT_NATIVE, macro.confidence, Piece(f"'{escaped}'"), foreign_strings
         return None
 
+    def _needs_no_quotes(self, name: str) -> bool:
+        """Whether `name` is the same column without quotes. Not from a dialect where
+        quotes decide of the case."""
+        return (
+            self.source in ("bigquery", "duckdb")
+            and bool(_PLAIN_NAME.fullmatch(name))
+            and "__jinja_" not in name
+            and name.lower() not in _RESERVED
+            and all(sqlglot.tokenize(name, read=d)[0].token_type is TokenType.VAR for d in (self.source, *self.targets))
+        )
+
+    def _advice(self, problem: Problem, target: str, windowed: bool) -> str:
+        """`migrate` leaves dbt macros behind, so it doesn't suggest any."""
+        if self.coexist:
+            return problem.advice(target)
+        direct = self._native(problem, target, windowed)
+        return direct.sql if direct else proposal(problem.node, target)
+
+    def _native(self, problem: Problem, target: str, windowed: bool) -> Native | None:
+        if problem.node is None:
+            return None
+        return native(problem.node, self._trusted_translation(problem, target), self.source, target, windowed)
+
     def _check_expression(
-        self, fragment: str, name: str, rendering: _Rendering
+        self, fragment: str, name: str, rendering: _Rendering, windowed: bool = False
     ) -> _Result | None:
         problems = {t: p for t, d in self._detectors.items() if (p := d.check(fragment, name))}
         if not problems:
@@ -285,17 +332,17 @@ class SqlRewriter(Rule):
                 manual = True
 
         # 2. sqlglot, 3. hand-written, 4. registered: every target that needs a rewrite
-        # must get one. With a macro a human has to apply, only what the project
-        # registered itself may replace it.
+        # must get one. With a macro a human has to apply, only what native.py allows or
+        # the project registered may replace it.
         variants: Variants = {self.source: fragment}
         supports, tiers = set(), set()
         for t, p in problems.items():
-            version = self._version(p, t, registered_only=manual) if writable else None
+            version = self._version(p, t, manual, windowed) if writable else None
             if version is None:
                 if manual and problem.macro:
                     tier = self._macro(problem.macro).confidence
-                    return problem.kind, problem.advice(target), SUPPORT_MANUAL, tier, None, tuple(problems)
-                advice = p.advice(t)
+                    return problem.kind, self._advice(p, t, windowed), SUPPORT_MANUAL, tier, None, tuple(problems)
+                advice = self._advice(p, t, windowed)
                 if isinstance(p.node, exp.TryCast):
                     advice = f"{t} has no cast that returns NULL on failure, rewrite by hand"
                 return problem.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(problems)
@@ -307,10 +354,14 @@ class SqlRewriter(Rule):
         confidence = min(tiers, key=CONFIDENCE_ORDER.index)
         return problem.kind, "", support, confidence, Piece(fragment, variants), tuple(problems)
 
-    def _version(self, problem: Problem, target: str, registered_only: bool) -> tuple[str, str, str] | None:
+    def _version(self, problem: Problem, target: str, manual: bool, windowed: bool) -> tuple[str, str, str] | None:
         """(SQL for `target`, support, confidence), from the first step that has one."""
-        if not registered_only:
-            translated = self._trusted_translation(problem, target)
+        translated = self._trusted_translation(problem, target)
+        direct = self._native(problem, target, windowed)
+        if direct and direct.writable:
+            return direct.sql, SUPPORT_SQLGLOT_FALLBACK, CONFIDENCE_SQLGLOT
+        # `direct` without evidence: sqlglot's own version is known to differ, a human decides.
+        if not manual and direct is None:
             if translated is not None:
                 return translated, SUPPORT_SQLGLOT_FALLBACK, CONFIDENCE_SQLGLOT
             by_hand = hardcoded(problem.node, target)
@@ -366,7 +417,8 @@ class SqlRewriter(Rule):
             if not isinstance(unit, exp.Var):
                 return None
             part = _jinja_string(unit.name.lower())
-            if isinstance(node, (exp.DateDiff, exp.DatetimeDiff, exp.TimestampDiff)):
+            whole_units = isinstance(node, exp.TimestampDiff) and self.source == "bigquery"  # see native.py
+            if isinstance(node, (exp.DateDiff, exp.DatetimeDiff, exp.TimestampDiff)) and not whole_units:
                 # sqlglot's node is `this - expression`, dbt's macro is (from, to).
                 return "datediff", f"dbt.datediff({_arg(node.expression)}, {_arg(node.this)}, {part})"
             if isinstance(node, (exp.DateAdd, exp.DateSub)):

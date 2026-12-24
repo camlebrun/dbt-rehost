@@ -177,12 +177,24 @@ def test_verify_fails_until_verified_then_on_drift(bigquery_project, monkeypatch
     assert "+select 2" in capsys.readouterr().out
 
 
+def test_one_model_by_name(bigquery_project, capsys):
+    models = bigquery_project / "models"
+    for name in ("a", "orders"):
+        (models / f"{name}.sql").write_text("select if(a, b, c)\n", encoding="utf-8")
+    assert run(bigquery_project, "migrate", "--target", "duckdb", "--yes", "--model", "orders") == 0
+    assert "if(a, b, c)" in (models / "a.sql").read_text(encoding="utf-8")
+    assert "CASE WHEN" in (models / "orders.sql").read_text(encoding="utf-8")
+    assert run(bigquery_project, "migrate", "--target", "duckdb", "--dry-run", "-m", "order") != 0
+    output = capsys.readouterr()
+    assert "Did you mean: orders" in " ".join((output.out + output.err).split())
+
+
 @pytest.mark.parametrize(("mode", "applied"), [("--dry-run", False), ("--yes", True)])
 def test_rewrites_can_write_a_report(bigquery_project, mode, applied):
     import json
 
     model = bigquery_project / "models" / "a.sql"
-    model.write_text("select\n  cast(x as string),\n  if(a, b, c), date_trunc(d, month)\n", encoding="utf-8")
+    model.write_text("select\n  cast(x as string),\n  if(a, b, c), date_trunc(d, week(friday))\n", encoding="utf-8")
     before = model.read_text(encoding="utf-8")
     out = bigquery_project / "out" / "report.md"
     assert run(bigquery_project, "migrate", "--target", "duckdb", mode, "--report", str(out)) == 0

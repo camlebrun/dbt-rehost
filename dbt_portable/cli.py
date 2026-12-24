@@ -31,6 +31,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import difflib
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -78,6 +79,19 @@ def resolve_targets(config: ProjectConfig, source: str, targets: list[str] | Non
             "dialect the project is written in."
         )
     return resolved
+
+
+def model_paths(config: ProjectConfig, names: list[str]) -> list[Path]:
+    """The files of these models: `<name>.sql`, and `<name>.yml` if it has its own."""
+    files = sorted((config.project_dir / "models").rglob("*"))
+    known = sorted({f.stem for f in files if f.suffix == ".sql"})
+    paths = []
+    for name in (n.removesuffix(".sql") for n in names):
+        if name not in known:
+            close = difflib.get_close_matches(name, known, n=3) or known[:10]
+            raise ProjectConfigError(f"No model named '{name}' in models/. Did you mean: {', '.join(close) or 'none found'}?")
+        paths += [f for f in files if f.stem.removeprefix("_") == name and f.suffix in (".sql", ".yml", ".yaml")]
+    return paths
 
 
 def _checks_contracts(source: str, targets: list[str]) -> bool:
@@ -384,6 +398,14 @@ def _add_paths_argument(parser: argparse.ArgumentParser) -> None:
         nargs="*",
         help="Specific .sql/.yml files or directories (default: the whole project)",
     )
+    parser.add_argument(
+        "-m",
+        "--model",
+        action="append",
+        dest="models",
+        metavar="NAME",
+        help="Only this model, by name (fct_orders). Repeat it for several",
+    )
 
 
 def _add_write_arguments(parser: argparse.ArgumentParser) -> None:
@@ -591,7 +613,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command in ("analyze", "coexist", "migrate", "diff", "rules"):
             load_rule_files(config.rule_files)
         if args.command in ("analyze", "coexist", "migrate", "diff"):
-            source, paths = args.dialect_input, args.paths or None
+            source = args.dialect_input
+            paths = [*args.paths, *model_paths(config, args.models or [])] or None
             requested = [args.target] if args.command == "migrate" else args.targets
             targets = resolve_targets(config, source, requested)
             if args.command == "analyze":

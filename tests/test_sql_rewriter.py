@@ -125,7 +125,7 @@ def test_lowercase_identifier_is_not_quoted_for_snowflake():
     assert fix("`TYPE`", targets=["snowflake"]) == "{{ adapter.quote('TYPE') }}"
 
 
-@pytest.mark.parametrize("sql", ["parse_date({{ fmt }}, d)", "parse_date(f, d)", "my_udf(a)", "date_trunc(d, month)"])
+@pytest.mark.parametrize("sql", ["parse_date({{ fmt }}, d)", "parse_date(f, d)", "my_udf(a)", "date_trunc(d, week(friday))"])
 def test_what_cannot_be_checked_is_left_alone(sql):
     assert fix(sql) == sql
 
