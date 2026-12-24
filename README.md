@@ -83,6 +83,7 @@ Every command accepts `--project-dir` (default: the current directory), and `--h
 | `coexist` | Rewrite for the source and every target. Needs `--dry-run` or `--yes` |
 | `migrate --target X` | Rewrite for one dialect. Needs `--dry-run` or `--yes` |
 | `diff --out F` | Write what `coexist` would change to a Markdown file (`--mode migrate` for the other) |
+| `types` | Read the types of the columns in the source database. Fewer lines are left to you: [see below](#types-of-the-columns) |
 | `verify` | Fail if the compiled SQL of a dialect changed since `verify --update`. Made for CI |
 | `rules list` | List every rule, built-in and yours |
 | `doctor` | Check the adapters and profiles |
@@ -219,7 +220,7 @@ The 20 pairs between the five other dialects are executed too: the SQL runs on t
 converted, then runs on the target, and the values are compared. Each cell gives the share, in %,
 that is right without hand work: on the SQL this tool writes, then on the SQL people write there.
 
-With the types of the columns, that `dbt docs generate` puts in `target/catalog.json`:
+With the [types of the columns](#types-of-the-columns):
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
@@ -245,6 +246,29 @@ tolerance of one millionth: `n / 3.0` has 6 decimals on Trino and 16 on Postgres
 Between these five dialects, a function that was never executed for the pair is reported and left
 as it is: `never executed from duckdb to postgres`. Adding a case to `conformance/natural.yml`, and
 measuring it, is enough for it to be written.
+
+### Types of the columns
+
+Many rewrites depend on a type: `date_trunc('month', d)` isn't written the same for a date and a timestamp.
+Ask the source database for them, once, while your models are still built there:
+
+```bash
+dbt-portable types --dialect-input duckdb                 # every model
+dbt-portable types --dialect-input duckdb -m fct_orders   # one model, with the type of each column
+```
+
+It describes the inputs, the CTEs and the result of each model, with queries that return no row, and writes
+`.dbt_portable/types.json`. `analyze` and `migrate` then use it without a connection. The file holds names of
+columns and their types, never data: look at it before you commit it.
+
+A type is **unknown** rather than guessed, and the line is left to you, when:
+
+- a name has two types in the same model, such as a `station_id` read as a text and given back as an integer;
+- the model or one of its macros changed since: run `types` again;
+- the source is Snowflake and the column is a number: the connector doesn't say if it has decimals.
+
+Tried on DuckDB, Postgres, ClickHouse, Trino and a Snowflake emulator, **not on BigQuery yet**. Without this file,
+`target/catalog.json` is used, if `dbt docs generate` wrote one.
 
 What stays with you, even with the types:
 

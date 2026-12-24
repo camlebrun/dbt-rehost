@@ -1,7 +1,7 @@
 # How dbt-portable works
 
 The [C4 model](https://c4model.com), from the outside in: who uses the tool, what it is made of, what is in
-the main part, then what happens during a `migrate`. Dashed boxes and arrows are specified, not built.
+the main part, then what happens during a `migrate`.
 
 How a rewrite is chosen is in [arbitration.md](arbitration.md), and what was tested in
 [verification.md](verification.md).
@@ -24,10 +24,10 @@ flowchart TB
     user -->|"dbt build, after the migration"| target
     parity -->|"compares"| source
     parity -->|"compares"| target
-    tool -.->|"types of the columns, never the rows"| source
+    tool -->|"types: only the types of the columns"| source
 ```
 
-`analyze` and `migrate` need no connection. The tool never runs a model and never compares data.
+`analyze` and `migrate` need no connection. `types` does, and reads no row. The tool never runs a model and never compares data.
 
 ## 2. Containers
 
@@ -50,7 +50,7 @@ flowchart TB
     dbt["<b>dbt Core v1</b>"]
     project[("<b>dbt project</b>")]
     report["<b>Report</b><br/>Markdown and JSON"]
-    types[("<b>types.json</b><br/>specified, not built")]
+    types[("<b>types.json</b><br/>in the dbt project, written by the command types")]
 
     user --> cli
     cli --> engine
@@ -61,9 +61,7 @@ flowchart TB
     engine -->|"dbt compile, as a subprocess"| dbt
     conformance -->|"same SQL on both sides"| engines
     conformance -->|"writes, never by hand"| proofs
-    types -.-> engine
-
-    style types stroke-dasharray: 5 5
+    engine -->|"writes once, then reads"| types
 ```
 
 The proofs are the heart of the tool. They are measured before a release and shipped in the package, so a
@@ -86,6 +84,7 @@ flowchart TB
         dialects["<b>Hand-written rewrites</b><br/>dialects/*.py"]
         evidence["<b>Evidence</b><br/>evidence.py"]
         catalog["<b>Types of the columns</b><br/>catalog.py"]
+        warehouse["<b>Types read in the source</b><br/>warehouse_types.py"]
         probes["<b>dbt probes</b><br/>compile_check.py, probe_base.py,<br/>type_probe.py, function_probe.py"]
     end
 
@@ -103,6 +102,8 @@ flowchart TB
     rewriter --> evidence
     chain --> evidence
     registry --> catalog
+    registry --> warehouse
+    cli -->|"types"| warehouse
     rewriter --> probes
     yaml --> probes
 ```
@@ -156,6 +157,7 @@ report gives them a lower confidence, see [the README](../README.md#reading-the-
 
 ## Good to know
 
+- For the type of a column: `types.json`, for that very model. Without it, the catalog, for the whole project.
 - To compile, the tool writes a temporary model in `models/`, then removes it.
 - `analyze` doesn't compile the translations: it says `if_it_compiles`.
 - `verify` compiles the project's own models. It needs a connection if one of them queries the warehouse.

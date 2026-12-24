@@ -3,6 +3,41 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-24: types read in the source database
+
+OpenSpec change: `types-from-the-source`, tasks 2.1b to 2.3. `examples/fuel` built on each engine, then
+`dbt-portable types`. The 110 columns of the models are compared with the types of their tables:
+
+| Source | Same | Unknown | Wrong |
+|---|---|---|---|
+| DuckDB, Postgres, Trino | 104 | 6 | **0** |
+| ClickHouse | 103 | 7 | **0** |
+| Snowflake (emulator) | 70 | 40 | **0** |
+
+Unknown: a name with two types in one model, and on Snowflake every number. What is left by hand, `analyze`,
+without any type then with this file:
+
+| From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|
+| ClickHouse | – | 23 → 16 | 24 → 16 | 27 → 16 | 29 → 17 |
+| DuckDB | 11 → 5 | – | 13 → 8 | 14 → 8 | 20 → 9 |
+| Postgres | 25 → 11 | 21 → 10 | – | 24 → 11 | 27 → 12 |
+| Snowflake | 19 → 12 | 16 → 10 | 16 → 9 | – | 22 → 14 |
+| Trino | 21 → 10 | 24 → 11 | 22 → 10 | 19 → 11 | – |
+
+**Values.** From DuckDB to Postgres, ClickHouse and Trino, converted with these types and built: the 11 models
+hold DuckDB's values. The models with a line left by hand (3 or 5), and `stg_fuel__stations`, were replaced by
+their version converted from BigQuery, so their own conversion from DuckDB is **not** proven by this.
+
+**From BigQuery**, `conformance/project.py`: same values on the five engines, 100 % automatic, as before.
+
+Not tested, and known:
+
+- BigQuery as the source: nothing was run there.
+- A real Snowflake account. `describe result` would give the decimals, but the emulator refuses it.
+- `regexp_replace(a, b, c, 'g')` from DuckDB to ClickHouse is not reported, and ClickHouse refuses it: the build
+  fails, no value is wrong. It was there before, with or without types.
+
 ## 2026-12-24: files with Jinja in a string, and numbers read as timestamps
 
 OpenSpec change: `types-from-the-source`, section 1.
