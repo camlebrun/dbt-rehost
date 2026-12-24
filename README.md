@@ -210,6 +210,8 @@ are compared. A function counts once every one of its cases gives the same value
 `migrate`, then with `coexist`, and built on each engine, with the same tables as on BigQuery. The rest stays with
 you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUMERIC`.
 
+[What was tested before each merge](docs/verification.md), and what wasn't.
+
 ## From another source than BigQuery
 
 The 20 pairs between the five other dialects are executed too: the SQL runs on the source, is
