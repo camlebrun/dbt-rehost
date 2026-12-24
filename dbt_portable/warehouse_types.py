@@ -286,7 +286,7 @@ def read(config: ProjectConfig, dialect: str, models: list[str] | None = None) -
             path = Path(node["original_file_path"]).as_posix()
             asked = queries(node["compiled_code"], dialect)
             if asked is None:
-                outcome.failures[path] = "sqlglot could not read its compiled SQL"
+                outcome.failures[path] = f"its compiled SQL can't be read as {dialect}"
                 continue
             # An ephemeral model has no relation: it is a CTE of the compiled SQL.
             parents = [nodes[n] for n in node["depends_on"]["nodes"] if nodes.get(n, {}).get("relation_name")]
@@ -311,7 +311,8 @@ def read(config: ProjectConfig, dialect: str, models: list[str] | None = None) -
         outcome.models[path]["columns"] = {name: sorted(types[name]) for name in sorted(types)}
     for path in outcome.failures:
         outcome.models.pop(path, None)
-    _save(config.project_dir, dialect, outcome, keep_others=bool(models))
+    if outcome.models:
+        _save(config.project_dir, dialect, outcome, keep_others=bool(models))
     return outcome
 
 

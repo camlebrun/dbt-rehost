@@ -222,6 +222,15 @@ def cmd_verify(config: ProjectConfig, dialects: list[str] | None, update: bool) 
 def cmd_types(config: ProjectConfig, source: str, models: list[str] | None) -> int:
     console = Console()
     outcome = warehouse_types.read(config, source, models)
+    if not outcome.models:
+        for path, reason in sorted(outcome.failures.items()):
+            console.print(f"[yellow]![/yellow] {escape(path)}: {escape(reason)}")
+        console.print(
+            f"[red]No type was read[/red], and nothing was written. Check that:\n"
+            f"  - the project is written in {source}: --dialect-input is the dialect of its SQL today, not the one you go to;\n"
+            f"  - its models are built there: dbt build --target {config.resolve_target_name(source)}"
+        )
+        return 1
     table = Table(title=f"Types read in {source}", show_lines=bool(models))
     table.add_column("Model", style="cyan", overflow="fold")
     if models:

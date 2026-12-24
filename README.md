@@ -257,6 +257,8 @@ dbt-portable types --dialect-input duckdb                 # every model
 dbt-portable types --dialect-input duckdb -m fct_orders   # one model, with the type of each column
 ```
 
+`--dialect-input` is the dialect the project is written in **today** (default: `bigquery`), not the one you go to.
+
 It describes the inputs, the CTEs and the result of each model, with queries that return no row, and writes
 `.dbt_portable/types.json`. `analyze` and `migrate` then use it without a connection. The file holds names of
 columns and their types, never data: look at it before you commit it.

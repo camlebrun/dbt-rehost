@@ -11,6 +11,7 @@ import pytest
 
 from dbt_portable import warehouse_types
 from dbt_portable.catalog import kind
+from dbt_portable.cli import main
 from dbt_portable.project import load_project_config
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
@@ -148,3 +149,15 @@ def test_a_database_out_of_reach_is_an_error(project):
     profiles.write_text(profiles.read_text().replace("db.duckdb", "missing/db.duckdb"))
     with pytest.raises(RuntimeError, match="dbt compile"):
         warehouse_types.read(load_project_config(project), "duckdb")
+
+
+def test_a_project_written_in_another_dialect_is_said(project, capsys):
+    """BigQuery's SQL read as DuckDB, and nothing built: the command says what to check, and writes nothing."""
+    for model in (project / "models").glob("*.sql"):
+        model.unlink()
+    (project / "models" / "stg.sql").write_text("select `status` from {{ ref('raw') }}")
+    (project / "models" / "raw.sql").write_text("select r'a' as `status`")
+    assert main(["--project-dir", str(project), "types", "--dialect-input", "duckdb"]) == 1
+    shown = " ".join(capsys.readouterr().out.split())
+    assert "can't be read as duckdb" in shown and "dialect of its SQL today" in shown and "dbt build --target dev" in shown
+    assert not (project / warehouse_types.TYPES_FILE).exists()
