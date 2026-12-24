@@ -24,3 +24,8 @@ bring Trino from 92.9 % above 95 %.
 - [ ] 4.1 Ask, then execute the five directions towards BigQuery
 - [ ] 4.2 Report there what was never executed
 - [ ] 4.3 95 % there too, on the cases and on the project
+
+## 5. The promise
+
+- [ ] 5.1 README: the promise, the directions it covers, and what it doesn't (Snowflake is an emulator)
+- [ ] 5.2 Red: a listed direction under 95 % fails the suite

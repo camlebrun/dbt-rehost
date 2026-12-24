@@ -29,6 +29,11 @@ Anything else (`select *`, `distinct`, an alias used in the condition) stays man
    published next to it: the project decides of them, not the tool.
 5. **QUALIFY**: the simple case is rewritten, once executed on Postgres and Trino.
 
+6. **95 % is a product promise**, so it says what it covers: between the directions listed as proven, with
+   the types of the catalog, at least 95 % of the SQL expressions of the reference project and of the
+   cases need nothing by hand, and the rest is reported. A direction under 95 % isn't listed. For
+   another project the tool doesn't promise a rate, it measures it before anything is written.
+
 A finding never leaves the count by being hidden: what is no longer reported has to be proven right.
 
 ## Risks / Trade-offs

@@ -28,3 +28,14 @@ The system SHALL execute on BigQuery the SQL converted from each of the five oth
 #### Scenario: A function without a case
 - **WHEN** a DuckDB model goes to BigQuery with a function that no case has
 - **THEN** it is reported as never executed
+
+### Requirement: The promise of 95 % only covers what is proven
+The README SHALL list the directions the promise covers, and a test SHALL fail when a listed direction is under 95 % on the cases or on the reference project. `analyze` SHALL give the rate of the user's own project, per target, before anything is written.
+
+#### Scenario: A direction falls under 95 %
+- **WHEN** new cases bring Trino to 94 %
+- **THEN** the test fails until the cases are proven or the direction leaves the list
+
+#### Scenario: A project unlike the reference
+- **WHEN** a user analyzes a project where 88 % of the expressions need nothing by hand
+- **THEN** `analyze` says 88 %, and lists the rest with the reason
