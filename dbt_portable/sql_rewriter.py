@@ -42,13 +42,17 @@ from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, V
 from dbt_portable.findings import Match
 from dbt_portable.jinja_mask import MaskedSql, inside_spans, target_guarded_spans
 from dbt_portable.proposal import proposal
+from dbt_portable.reading import Difference, difference
 from dbt_portable.rules_base import Rule, Strategy
 from dbt_portable.sql_detector import (
     CONDITION,
     DIVISION,
+    NO_EQUIVALENT,
+    SUBTRACTION,
     Problem,
     SqlDetector,
     condition_spans,
+    date_subtraction_spans,
     division_spans,
     expression_spans,
     generate,
@@ -278,11 +282,14 @@ class SqlRewriter(Rule):
         # enclosing it, so each problem is reported once, where it is.
         calls = list(expression_spans(tokens, text, self.source))
         windows = [(start, end, "") for start, end in window_spans(tokens, calls)]
-        columns = []
-        if self.source == "bigquery":  # only what was executed says how these differ
-            columns = [*division_spans(tokens, [w[:2] for w in windows]), *condition_spans(tokens, text, self.source)]
+        columns = [*division_spans(tokens, [w[:2] for w in windows]), *condition_spans(tokens, text, self.source)]
+        if self.source != "bigquery":  # `select regexp_like(a, 'x')`: a condition, already checked as a call
+            called = {(start, end) for start, end, _ in calls}
+            columns = [c for c in columns if c[:2] not in called]
+            columns += date_subtraction_spans(tokens, text, calls, self.source)
+            found += self._arrows(tokens, calls, rendering)
         spans = sorted([*calls, *windows, *columns], key=lambda s: s[1] - s[0])
-        fused = _fused(spans, text) if self.source == "bigquery" else set()
+        fused = _fused(spans, text)
         for start, end, name in spans:
             if (start, end) in fused:
                 continue
@@ -291,9 +298,22 @@ class SqlRewriter(Rule):
                 continue
             windowed = bool(_OVER.match(text, end))
             fragment = rendering.fragment(start, end)
-            result = self._check_expression(fragment, name, rendering, windowed)
+            result = self._check_expression(fragment, name, rendering, windowed, text[start:end])
             _register(start, end, result, self._verdicts(fragment, windowed) if result else None)
         return sorted(found, key=lambda f: (f.start, f.end))
+
+    def _arrows(self, tokens: list[Token], calls: list[tuple[int, int, str]], rendering: _Rendering) -> list[_Found]:
+        """`j -> '$.a'`: an operator, so no call to check. Inside a call, it is checked with it."""
+        targets = tuple(t for t in self.targets if (self.source, t) != ("postgres", "duckdb"))
+        advice = f"{', '.join(targets)} doesn't read JSON with this operator as {self.source} does: use its JSON function"
+        found = []
+        for token in tokens:
+            inside = any(start < token.start < end for start, end, _ in calls)
+            if targets and token.token_type in (TokenType.ARROW, TokenType.DARROW) and not inside:
+                start, end = (rendering.masked.original_offset(offset) for offset in (token.start, token.end))
+                kind = f"a {token.text} b"
+                found.append(_Found(start, end + 1, kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, targets))
+        return found
 
     def _check_star(self, written: str, word: str) -> _Result | None:
         if self.source != "bigquery":
@@ -363,11 +383,20 @@ class SqlRewriter(Rule):
         return dialect_sql(problem.node, target, windowed) if problem.node and self.source == "bigquery" else None
 
     def _check_expression(
-        self, fragment: str, name: str, rendering: _Rendering, windowed: bool = False
+        self, fragment: str, name: str, rendering: _Rendering, windowed: bool = False, whole: str = ""
     ) -> _Result | None:
         verdicts = self._verdicts(fragment, windowed)
-        problems = {}
+        problems: dict[str, Problem] = {}
+        differences: dict[str, Difference] = {}
         for t, detector in self._detectors.items():
+            if self.source != "bigquery":
+                other = difference(fragment, name, self.source, t, windowed, self._evidence, whole)
+                operator = name in (DIVISION, SUBTRACTION, CONDITION)  # reads the same everywhere
+                if other and (other.sql or "").upper() != fragment.upper():
+                    problems[t], differences[t] = detector.problem(fragment, name), other
+                elif not other and not operator and (unread := detector.check(fragment, name)):
+                    problems[t] = unread
+                continue
             verdict = verdicts.get(t)
             if verdict and verdict.step == UNCHANGED:
                 continue
@@ -394,13 +423,19 @@ class SqlRewriter(Rule):
             return None
         target, problem = next(iter(problems.items()))
         writable = not rendering.has_control_block(fragment)
+        for t, d in differences.items():
+            if d.sql is None or not writable:
+                advice = f"{t} is known to return another value here, or the type of a column decides: check it by hand"
+                if problems[t].node is not None and problems[t].translated is None:
+                    advice = NO_EQUIVALENT
+                return problems[t].kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(problems)
 
         # 1. dbt macro
         manual = False
         macro_fits = all(v is None or v.step == MACRO for v in map(verdicts.get, problems))
         if problem.macro and problem.node is not None and not macro_fits:
             manual = True
-        elif problem.macro and problem.node is not None:
+        elif problem.macro and problem.node is not None and not differences:
             call = self._macro_call(problem.node, rendering) if writable else None
             macro = self._macro(call[0]) if call else None
             executed = all(verdicts.get(t) for t in problems)  # says more than having compiled
@@ -418,8 +453,12 @@ class SqlRewriter(Rule):
         variants: Variants = {self.source: fragment}
         supports, tiers_used = set(), set()
         for t, p in problems.items():
+            version: tuple[str, str, str] | None
             verdict = verdicts.get(t)
-            if writable and verdict and verdict.step == MACRO:
+            if t in differences:  # proven on both sides, but the two were not executed together
+                sql = differences[t].sql or ""
+                version = _enclosed(sql, parse(sql, t), t), SUPPORT_HARDCODED, CONFIDENCE_SQLGLOT
+            elif writable and verdict and verdict.step == MACRO:
                 version = self._macro_version(p, t, rendering, verdict)
             else:
                 version = self._version(p, t, manual, windowed, verdict) if writable else None
@@ -672,13 +711,17 @@ class _Rendering:
 
 def _fused(spans: list[tuple[int, int, str]], text: str) -> set[tuple[int, int]]:
     """Calls read together with the one around them: `md5` in `to_hex(md5(x))`."""
-    inner = {("to_hex", "md5"), ("to_hex", "sha256"), ("array_length", "split")}
+    inner = {("to_hex", "md5"), ("to_hex", "sha256")}
+    lengths, splits = ("array_length", "array_size", "cardinality", "len", "length"), ("split", "str_split", "string_split")
+    inner |= {(a, b) for a in lengths for b in splits}
     names = {(start, end): name.lower() for start, end, name in spans}
     fused = set()
     for (start, end), name in names.items():
         for (inner_start, inner_end), inner_name in names.items():
             before, after = text[start + len(name) : inner_start], text[inner_end:end]
-            if (name, inner_name) in inner and start < inner_start and before.strip() == "(" and after.strip() == ")":
+            item = name == "element_at" and inner_name == "split" and after.lstrip().startswith(",")
+            whole = (name, inner_name) in inner and after.strip() == ")"
+            if start < inner_start and before.strip() == "(" and (whole or item):
                 fused.add((inner_start, inner_end))
     return fused
 

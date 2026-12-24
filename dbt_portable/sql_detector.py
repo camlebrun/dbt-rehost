@@ -86,8 +86,8 @@ _SUBSCRIPTS = {"OFFSET", "ORDINAL", "SAFE_OFFSET", "SAFE_ORDINAL"}
 _AFTER_COLUMNS = {TokenType.FROM, TokenType.R_PAREN, TokenType.UNION, TokenType.WHERE, TokenType.SEMICOLON}
 _CLOSING = {TokenType.L_PAREN: TokenType.R_PAREN, TokenType.L_BRACKET: TokenType.R_BRACKET}
 
-DIVISION, CONDITION = "/", "condition"
-_KINDS = {"::": "expr::type", DIVISION: "a / b", CONDITION: "condition in a SELECT"}
+DIVISION, SUBTRACTION, CONDITION = "/", "-", "condition"
+_KINDS = {"::": "expr::type", DIVISION: "a / b", SUBTRACTION: "date - date", CONDITION: "condition in a SELECT"}
 
 NO_EQUIVALENT = "no reliable automatic equivalent, rewrite by hand"
 
@@ -270,6 +270,8 @@ def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tup
                 last = j - 1
                 if last - 2 >= first and tokens[last - 1].token_type is TokenType.ALIAS:
                     last -= 2
+                while last > first and closing.get(first) == last:  # `(a = b)`
+                    first, last = first + 1, last - 1
                 if last > first:
                     start, end = tokens[first].start, tokens[last].end + 1
                     if isinstance(parse(text[start:end], source), (exp.Predicate, exp.Connector, exp.Not)):
@@ -278,6 +280,18 @@ def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tup
                     break
                 first = j + 1
             j = closing.get(j, j) + 1
+
+
+def date_subtraction_spans(
+    tokens: list[Token], text: str, calls: Iterable[tuple[int, int, str]], source: str
+) -> Iterator[tuple[int, int, str]]:
+    """`a::date - b::date`, where the types are written."""
+    nodes = [(start, end, parse(text[start:end], source)) for start, end, _ in calls]
+    dates = [(start, end) for start, end, node in nodes if isinstance(node, exp.Cast) and node.is_type("date")]
+    starts, ends = {start: end for start, end in dates}, {end: start for start, end in dates}
+    for i, token in enumerate(tokens[1:-1], 1):
+        if token.token_type is TokenType.DASH and tokens[i - 1].end + 1 in ends and tokens[i + 1].start in starts:
+            yield ends[tokens[i - 1].end + 1], starts[tokens[i + 1].start], SUBTRACTION
 
 
 def star_spans(tokens: list[Token]) -> Iterator[tuple[Token, str]]:

@@ -1,0 +1,143 @@
+"""What SQL from another source than BigQuery means, from the evidence that already exists.
+
+`evidence.json` says which SQL gives, on each dialect, the values of a BigQuery expression. Read
+the other way: DuckDB runs `upper(s)` as BigQuery does, so the rule proven for ClickHouse applies
+to a DuckDB model too. What can't be read that way is reported as soon as either side is known
+to differ for this function.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from sqlglot import exp
+
+from dbt_portable.dialects import dialect_sql
+from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, Verdict, function_key
+from dbt_portable.sql_detector import DIVISION, SUBTRACTION, generate, parse
+
+#: `7 / 2` is 3 there, 3.5 on the others.
+_DROPS_DECIMALS = frozenset({"postgres", "trino"})
+#: One name for a DATE and a TIMESTAMP, and the result depends on which: the SQL doesn't say.
+_DATE_OR_TIMESTAMP = {"TimestampTrunc": "DateTrunc", "TimestampAdd": "DateAdd", "TimestampSub": "DateSub"}
+_DATE_OR_TIMESTAMP |= {name: name for name in _DATE_OR_TIMESTAMP.values()}
+#: `date_trunc('month', d)` on a DATE gives a TIMESTAMP there, a DATE on the others.
+_TRUNC_GIVES_TIMESTAMP = frozenset({"duckdb", "postgres"})
+#: `extract(dow from d)` goes from 1, Monday, to 7. From 0, Sunday, to 6 on the others.
+_WEEK_FROM_ONE = frozenset({"trino", "clickhouse"})
+#: Digits after the point of a DECIMAL written without any. None: all of them are kept.
+_DECIMALS = {"postgres": None, "duckdb": 3, "snowflake": 0, "trino": 0, "clickhouse": 0}
+#: Bytes on ClickHouse, characters elsewhere.
+_CHARACTERS = (exp.Left, exp.Length, exp.Lower, exp.Pad, exp.Reverse, exp.Right, exp.StrPosition, exp.Substring, exp.Upper)
+
+
+@dataclass(frozen=True)
+class Difference:
+    """The target returns another value for this SQL."""
+
+    #: What to write instead, or None when a human has to decide.
+    sql: str | None = None
+
+
+def difference(
+    fragment: str, name: str, source: str, target: str, windowed: bool, evidence: Evidence, whole: str = ""
+) -> Difference | None:
+    """None when nothing is known to differ. `whole` is the fragment before what it contains was
+    replaced by placeholders."""
+    node = parse(fragment, source)
+    if name == DIVISION:
+        return _division(node, source, target)
+    if name == SUBTRACTION:
+        return Difference() if (source == "trino") != (target == "trino") else None  # an interval there
+    if node is not None and _known_to_differ(node, parse(whole or fragment, source), name, source, target):
+        return Difference()
+    meaning = _in_bigquery(node)
+    key = function_key(meaning, windowed, fragment)
+    kind, _, rest = (key or "").partition(" ")
+    if kind in _DATE_OR_TIMESTAMP:
+        if _DATE_OR_TIMESTAMP[kind] == "DateTrunc":
+            return Difference() if (source in _TRUNC_GIVES_TIMESTAMP) != (target in _TRUNC_GIVES_TIMESTAMP) else None
+        added = [_special(v) for d in (source, target) if (v := evidence(d, f"{_DATE_OR_TIMESTAMP[kind]} {rest}"))]
+        return Difference() if len(set(added)) > 1 else None
+    on_source, on_target = (evidence(d, key) if key else None for d in (source, target))
+    if on_source is None or on_target is None:
+        item = isinstance(node, exp.Bracket) and isinstance(node.this, exp.Split)  # counted from 0 or 1
+        return Difference() if item or (target == "clickhouse" and isinstance(node, _CHARACTERS)) else None
+    if node is None or meaning is None or not _proven(node, meaning, source, windowed, on_source):
+        return Difference() if _special(on_source) or _special(on_target) else None
+    if on_target.step == NATIVE:
+        return Difference(dialect_sql(meaning, target, windowed))
+    if on_target.step is None or (not on_target.portable and on_target.step == MACRO):
+        return Difference()
+    if on_target.step == SQLGLOT:  # `meaning` says more: NULL when nothing matches, only a scalar...
+        proven, direct = generate(meaning, target), generate(node, target)
+        return Difference(proven) if proven != direct else None
+    return None
+
+
+def _known_to_differ(node: exp.Expr, whole: exp.Expr | None, name: str, source: str, target: str) -> bool:
+    """What no case of `cases.yml` covers. Each line was executed on the engines."""
+    if isinstance(node, (exp.DateDiff, exp.TimestampDiff)):
+        # Whole units between two TIMESTAMP on Trino, boundaries elsewhere. A week starts on
+        # Sunday or on Monday.
+        return source == "trino" or (node.text("unit") or "").upper().startswith("WEEK")
+    if isinstance(node, exp.Extract) and node.name.upper() in ("DOW", "DAYOFWEEK"):
+        return (source in _WEEK_FROM_ONE) != (target in _WEEK_FROM_ONE)
+    if isinstance(node, exp.Cast) and node.to.is_type(exp.DType.DECIMAL) and not node.to.expressions:
+        return _DECIMALS.get(source) != _DECIMALS.get(target)
+    if isinstance(node, exp.Cast) and node.to.this in exp.DataType.INTEGER_TYPES and "clickhouse" in (source, target):
+        value = whole.this.unnest() if isinstance(whole, exp.Cast) else None
+        return isinstance(value, exp.Div) or (value is not None and _has_decimals(value))  # truncated there
+    if isinstance(node, (exp.ConvertTimezone, exp.AtTimeZone)):
+        return target == "trino"  # with a time zone there
+    if isinstance(node, exp.ToChar):
+        return True  # a format sqlglot didn't read
+    if isinstance(node, exp.StringToArray):
+        return target == "snowflake"  # STRTOK_TO_ARRAY leaves empty items out
+    if isinstance(node, exp.TimeToStr) and (source, target) == ("clickhouse", "snowflake"):
+        return not isinstance(node.this, exp.Cast)  # refused by the emulator without a type
+    if isinstance(node, exp.Right):
+        return "clickhouse" in (source, target)
+    # Milliseconds of a TIMESTAMP, or the TIMESTAMP of milliseconds.
+    return source == "duckdb" and name.lower() == "epoch_ms"
+
+
+def _in_bigquery(node: exp.Expr | None) -> exp.Expr | None:
+    sql = generate(node, "bigquery") if node is not None else None
+    return parse(sql, "bigquery") if sql else None
+
+
+def _special(verdict: Verdict) -> bool:
+    """sqlglot's reading isn't enough there."""
+    return verdict.step in (NATIVE, None) or not verdict.portable
+
+
+def _proven(node: exp.Expr, meaning: exp.Expr, source: str, windowed: bool, verdict: Verdict) -> bool:
+    """Whether `node` is the SQL that was executed on the source for `meaning`."""
+    if verdict.step == NATIVE:
+        executed = dialect_sql(meaning, source, windowed)
+    elif verdict.step == UNCHANGED:
+        executed = generate(meaning, "bigquery")
+    elif verdict.step in (SQLGLOT, MACRO):
+        executed = generate(meaning, source)
+    else:
+        return False
+    back = parse(executed, source) if executed else None
+    return back is not None and generate(back, source) == generate(node, source)
+
+
+def _division(node: exp.Expr | None, source: str, target: str) -> Difference | None:
+    if (source in _DROPS_DECIMALS) == (target in _DROPS_DECIMALS):
+        return None
+    if not isinstance(node, exp.Div) or any(map(_has_decimals, (node.this, node.expression))):
+        return Difference() if node is None else None
+    if source in _DROPS_DECIMALS:
+        return Difference()  # integers or not: the types aren't in the SQL
+    return Difference(generate(node, target))
+
+
+def _has_decimals(node: exp.Expr) -> bool:
+    node = node.unnest()
+    if isinstance(node, exp.Literal):
+        return node.is_number and not node.is_int
+    return isinstance(node, exp.Cast) and node.to.this in (*exp.DataType.REAL_TYPES,)
