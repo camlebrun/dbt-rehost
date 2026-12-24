@@ -211,6 +211,7 @@ are compared. A function counts once every one of its cases gives the same value
 you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUMERIC`.
 
 [What was tested before each merge](docs/verification.md), and what wasn't.
+[How the tool works](docs/architecture.md), as C4 diagrams.
 
 ## From another source than BigQuery
 
