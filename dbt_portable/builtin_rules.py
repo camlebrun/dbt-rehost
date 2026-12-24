@@ -12,12 +12,15 @@ from functools import cached_property
 
 from dbt_portable.constants import (
     CONFIDENCE_COMPILE,
+    CONFIDENCE_RUN,
     CONFIDENCE_SQLGLOT,
     SUPPORT_CONFIG_WARNING,
     SUPPORT_NATIVE,
+    SUPPORT_NO_MACRO,
     SUPPORT_TARGET_TERNARY,
 )
-from dbt_portable.incremental import build_incremental_strategy_rules
+from dbt_portable.incremental import APPENDS_BY_DEFAULT, MissingStrategyRule, build_incremental_strategy_rules, sets_a_strategy
+from dbt_portable.jinja_strings import JinjaStringRule
 from dbt_portable.project import ProjectConfig
 from dbt_portable.rules import (
     build_contract_data_type_rule,
@@ -60,6 +63,11 @@ class BuiltinContext(RuleContext):
         # wherever the model is built.
         return build_incremental_strategy_rules([self.source, *self.targets, *self.config.dialects()])
 
+    def missing_strategy(self, yml: bool) -> list[Rule]:
+        if not APPENDS_BY_DEFAULT.intersection(self.targets):
+            return []
+        return [MissingStrategyRule(self.targets, self.coexist, sets_a_strategy(self.config.project_dir), yml)]
+
 
 def _sql_expressions(c: BuiltinContext) -> list[Rule]:
     return [SqlRewriter(c.source, c.targets, c.macro, c.coexist, c.compile_check, c.strategies, c.render_calls)]
@@ -85,11 +93,32 @@ BUILTIN_RULES: tuple[RuleSpec, ...] = (
         lambda c: build_jinja_rules(c.source, list(c.targets), c.coexist),
     ),
     RuleSpec(
+        "sql-in-jinja-string",
+        ("sql",),
+        SUPPORT_NO_MACRO,
+        CONFIDENCE_SQLGLOT,
+        lambda c: [JinjaStringRule(c.source, c.targets)],
+    ),
+    RuleSpec(
         "incremental-strategy-sql",
         ("sql",),
         SUPPORT_CONFIG_WARNING,
         CONFIDENCE_SQLGLOT,
         lambda c: [c.strategy_rules()[0]],
+    ),
+    RuleSpec(
+        "missing-strategy-sql",
+        ("sql",),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_RUN,
+        lambda c: c.missing_strategy(yml=False),
+    ),
+    RuleSpec(
+        "missing-strategy-yml",
+        ("models_yml", "project_yml"),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_RUN,
+        lambda c: c.missing_strategy(yml=True),
     ),
     RuleSpec(
         "contract-data-type",

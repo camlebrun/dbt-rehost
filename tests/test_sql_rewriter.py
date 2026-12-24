@@ -231,6 +231,20 @@ def test_sqlglot_failing_on_a_function_does_not_stop_the_run():
     assert rewriter().find("select datetime(a) from t")
 
 
+def test_sql_in_a_jinja_string_is_reported():
+    from dbt_portable.jinja_strings import JinjaStringRule
+
+    rule = JinjaStringRule("bigquery", ["trino"])
+    (match,) = rule.find("select {{ my_macro('ifnull(a, b)') }} from t")
+    assert match.snippet == "'ifnull(a, b)'" and "ifnull differs on trino" in match.macro
+    for fine in (
+        "{{ my_macro('coalesce(a, b)') }}",
+        "{{ exceptions.raise_compiler_error('ifnull(a, b)') }}",
+        "{{ m('ifnull(a, b)' if target.type == 'bigquery' else 'coalesce(a, b)') }}",
+        "{# {{ m('ifnull(a, b)') }} #}",
+    ):
+        assert rule.find(fine) == []
+
 
 def test_each_target_gets_the_version_proven_for_it():
     """A macro is right on DuckDB and wrong on Postgres: neither has to give up."""
