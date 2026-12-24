@@ -29,7 +29,7 @@ from dbt_portable.compile_check import compile_check, render_calls
 from dbt_portable.constants import CONFIDENCE_RUN
 from dbt_portable.project import load_project_config
 from dbt_portable.sql_detector import SqlDetector, parse
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_portable.sql_rewriter import NULLS_ORDER, Macro, SqlRewriter
 
 HERE = Path(__file__).parent
 EXPECTED = HERE / "expected.json"
@@ -176,7 +176,7 @@ def table(dialect: str) -> str:
 def statements() -> dict[str, str]:
     """BigQuery expression -> its query, without the CTE."""
     queries = {}
-    for kind in ("scalar", "window"):
+    for kind in ("scalar", "window", "order"):
         for e in CASES[kind]:
             queries[e] = f"select id, {e} as r from src order by id"
     for e in CASES["caveats"]:
@@ -277,6 +277,8 @@ def candidate(tool: SqlRewriter, step: str, query: str) -> str | None:
     if step == ev.UNCHANGED:
         return query
     fixed = tool.fix(query)
+    if step == ev.NATIVE and any(f"select id, {case} as r" in query for case in CASES["order"]):
+        return fixed  # already in the right order: nothing to write
     return None if fixed == query or "{{" in fixed else fixed
 
 
@@ -284,6 +286,8 @@ _OVER = re.compile(r"\s+over\s*\(")
 
 
 def key_of(case: str) -> str:
+    if case in CASES["order"]:
+        return NULLS_ORDER
     call, *window = _OVER.split(CASES["counts_for"].get(case, case))
     return ev.function_key(parse(call, "bigquery"), bool(window), case) or case
 

@@ -84,10 +84,13 @@ _DOUBLE_COLON_DIALECTS = {"clickhouse", "databricks", "duckdb", "postgres", "red
 _NOT_FUNCTIONS = {"ALL", "ANY", "EXISTS", "FILTER", "GROUP", "PRIMARY", "ROW", "SOME", "TABLE", "WINDOW"}
 _SUBSCRIPTS = {"OFFSET", "ORDINAL", "SAFE_OFFSET", "SAFE_ORDINAL"}
 _AFTER_COLUMNS = {TokenType.FROM, TokenType.R_PAREN, TokenType.UNION, TokenType.WHERE, TokenType.SEMICOLON}
+_AFTER_ORDER = {"LIMIT", "OFFSET", "FETCH", "ROWS", "RANGE", "GROUPS", "UNION", ";", ")"}
 _CLOSING = {TokenType.L_PAREN: TokenType.R_PAREN, TokenType.L_BRACKET: TokenType.R_BRACKET}
 
-DIVISION, SUBTRACTION, CONDITION = "/", "-", "condition"
-_KINDS = {"::": "expr::type", DIVISION: "a / b", SUBTRACTION: "date - date", CONDITION: "condition in a SELECT"}
+DIVISION, SUBTRACTION, INTERVAL, CONDITION = "/", "-", "interval", "condition"
+_INTERVAL_UNITS = {"YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "HOUR", "MINUTE", "SECOND"}
+_KINDS = {"::": "expr::type", DIVISION: "a / b", SUBTRACTION: "a - b", INTERVAL: "a + interval"}
+_KINDS[CONDITION] = "condition in a SELECT"
 
 NO_EQUIVALENT = "no reliable automatic equivalent, rewrite by hand"
 
@@ -260,6 +263,9 @@ def division_spans(tokens: list[Token], windows: Iterable[tuple[int, int]]) -> I
 def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tuple[int, int, str]]:
     """The columns of a SELECT that are a condition: `a = b as same`, without the alias."""
     closing = _matching_tokens(tokens)
+    tests: tuple[type[exp.Expr], ...] = (exp.Predicate, exp.Connector, exp.Not)
+    if source == "clickhouse":  # 0 or 1 there too
+        tests += (exp.StartsWith, exp.EndsWith)
     for i, token in enumerate(tokens):
         if token.token_type is not TokenType.SELECT:
             continue
@@ -274,7 +280,7 @@ def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tup
                     first, last = first + 1, last - 1
                 if last > first:
                     start, end = tokens[first].start, tokens[last].end + 1
-                    if isinstance(parse(text[start:end], source), (exp.Predicate, exp.Connector, exp.Not)):
+                    if isinstance(parse(text[start:end], source), tests):
                         yield start, end, CONDITION
                 if at_end:
                     break
@@ -282,16 +288,106 @@ def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tup
             j = closing.get(j, j) + 1
 
 
-def date_subtraction_spans(
-    tokens: list[Token], text: str, calls: Iterable[tuple[int, int, str]], source: str
-) -> Iterator[tuple[int, int, str]]:
-    """`a::date - b::date`, where the types are written."""
-    nodes = [(start, end, parse(text[start:end], source)) for start, end, _ in calls]
-    dates = [(start, end) for start, end, node in nodes if isinstance(node, exp.Cast) and node.is_type("date")]
-    starts, ends = {start: end for start, end in dates}, {end: start for start, end in dates}
+def minus_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
+    """Every `a - b` between two columns, calls or casts."""
+    closing = _matching_tokens(tokens)
+    names = (TokenType.VAR, TokenType.IDENTIFIER)
     for i, token in enumerate(tokens[1:-1], 1):
-        if token.token_type is TokenType.DASH and tokens[i - 1].end + 1 in ends and tokens[i + 1].start in starts:
-            yield ends[tokens[i - 1].end + 1], starts[tokens[i + 1].start], SUBTRACTION
+        after = tokens[i + 1]
+        if token.token_type is not TokenType.DASH:
+            continue
+        closed = closing.get(i + 1, len(tokens)) + 1
+        in_parentheses = closed < len(tokens) and tokens[closed].token_type is TokenType.DCOLON  # `(d)::date`
+        if not (after.token_type in names or after.text.upper() == "CAST" or in_parentheses):
+            continue
+        before = i - 1
+        if tokens[before - 1].token_type is TokenType.DCOLON:
+            before -= 2
+        first, last = _operand_start(tokens, before, closing), closing[i + 1] if in_parentheses else i + 1
+        while last + 2 < len(tokens) and tokens[last + 1].token_type in (TokenType.DOT, TokenType.DCOLON):
+            last += 2
+        if first is not None:
+            yield tokens[first].start, tokens[closing.get(last + 1, last)].end + 1
+
+
+def interval_spans(tokens: list[Token]) -> Iterator[tuple[int, int, str]]:
+    """`a + interval 1 day`, for each interval added or taken away."""
+    closing = _matching_tokens(tokens)
+    for i, token in enumerate(tokens):
+        if token.token_type is not TokenType.INTERVAL or i < 2 or i + 1 >= len(tokens):
+            continue
+        if tokens[i - 1].token_type not in (TokenType.PLUS, TokenType.DASH):
+            continue
+        before = i - 2
+        if tokens[before - 1].token_type is TokenType.DCOLON:
+            before -= 2
+        first, last = _operand_start(tokens, before, closing), closing.get(i + 1, i + 1)
+        if last + 1 < len(tokens) and tokens[last + 1].text.upper().rstrip("S") in _INTERVAL_UNITS:
+            last += 1
+        if first is not None:
+            yield tokens[first].start, tokens[last].end + 1, INTERVAL
+
+
+def order_spans(tokens: list[Token]) -> Iterator[tuple[int, int, bool]]:
+    """(start, end, descending) of what a window, or a query with a LIMIT, is ordered by, when it
+    doesn't say where NULLs go. Not the ORDER BY of an aggregate."""
+    closing = _matching_tokens(tokens)
+    opening: dict[int, int] = {}
+    for start, end in sorted(closing.items()):  # the innermost comes last
+        opening.update(dict.fromkeys(range(start + 1, end), start))
+    for i, token in enumerate(tokens):
+        if token.token_type is not TokenType.ORDER_BY:
+            continue
+        parent = opening.get(i)
+        last = closing[parent] if parent is not None else len(tokens)
+        terms, first, j = [], i + 1, i + 1
+        while j < last and tokens[j].text.upper() not in _AFTER_ORDER:
+            if tokens[j].token_type is TokenType.COMMA:
+                terms.append((first, j - 1))
+                first = j + 1
+            j = closing.get(j, j) + 1
+        terms.append((first, min(j, last) - 1))
+        in_query = parent is None or tokens[parent + 1].text.upper() in ("SELECT", "WITH")
+        limited = in_query and j < last and tokens[j].text.upper() in ("LIMIT", "FETCH", "OFFSET")
+        if not limited:
+            if parent is None or not parent or tokens[parent - 1].text.upper() == "GROUP":
+                continue  # `within group (order by a)`
+            named = tokens[parent - 1].token_type is TokenType.ALIAS and parent + 1 == i
+            partitioned = tokens[parent + 1].token_type is TokenType.PARTITION_BY
+            if not (tokens[parent - 1].text.upper() == "OVER" or named or partitioned):
+                continue
+        for start, end in terms:
+            if start <= end and not any(t.text.upper() == "NULLS" for t in tokens[start : end + 1]):
+                yield tokens[start].start, tokens[end].end + 1, tokens[end].text.upper() == "DESC"
+
+
+def shape_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
+    """What may be the SQL of a case without being a call: a column of a SELECT, what is between
+    parentheses, a CASE."""
+    closing = _matching_tokens(tokens)
+    cases: list[int] = []
+    for i, token in enumerate(tokens):
+        if token.token_type is TokenType.L_PAREN and i in closing and closing[i] > i + 1:
+            yield tokens[i + 1].start, tokens[closing[i] - 1].end + 1
+        if token.token_type is TokenType.CASE:
+            cases.append(i)
+        elif token.token_type is TokenType.END and cases:
+            yield tokens[cases.pop()].start, token.end + 1
+        if token.token_type is not TokenType.SELECT:
+            continue
+        first = j = i + 1
+        while True:
+            at_end = j >= len(tokens) or tokens[j].token_type in _AFTER_COLUMNS
+            if at_end or tokens[j].token_type is TokenType.COMMA:
+                last = j - 1
+                if last - 2 >= first and tokens[last - 1].token_type is TokenType.ALIAS:
+                    last -= 2
+                if last > first:
+                    yield tokens[first].start, tokens[last].end + 1
+                if at_end:
+                    break
+                first = j + 1
+            j = closing.get(j, j) + 1
 
 
 def star_spans(tokens: list[Token]) -> Iterator[tuple[Token, str]]:

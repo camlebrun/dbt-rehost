@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cached_property
 
+from dbt_portable.catalog import column_types
 from dbt_portable.constants import (
     CONFIDENCE_COMPILE,
     CONFIDENCE_RUN,
@@ -70,7 +71,8 @@ class BuiltinContext(RuleContext):
 
 
 def _sql_expressions(c: BuiltinContext) -> list[Rule]:
-    return [SqlRewriter(c.source, c.targets, c.macro, c.coexist, c.compile_check, c.strategies, c.render_calls)]
+    types = column_types(c.config.project_dir, c.source) if c.config.project_dir else {}
+    return [SqlRewriter(c.source, c.targets, c.macro, c.coexist, c.compile_check, c.strategies, c.render_calls, types=types)]
 
 
 def _seed_column_types(c: BuiltinContext) -> list[Rule]:

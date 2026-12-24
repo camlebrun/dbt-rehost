@@ -562,6 +562,14 @@
    "_d",
    " 7"
   ],
+  "substr('Café', -2)": [
+   "fé",
+   "fé",
+   "fé",
+   "fé",
+   "fé",
+   "fé"
+  ],
   "left(s, 2)": [
    "He",
    "Ét",
@@ -1450,6 +1458,30 @@
    0,
    3,
    10
+  ],
+  "row_number() over (order by n)": [
+   5,
+   2,
+   3,
+   1,
+   4,
+   6
+  ],
+  "row_number() over (order by n desc)": [
+   2,
+   5,
+   4,
+   6,
+   3,
+   1
+  ],
+  "lag(id) over (order by n)": [
+   5,
+   4,
+   2,
+   null,
+   3,
+   1
   ],
   "cast(f as int64)": [
    2,

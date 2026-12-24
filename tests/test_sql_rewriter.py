@@ -50,7 +50,7 @@ def test_macro_comes_before_sqlglot():
 
 def test_coexist_dispatches_on_the_configured_dialects_only():
     fixed = fix("iff(a, 'x', 'y')", source="snowflake", targets=["trino"])
-    assert fixed == "{% if target.type == 'snowflake' %}iff(a, 'x', 'y'){% else %}IF(a, 'x', 'y'){% endif %}"
+    assert fixed == "{% if target.type == 'snowflake' %}iff(a, 'x', 'y'){% else %}if(a, 'x', 'y'){% endif %}"
 
 
 def test_coexist_with_several_targets_keeps_unaffected_ones_on_the_source_branch():
@@ -214,7 +214,7 @@ def test_migrate_renders_each_macro_once_for_all_files():
 
 
 def test_qualify_is_reported_where_it_does_not_exist():
-    query = "select a from t qualify row_number() over (order by a) = 1"
+    query = "select a from t qualify row_number() over (order by a nulls first) = 1"
     assert [m.kind for m in rewriter(targets=["trino", "postgres"], coexist=True).find(query)] == ["QUALIFY"]
     assert rewriter(targets=["duckdb", "snowflake"]).find(query) == []
 

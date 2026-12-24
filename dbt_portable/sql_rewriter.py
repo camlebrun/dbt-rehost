@@ -25,6 +25,7 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 from sqlglot.tokens import Token, TokenType
 
+from dbt_portable.chain import Link, chain, kind_of
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
     CONFIDENCE_ORDER,
@@ -47,16 +48,20 @@ from dbt_portable.rules_base import Rule, Strategy
 from dbt_portable.sql_detector import (
     CONDITION,
     DIVISION,
+    INTERVAL,
     NO_EQUIVALENT,
     SUBTRACTION,
     Problem,
     SqlDetector,
     condition_spans,
-    date_subtraction_spans,
     division_spans,
     expression_spans,
     generate,
+    interval_spans,
+    minus_spans,
+    order_spans,
     parse,
+    shape_spans,
     star_spans,
     window_spans,
 )
@@ -72,6 +77,11 @@ _ABSTRACT_TYPES = {
     exp.DType.TIMESTAMPTZ: "timestamp",
     exp.DType.VARCHAR: "string",
 }
+#: Where NULLs go for `order by a`: they are the smallest value, the largest, or always last.
+_NULLS = {"bigquery": "smallest", "postgres": "largest", "snowflake": "largest", "redshift": "largest"}
+_NULLS |= {"databricks": "smallest", "clickhouse": "last", "duckdb": "last", "trino": "last"}
+#: The function under which `conformance/run.py` stores what it saw of it.
+NULLS_ORDER = "OrderBy nulls"
 _PLACEHOLDER = re.compile(r"(__jinja_\d+__)")
 _OVER = re.compile(r"\s*over\b", re.IGNORECASE)
 _PLAIN_NAME = re.compile(r"[A-Za-z_]\w*")
@@ -94,6 +104,7 @@ _RESERVED = frozenset(
 _HAS_QUALIFY = frozenset({"bigquery", "clickhouse", "databricks", "duckdb", "redshift", "snowflake"})
 #: How each writes BigQuery's `* except (a)`. `* replace (...)` has the same name on all of them.
 _STAR_EXCEPT = {"clickhouse": "except", "duckdb": "exclude", "snowflake": "exclude"}
+_ORDER = "order by"
 #: Written only after `compile_check` accepted them.
 _COMPILED_FIRST = (SUPPORT_SQLGLOT_FALLBACK, SUPPORT_HARDCODED, SUPPORT_REGISTERED)
 
@@ -156,7 +167,10 @@ class SqlRewriter(Rule):
         strategies: Iterable[Strategy] = (),
         render_calls: RenderCalls | None = None,
         evidence: Evidence = bundled_evidence,
+        types: dict[str, str] | None = None,
     ) -> None:
+        #: Column -> `date`, `int64`...: see catalog.py.
+        self._types = types or {}
         self._evidence = evidence
         self.source = source
         self.targets = [t for t in dict.fromkeys(targets) if t != source]
@@ -283,13 +297,36 @@ class SqlRewriter(Rule):
         calls = list(expression_spans(tokens, text, self.source))
         windows = [(start, end, "") for start, end in window_spans(tokens, calls)]
         columns = [*division_spans(tokens, [w[:2] for w in windows]), *condition_spans(tokens, text, self.source)]
-        if self.source != "bigquery":  # `select regexp_like(a, 'x')`: a condition, already checked as a call
-            called = {(start, end) for start, end, _ in calls}
-            columns = [c for c in columns if c[:2] not in called]
-            columns += date_subtraction_spans(tokens, text, calls, self.source)
+        types = {n: k for n, k in self._types.items() if n not in _aliases(tokens)}
+        minus = list(minus_spans(tokens)) if self.source != "bigquery" else []
+        if self.source != "bigquery":  # `select regexp_like(a, 'x')`: a condition, and a call
+            tested = {c[:2] for c in columns if c[2] == CONDITION}
+            called = {c[:2] for c in calls}
+            if self.source == "clickhouse":  # 0 or 1: the column says more than the call
+                calls = [c for c in calls if c[:2] not in tested]
+            else:
+                columns = [c for c in columns if c[:2] not in called]
+            columns += interval_spans(tokens)
+            columns += [(a, b, SUBTRACTION) for a, b in minus if self._between_dates(text[a:b], types)]
             found += self._arrows(tokens, calls, rendering)
         spans = sorted([*calls, *windows, *columns], key=lambda s: s[1] - s[0])
         fused = _fused(spans, text)
+        orders = {(start, end): descending for start, end, descending in order_spans(tokens)}
+        chained: set[tuple[int, int]] = set()
+        if self.source != "bigquery":
+            tests = (exp.Predicate, exp.Connector, exp.Not)  # only as a column: see condition_spans
+            shapes = [
+                (a, b, "")
+                for a, b in [*shape_spans(tokens), *minus]
+                if not isinstance(_unwrapped(text[a:b], self.source), tests)
+            ]
+            chained, read_with_them = self._chained([*spans, *shapes], text, types, orders, rendering)
+            fused = (fused | read_with_them) - chained
+            known = {s[:2] for s in spans if s[2]}
+            spans = [s for s in spans if s[2] or s[:2] not in chained]
+            spans += [(*s, "expression") for s in chained if s not in known]
+        spans = sorted([*spans, *((start, end, _ORDER) for start, end in orders)], key=lambda s: s[1] - s[0])
+        kinds: dict[str, str] = dict(types)
         for start, end, name in spans:
             if (start, end) in fused:
                 continue
@@ -298,9 +335,82 @@ class SqlRewriter(Rule):
                 continue
             windowed = bool(_OVER.match(text, end))
             fragment = rendering.fragment(start, end)
-            result = self._check_expression(fragment, name, rendering, windowed, text[start:end])
-            _register(start, end, result, self._verdicts(fragment, windowed) if result else None)
+            if name == _ORDER:
+                _register(start, end, self._check_order(fragment, orders[start, end]))
+                continue
+            if (start, end) in chained:
+                _register(start, end, self._chain_result(fragment, name, kinds))
+            else:
+                result = self._check_expression(fragment, name, rendering, windowed, text[start:end], types)
+                _register(start, end, result, self._verdicts(fragment, windowed) if result else None)
+            if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
+                kinds[rendering.last_placeholder] = kind
         return sorted(found, key=lambda f: (f.start, f.end))
+
+    def _between_dates(self, sql: str, types: dict[str, str]) -> bool:
+        """Whether `a - b` may be a number of days: Trino gives an interval."""
+        node = parse(sql, self.source)
+        if not isinstance(node, exp.Sub):
+            return False
+        kinds = {kind_of(node.this, types), kind_of(node.expression, types)}
+        columns = isinstance(node.this, exp.Column) and isinstance(node.expression, exp.Column)
+        return kinds == {"date"} or (kinds == {None} and columns and "trino" in (self.source, *self.targets))
+
+    def _chained(
+        self,
+        spans: list[tuple[int, int, str]],
+        text: str,
+        types: dict[str, str],
+        orders: Iterable[tuple[int, int]],
+        rendering: _Rendering,
+    ) -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
+        """The spans that are the SQL of a case, proven on every target, and those read with them."""
+        chained: set[tuple[int, int]] = set()
+        inside: set[tuple[int, int]] = set()
+        for start, end in sorted({s[:2] for s in spans}, key=lambda s: s[0] - s[1]):
+            fragment = text[start:end]
+            if (start, end) in inside or _OVER.match(text, end) or rendering.has_control_block(fragment):
+                continue
+            if any(start <= a and b <= end for a, b in orders):
+                continue  # it depends on where NULLs go
+            node = parse(fragment, self.source)
+            if node is None or not all(chain(node, self.source, t, types) for t in self.targets):
+                continue
+            chained.add((start, end))
+            links = [link for t in self.targets if (link := chain(node, self.source, t, types))]
+            arguments = [value for link in links for value in link.arguments]
+            for a, b, _ in spans:
+                if start <= a and b <= end and (a, b) != (start, end):
+                    inner = parse(text[a:b], self.source)
+                    if inner is None or not any(inner == part for value in arguments for part in value.walk()):
+                        inside.add((a, b))
+        return chained, inside
+
+    def _chain_result(self, fragment: str, name: str, types: dict[str, str]) -> _Result | None:
+        node = parse(fragment, self.source)
+        links: dict[str, Link] = {t: link for t in self.targets if (link := chain(node, self.source, t, types))}
+        changed = {t: link for t, link in links.items() if _squeezed(link.sql) != _squeezed(fragment)}
+        kind = f"{name.upper()}(...)"
+        if len(links) < len(self.targets):
+            advice = "the type of an argument decides: check it by hand"
+            return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(self.targets)
+        if not changed:
+            return None
+        variants = {self.source: fragment, **{t: _enclosed(link.sql, parse(link.sql, t), t) for t, link in changed.items()}}
+        tier = _weakest(link.confidence for link in changed.values())
+        return kind, "", SUPPORT_HARDCODED, tier, Piece(fragment, variants), tuple(changed)
+
+    def _check_order(self, fragment: str, descending: bool) -> _Result | None:
+        first = _nulls_first(self.source, descending)
+        others = tuple(t for t in self.targets if _nulls_first(t, descending) != first)
+        verdicts = {t: v for t in others if (v := self._evidence(t, NULLS_ORDER))}
+        if first is None or not others:
+            return None
+        kind, written = "order by", f"{fragment} nulls {'first' if first else 'last'}"
+        if any(t not in verdicts or verdicts[t].step != NATIVE for t in others):
+            return kind, f"NULLs are not at the same end: {written}", SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, others
+        # Every dialect reads it: one version for all.
+        return kind, "", SUPPORT_HARDCODED, _weakest(v.confidence for v in verdicts.values()), Piece(written), others
 
     def _arrows(self, tokens: list[Token], calls: list[tuple[int, int, str]], rendering: _Rendering) -> list[_Found]:
         """`j -> '$.a'`: an operator, so no call to check. Inside a call, it is checked with it."""
@@ -383,15 +493,21 @@ class SqlRewriter(Rule):
         return dialect_sql(problem.node, target, windowed) if problem.node and self.source == "bigquery" else None
 
     def _check_expression(
-        self, fragment: str, name: str, rendering: _Rendering, windowed: bool = False, whole: str = ""
+        self,
+        fragment: str,
+        name: str,
+        rendering: _Rendering,
+        windowed: bool = False,
+        whole: str = "",
+        types: dict[str, str] | None = None,
     ) -> _Result | None:
         verdicts = self._verdicts(fragment, windowed)
         problems: dict[str, Problem] = {}
         differences: dict[str, Difference] = {}
         for t, detector in self._detectors.items():
             if self.source != "bigquery":
-                other = difference(fragment, name, self.source, t, windowed, self._evidence, whole)
-                operator = name in (DIVISION, SUBTRACTION, CONDITION)  # reads the same everywhere
+                other = difference(fragment, name, self.source, t, windowed, self._evidence, whole, types)
+                operator = name in (DIVISION, SUBTRACTION, INTERVAL, CONDITION)  # reads the same everywhere
                 if other and (other.sql or "").upper() != fragment.upper():
                     problems[t], differences[t] = detector.problem(fragment, name), other
                 elif not other and not operator and (unread := detector.check(fragment, name)):
@@ -583,6 +699,25 @@ class SqlRewriter(Rule):
         return None
 
 
+def _nulls_first(dialect: str, descending: bool) -> bool | None:
+    where = _NULLS.get(dialect)
+    return None if where is None else where == ("largest" if descending else "smallest")
+
+
+def _aliases(tokens: list[Token]) -> set[str]:
+    """Names given again in this file: the catalog may not speak of them."""
+    return {after.text.lower() for token, after in zip(tokens, tokens[1:], strict=False) if token.token_type is TokenType.ALIAS}
+
+
+def _unwrapped(sql: str, dialect: str) -> exp.Expr | None:
+    node = parse(sql, dialect)
+    return node.unnest() if isinstance(node, exp.Paren) else node
+
+
+def _squeezed(sql: str) -> str:
+    return "".join(sql.split()).upper()
+
+
 class _Rendering:
     """The pieces of one file, and how to put it back together."""
 
@@ -591,12 +726,14 @@ class _Rendering:
         self._rewriter = rewriter
         self._pieces: dict[str, Piece] = {}
         self._spans: list[tuple[int, int, str]] = []
+        self.last_placeholder = ""
 
     def add(self, start: int, end: int, piece: Piece | None, item: _Found | None) -> None:
         fragment = self.fragment(start, end)
         placeholder = self.masked.stash(self.masked.restore(fragment))
         self._pieces[placeholder] = piece or Piece(fragment)
         self._spans.append((start, end, placeholder))
+        self.last_placeholder = placeholder
 
     def fragment(self, start: int, end: int) -> str:
         """`text[start:end]` with what was already handled replaced by placeholders."""

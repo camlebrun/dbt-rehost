@@ -1,0 +1,242 @@
+"""From the SQL executed on the source for a case to the SQL executed on the target for it.
+
+Both returned BigQuery's values on the same rows, so one can replace the other. A column of the
+case stands for any argument; everything else has to be the same.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+import sqlglot
+from sqlglot import exp
+from sqlglot.tokens import TokenType
+
+from dbt_portable.constants import CONFIDENCE_EMULATOR, CONFIDENCE_ORDER, CONFIDENCE_RUN
+from dbt_portable.evidence import EVIDENCE_PATH, _bundled
+from dbt_portable.sql_detector import parse
+
+#: The columns of conformance/cases.yml, with their types.
+CASE_COLUMNS = {
+    **dict.fromkeys(("id", "g", "n", "m", "e"), "int64"),
+    **dict.fromkeys(("s", "p", "q", "j", "ymd", "label", "moment"), "string"),
+    **{"f": "float64", "x": "numeric", "b": "bool"},
+    **dict.fromkeys(("d", "d2"), "date"),
+    **dict.fromkeys(("t", "u"), "timestamp"),
+}
+_BELOW_A_DAY = {"HOUR", "MINUTE", "SECOND", "MILLISECOND", "MICROSECOND"}
+_ON_DATES = (
+    exp.DateTrunc, exp.TimestampTrunc, exp.DateAdd, exp.DateSub, exp.TsOrDsAdd, exp.TimestampAdd, exp.TimestampSub,
+    exp.DateDiff, exp.TimestampDiff, exp.TsOrDsDiff, exp.LastDay, exp.Interval, exp.Add, exp.Sub, exp.TimeToStr, exp.ToChar,
+)  # fmt: skip
+_NUMBERS = {"int64", "numeric", "float64"}
+
+Types = dict[str, str]
+#: Column or literal of the case -> what stands there in the model.
+Bindings = dict[str, exp.Expr]
+
+
+@dataclass(frozen=True)
+class Link:
+    sql: str
+    confidence: str
+    #: What stands for the columns of the case: the rest was read with it.
+    arguments: tuple[exp.Expr, ...] = field(default=(), compare=False)
+
+
+@dataclass(frozen=True)
+class _Template:
+    #: A case of cases.yml, or the number of an entry of equivalents.json.
+    case: str
+    node: exp.Expr
+    sql: str
+
+
+@lru_cache(maxsize=1)
+def _equivalents() -> list[dict]:
+    path = EVIDENCE_PATH.with_name("equivalents.json")
+    return json.loads(path.read_text(encoding="utf-8"))["entries"] if path.exists() else []
+
+
+@lru_cache(maxsize=16)
+def _written(dialect: str) -> dict[str, str]:
+    """case -> the SQL to write on this dialect."""
+    listed = {entry.get("case", f"#{i}"): entry[dialect][0] for i, entry in enumerate(_equivalents()) if dialect in entry}
+    functions = _bundled().get(dialect, {}).get("functions", {}).values()
+    return listed | {case: sql for f in functions if f["step"] for case, sql in f["cases"].items()}
+
+
+@lru_cache(maxsize=16)
+def _templates(source: str) -> dict[str, tuple[_Template, ...]]:
+    """By the type of the root node, to look at a few only."""
+    known = [(case, sql) for case, sql in _written(source).items() if not case.startswith("#")]
+    known += [(entry.get("case", f"#{i}"), sql) for i, entry in enumerate(_equivalents()) for sql in entry.get(source, [])]
+    found: dict[str, list[_Template]] = {}
+    for case, sql in dict.fromkeys(known):
+        node = parse(sql, source)
+        if node is None:
+            continue
+        node = _bare(node)
+        if "as float64)" in case and isinstance(node, exp.Cast) and node.to.is_type(exp.DType.DECIMAL):
+            continue  # the same values, but a DECIMAL isn't a FLOAT64
+        found.setdefault(type(node).__name__, []).append(_Template(case, node, sql))
+    return {name: tuple(templates) for name, templates in found.items()}
+
+
+def matches(node: exp.Expr | None, source: str) -> Iterator[tuple[_Template, Bindings]]:
+    if node is None:
+        return
+    node = _bare(node)
+    for template in _templates(source).get(type(node).__name__, ()):
+        bindings: Bindings = {}
+        if _match(template.node, node, bindings):
+            yield template, bindings
+
+
+def chain(node: exp.Expr | None, source: str, target: str, types: Types) -> Link | None:
+    """The target's SQL, or None: no case has this shape, nothing is proven on the target, or
+    the type of a column decides and isn't known."""
+    links: list[Link] = []
+    wanted: dict[str, set[str]] = {}  # an argument of unknown type -> what the cases take there
+    # The same values first: another literal is only accepted when nothing says it exactly.
+    # Then the case that says the most: `a / 1000.0` is part of it rather than an argument.
+    found = sorted(matches(node, source), key=lambda m: _left_to_arguments(m[1]))
+    for template, bindings in found:
+        fits = _fits(template, bindings, source, types)
+        if fits is False:
+            continue
+        if fits is None:
+            return None
+        for name, value in bindings.items():
+            if name in CASE_COLUMNS and kind_of(value, types) is None:
+                case_kind = CASE_COLUMNS[name]
+                wanted.setdefault(value.sql(), set()).add("number" if case_kind in _NUMBERS else case_kind)
+        executed = _written(target).get(template.case)
+        sql = _substitute(executed, target, template, bindings, source) if executed else None
+        if sql is not None:
+            tiers = [CONFIDENCE_EMULATOR if d == "snowflake" else CONFIDENCE_RUN for d in (source, target)]
+            links.append(Link(sql, min(tiers, key=CONFIDENCE_ORDER.index), tuple(bindings.values())))
+    if not links or (len(set(links)) > 1 and any(len(kinds) > 1 for kinds in wanted.values())):
+        return None
+    return links[0]
+
+
+def _left_to_arguments(bindings: Bindings) -> tuple[int, int]:
+    literals = sum(name.startswith("literal ") for name in bindings)
+    return literals, sum(len(list(value.walk())) for value in bindings.values())
+
+
+def kind_of(node: exp.Expr, types: Types) -> str | None:
+    from dbt_portable.catalog import kind
+
+    node = _bare(node)
+    if isinstance(node, exp.Cast):
+        return kind(node.to.sql(), "")
+    if isinstance(node, exp.Column):
+        return types.get(node.name) or types.get(node.name.lower())
+    if isinstance(node, exp.Literal):
+        return "string" if node.is_string else "int64" if node.is_int else "numeric"
+    if isinstance(node, exp.Div):
+        return "numeric"
+    return None
+
+
+def _fits(template: _Template, bindings: Bindings, source: str, types: Types) -> bool | None:
+    """Whether the arguments have the types of the case. None: it matters and it isn't known."""
+    unknown = False
+    unit = next((u.name.upper() for n in template.node.walk() if (u := n.args.get("unit")) is not None), "")
+    dates = template.node.find(*_ON_DATES) is not None and unit not in _BELOW_A_DAY
+    for name, value in bindings.items():
+        wanted = CASE_COLUMNS.get(name)
+        if wanted is None:
+            continue
+        found = kind_of(value, types)
+        if wanted == "bool" and isinstance(template.node, (exp.Min, exp.Max)) and found != "bool":
+            return False  # the smallest of anything else
+        rounded = isinstance(template.node, exp.Cast) and template.node.to.this in exp.DataType.INTEGER_TYPES
+        divided = _divides(template.node, name)
+        numbers = wanted in _NUMBERS and (divided or rounded)
+        if not (numbers or wanted in ("date", "timestamp")):
+            continue
+        if found is None:
+            unknown = unknown or (divided and (rounded or source in ("postgres", "trino"))) or (dates and not numbers)
+        elif {found, wanted} <= {"numeric", "float64"} or ({found, wanted} <= {"date", "timestamp"} and not dates):
+            continue
+        elif found != wanted:
+            return False
+    return None if unknown else True
+
+
+def _divides(node: exp.Expr, name: str) -> bool:
+    """Whether this column is divided as it is, without a cast that settles its type."""
+    sides = (_bare(side) for division in node.find_all(exp.Div) for side in (division.this, division.expression))
+    return any(isinstance(side, exp.Column) and side.name == name for side in sides)
+
+
+def _bare(node: exp.Expr) -> exp.Expr:
+    return node.unnest() if isinstance(node, exp.Paren) else node
+
+
+def _match(pattern: exp.Expr, node: exp.Expr, bindings: Bindings) -> bool:
+    pattern, node = _bare(pattern), _bare(node)
+    if isinstance(pattern, exp.Column) and not pattern.table and pattern.name in CASE_COLUMNS:
+        if isinstance(node, (exp.Star, exp.Query)):
+            return False
+        return bindings.setdefault(pattern.name, node) == node
+    if type(pattern) is not type(node):
+        return False
+    if isinstance(pattern, exp.Literal) and pattern.this != node.this:
+        # Another value of the same kind: accepted if the target has it in the same place.
+        same_kind = (pattern.is_string, pattern.is_int) == (node.is_string, node.is_int)
+        same_kind = same_kind and "%" not in f"{pattern.this}{node.this}"
+        return same_kind and bindings.setdefault(f"literal {pattern.this}", node) == node
+    for name in {*pattern.args, *node.args}:
+        left, right = pattern.args.get(name) or None, node.args.get(name) or None
+        lefts, rights = (v if isinstance(v, list) else [v] for v in (left, right))
+        if len(lefts) != len(rights):
+            return False
+        for a, b in zip(lefts, rights, strict=True):
+            if isinstance(a, exp.Expr) and isinstance(b, exp.Expr):
+                if not _match(a, b, bindings):
+                    return False
+            elif a != b and not (isinstance(a, str) and isinstance(b, str) and a.upper() == b.upper()):
+                return False
+    return True
+
+
+def _substitute(sql: str, target: str, template: _Template, bindings: Bindings, source: str) -> str | None:
+    """The executed text, with the columns of the case replaced. Its writing isn't touched."""
+    values = {name: _argument(node, source) for name, node in bindings.items()}
+    literals = {name.removeprefix("literal "): sql for name, sql in values.items() if name.startswith("literal ")}
+    for literal in literals:  # it has to be a plain argument, once, everywhere
+        in_case = 1 if template.case.startswith("#") else _count(template.case, "bigquery", literal)
+        in_source = sum(n.this == literal for n in template.node.find_all(exp.Literal))
+        if (in_case, in_source, _count(sql, target, literal)) != (1, 1, 1):
+            return None
+    parts, cursor = [], 0
+    tokens = sqlglot.tokenize(sql, read=target)
+    for i, token in enumerate(tokens):
+        following = tokens[i + 1].token_type if i + 1 < len(tokens) else None
+        lambda_item = i and tokens[i - 1].token_type is TokenType.DOT
+        new = None
+        if token.token_type in (TokenType.STRING, TokenType.NUMBER):
+            new = literals.get(token.text)
+        elif token.text in values and following not in (TokenType.L_PAREN, TokenType.ARROW, TokenType.DOT) and not lambda_item:
+            new = values[token.text]
+        if new is not None:
+            parts += [sql[cursor : token.start], new]
+            cursor = token.end + 1
+    return "".join([*parts, sql[cursor:]])
+
+
+def _count(sql: str, dialect: str, literal: str) -> int:
+    literals = (TokenType.STRING, TokenType.NUMBER)
+    return sum(t.text == literal for t in sqlglot.tokenize(sql, read=dialect) if t.token_type in literals)
+
+
+def _argument(node: exp.Expr, source: str) -> str:
+    sql = node.sql(source)
+    return f"({sql})" if isinstance(node, (exp.Binary, exp.Unary, exp.Predicate)) and not isinstance(node, exp.Paren) else sql

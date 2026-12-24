@@ -101,6 +101,7 @@ scalar:
   - replace(s, 'l', 'L')
   - substr(s, 2, 3)
   - substr(s, -2)
+  - substr('Café', -2)
   - left(s, 2)
   - right(s, 2)
   - right('Été', 1)
@@ -228,6 +229,11 @@ aggregate: # grouped by g; group 3 has only NULLs
   - array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]
   - max(d)
   - array_agg(s ignore nulls order by id)
+
+order: # where NULLs go
+  - row_number() over (order by n)
+  - row_number() over (order by n desc)
+  - lag(id) over (order by n)
 
 window:
   - row_number() over (partition by g order by id)

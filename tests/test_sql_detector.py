@@ -22,7 +22,7 @@ def snippets(sql, source="bigquery", target="duckdb"):
 
 @pytest.mark.parametrize("target", [d for d in DIALECTS if d != "bigquery"])
 def test_portable_sql_is_not_reported(target):
-    sql = "select sum(x), Count(*), coalesce(abs(a), b), row_number() over (order by a) from t where x in (1, 2)"
+    sql = "select sum(x), Count(*), coalesce(abs(a), b), row_number() over (order by a nulls first) from t where x in (1, 2)"
     assert snippets(sql, target=target) == []
 
 

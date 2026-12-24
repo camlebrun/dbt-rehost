@@ -52,7 +52,7 @@ def test_the_rule_proven_for_clickhouse_is_used_from_every_source(source, sql, e
 @pytest.mark.parametrize("source", ["duckdb", "snowflake", "clickhouse"])
 @pytest.mark.parametrize("target", ["postgres", "trino"])
 def test_a_division_keeps_its_decimals(source, target):
-    assert "CAST(a AS DOUBLE" in outcome(source, target, "a / b")
+    assert "CAST(A AS DOUBLE" in outcome(source, target, "a / b").upper()
 
 
 @pytest.mark.parametrize("source", ["postgres", "trino"])
@@ -62,7 +62,7 @@ def test_a_division_that_may_drop_decimals_is_left_to_a_human(source, target):
     assert outcome(source, target, "a / 2.0") == "a / 2.0"
 
 
-@pytest.mark.parametrize(("source", "target"), [("postgres", "trino"), ("trino", "postgres"), ("duckdb", "snowflake")])
+@pytest.mark.parametrize(("source", "target"), [("postgres", "trino"), ("trino", "postgres"), ("snowflake", "duckdb")])
 def test_a_division_that_does_the_same_is_left_alone(source, target):
     assert outcome(source, target, "a / b") == "a / b"
 
@@ -70,8 +70,7 @@ def test_a_division_that_does_the_same_is_left_alone(source, target):
 @pytest.mark.parametrize(
     ("source", "target", "sql"),
     [
-        ("trino", "duckdb", "date_diff('hour', u, t)"),  # whole units, not boundaries
-        ("trino", "snowflake", "date_diff('minute', u, t)"),
+        ("trino", "duckdb", "date_diff('day', u, t)"),  # whole units of a TIMESTAMP, not boundaries
         ("trino", "duckdb", "date_trunc('month', d)"),  # a DATE stays a DATE on the source
         ("snowflake", "postgres", "date_trunc('month', d)"),
         ("trino", "duckdb", "date_add('day', 1, d)"),
@@ -83,8 +82,9 @@ def test_a_division_that_does_the_same_is_left_alone(source, target):
         ("duckdb", "postgres", "date_diff('week', a, b)"),  # which day starts the week
         ("postgres", "trino", "cast(s as decimal)"),  # no decimals there without a scale
         ("postgres", "trino", "a::date - b::date"),  # an interval there
-        ("postgres", "trino", "extract(dow from d)"),  # Sunday is 0, or 7
-        ("snowflake", "trino", "convert_timezone('UTC', 'Europe/Paris', t)"),
+        ("postgres", "trino", "concat(a, b, c, d)"),  # leaves NULLs out, or returns NULL
+        ("trino", "duckdb", "d + interval '3' day"),
+        ("duckdb", "trino", "d - d2"),
         ("snowflake", "trino", "to_char(d::date, 'yyyy-mm')"),
         ("snowflake", "postgres", "to_char(d::date, 'mon DD')"),
         ("clickhouse", "duckdb", "cast(a / 2 as Nullable(Int64))"),  # truncated, or rounded
@@ -151,20 +151,56 @@ def test_the_second_item_of_a_split_stays_the_second():
         assert outcome("trino", target, "element_at(split(p, ','), 2)") in (proven, "manual")
 
 
+@pytest.mark.parametrize("target", ["duckdb", "postgres", "snowflake", "trino"])
+@pytest.mark.parametrize("sql", ["startsWith(s, 'H')", "endsWith(s, 'o')"])
+def test_a_test_of_clickhouse_is_0_or_1_as_a_column_only(target, sql):
+    assert outcome("clickhouse", target, sql).startswith("CAST(")
+    assert "CAST(" not in tool("clickhouse", target).fix(f"select a from t where {sql}")
+
+
+@pytest.mark.parametrize("target", ["clickhouse", "snowflake", "trino"])
+def test_a_half_is_not_a_whole_number(target):
+    """`n / 2` drops the decimals on Postgres, `n / 2.0` doesn't."""
+    macro = Macro(True, "compile-verified")
+    typed = SqlRewriter("postgres", [target], lambda name: macro, False, lambda r: [True] * len(r), types={"n": "int64"})
+    assert "INT" not in typed.fix("select round(n / 2.0, 1) as r from t").upper()
+    assert "INT" in typed.fix("select n / 2 as r from t").upper()
+
+
+@pytest.mark.parametrize("types", [{}, {"d": "date"}])
+@pytest.mark.parametrize("sql", ["min(d)", "max(d)"])
+def test_the_first_date_is_not_a_boolean(types, sql):
+    macro = Macro(True, "compile-verified")
+    typed = SqlRewriter("snowflake", ["clickhouse"], lambda name: macro, False, lambda r: [True] * len(r), types=types)
+    assert "toBool" not in typed.fix(f"select {sql} as r from t")
+
+
+@pytest.mark.parametrize(("source", "sql"), [("trino", "d + interval '1' day"), ("clickhouse", "d + interval 1 day")])
+def test_an_interval_on_an_unknown_type_is_manual_to_snowflake(source, sql):
+    assert outcome(source, "snowflake", sql) == "manual"
+
+
+@pytest.mark.parametrize("sql", ["((d)::date - (d2)::date)", "((cast(t as timestamp))::date - (cast(u as timestamp))::date)"])
+def test_days_between_dates_in_parentheses_are_an_interval_on_trino(sql):
+    assert outcome("postgres", "trino", sql) == "manual"
+
+
 def test_every_pair_was_executed_and_none_is_wrong():
     stored = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"]
     assert set(stored) == {f"{a} -> {b}" for a in run.ENGINES for b in run.ENGINES if a != b}
-    assert {pair: result["wrong"] for pair, result in stored.items() if result["wrong"]} == {}
+    assert {(pair, kind): r["wrong"] for pair, kinds in stored.items() for kind, r in kinds.items() if r["wrong"]} == {}
 
 
 def test_the_stored_pairs_are_about_the_rules_of_today():
     """Fails when a rule changed since: run conformance/pairs.py."""
     stored = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"]
-    for pair, result in stored.items():
+    macro = Macro(True, "compile-verified")
+    for pair, kinds in stored.items():
         source, target = pair.split(" -> ")
-        rewriter = tool(source, target)
-        manual = {c for c, q in pairs.originals(source).items() if any("manual" in m.support for m in rewriter.find(q))}
-        assert manual == set(result["manual"]), pair
+        for label, types in pairs.TYPED.items():
+            now = SqlRewriter(source, [target], lambda name: macro, False, lambda r: [True] * len(r), types=types)
+            manual = {c for c, q in pairs.originals(source).items() if pairs.is_manual(now, q)}
+            assert manual == set(kinds[f"cases, {label}"]["manual"]), (pair, label)
 
 
 def test_coexist_keeps_the_source_next_to_the_proven_rule():

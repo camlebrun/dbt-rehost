@@ -1,0 +1,298 @@
+# SQL as people write it on each engine, on the rows of cases.yml. The source gives the expected
+# value. Run by `python conformance/pairs.py`.
+common:
+  - upper(s)
+  - lower(s)
+  - trim(s)
+  - length(s)
+  - replace(s, 'o', '0')
+  - coalesce(n, 0)
+  - nullif(n, 0)
+  - abs(n)
+  - round(x, 1)
+  - floor(f)
+  - ceil(f)
+  - n + m
+  - n * 2
+  - x * 100
+  - n / nullif(m, 0)
+  - x / nullif(m, 0)
+  - n % 3
+  - case when n > 5 then 'high' when n > 0 then 'low' else 'none' end
+  - n > m
+  - n between 1 and 8
+  - s like 'H%'
+  - s is null
+  - n in (3, 7)
+  - b and n > 1
+  - concat(s, '-', p)
+  - s || '-' || p
+  - left(s, 3)
+  - right(s, 2)
+  - substring(s, 2, 3)
+  - cast(n as varchar)
+  - cast(d as varchar)
+  - greatest(n, m)
+  - extract(year from d)
+  - extract(month from t)
+common_aggregate:
+  - count(*)
+  - count(n)
+  - count(distinct m)
+  - sum(n)
+  - avg(n)
+  - min(d)
+  - max(t)
+  - sum(case when b then 1 else 0 end)
+common_window:
+  - row_number() over (partition by g order by n desc)
+  - row_number() over (order by n)
+  - lag(n) over (order by id)
+  - sum(n) over (partition by g order by id)
+  - first_value(s) over (partition by g order by id)
+clickhouse:
+  scalar:
+    - toStartOfMonth(d)
+    - toStartOfYear(d)
+    - toStartOfQuarter(d)
+    - toMonday(d)
+    - toStartOfDay(t)
+    - toStartOfHour(t)
+    - toDate(t)
+    - toYear(d)
+    - toMonth(d)
+    - toDayOfMonth(d)
+    - toDayOfWeek(d)
+    - toHour(t)
+    - toYYYYMM(d)
+    - toYYYYMMDD(d)
+    - addDays(d, 7)
+    - addMonths(d, 1)
+    - subtractDays(d, 1)
+    - d + interval 1 day
+    - t + interval 1 day
+    - dateDiff('day', d2, d)
+    - dateDiff('hour', u, t)
+    - dateDiff('month', d2, d)
+    - formatDateTime(t, '%Y-%m-%d')
+    - toString(n)
+    - toInt64OrNull(q)
+    - toFloat64OrNull(q)
+    - toUnixTimestamp(t)
+    - if(n > 5, 'a', 'b')
+    - multiIf(n > 5, 'a', n > 0, 'b', 'c')
+    - ifNull(n, 0)
+    - isNull(n)
+    - lowerUTF8(s)
+    - lengthUTF8(s)
+    - substringUTF8(s, 2, 3)
+    - splitByChar(',', assumeNotNull(p))[1]
+    - position(s, 'o')
+    - startsWith(s, 'H')
+    - match(s, '[0-9]+')
+    - replaceAll(s, 'o', '0')
+    - replaceRegexpAll(s, '[aeo]', '_')
+    - JSONExtractString(j, 'k')
+    - intDiv(n, 2)
+  aggregate:
+    - countIf(b)
+    - sumIf(n, b)
+    - uniqExact(m)
+    - uniq(m)
+    - argMax(s, id)
+    - any(g)
+    - avgIf(n, n > 0)
+    - quantileExact(0.5)(n)
+duckdb:
+  scalar:
+    - date_trunc('month', d)
+    - date_trunc('day', t)
+    - date_trunc('month', t)
+    - d + interval 1 day
+    - d + interval 1 month
+    - d - interval 7 day
+    - t + interval 1 hour
+    - date_diff('day', d2, d)
+    - date_diff('month', d2, d)
+    - date_diff('hour', u, t)
+    - d - d2
+    - strftime(d, '%Y-%m')
+    - strftime(t, '%Y-%m-%d %H:%M')
+    - strptime(ymd, '%Y%m%d')
+    - dayofweek(d)
+    - isodow(d)
+    - year(d)
+    - month(d)
+    - last_day(d)
+    - t::date
+    - n::double
+    - try_cast(q as integer)
+    - try_cast(q as date)
+    - if(n > 5, 'a', 'b')
+    - ifnull(n, 0)
+    - string_split(p, ',')[1]
+    - split_part(p, ',', 2)
+    - regexp_matches(s, '[0-9]+')
+    - regexp_extract(s, '[0-9]+')
+    - regexp_replace(s, '[aeo]', '_', 'g')
+    - starts_with(s, 'H')
+    - contains(s, 'o')
+    - json_extract_string(j, '$.k')
+    - j ->> '$.k'
+    - epoch(t)
+    - lpad(s, 5, '*')
+    - n // 2
+    - n / m
+  aggregate:
+    - count_if(b)
+    - sum(n) filter (where b)
+    - string_agg(s, ',' order by id)
+    - arg_max(s, id)
+    - bool_or(b)
+    - median(n)
+    - approx_count_distinct(m)
+    - any_value(g)
+postgres:
+  scalar:
+    - date_trunc('month', d)::date
+    - date_trunc('month', d)
+    - date_trunc('day', t)
+    - date_trunc('hour', t)
+    - d + 7
+    - d + interval '1 month'
+    - d - interval '7 days'
+    - t + interval '1 hour'
+    - d - d2
+    - extract(dow from d)
+    - extract(epoch from t)
+    - date_part('year', d)
+    - to_char(d, 'YYYY-MM')
+    - to_char(t, 'YYYY-MM-DD HH24:MI')
+    - to_date(ymd, 'YYYYMMDD')
+    - t::date
+    - n::text
+    - n::float
+    - n::numeric / 2
+    - n / 2
+    - n / m::float
+    - split_part(p, ',', 1)
+    - split_part(p, ',', 2)
+    - position('o' in s)
+    - strpos(s, 'o')
+    - s ~ '[0-9]+'
+    - s ilike 'h%'
+    - regexp_replace(s, '[aeo]', '_', 'g')
+    - substring(s from '[0-9]+')
+    - lpad(s, 5, '*')
+    - initcap(p)
+    - md5(s)
+    - j::json ->> 'k'
+    - to_timestamp(e)
+    - round(x, 1)
+    - round(n / 2.0, 1)
+  aggregate:
+    - count(*) filter (where b)
+    - sum(n) filter (where n > 0)
+    - string_agg(s, ',' order by id)
+    - bool_or(b)
+    - bool_and(b)
+    - (array_agg(s order by id desc))[1]
+    - percentile_cont(0.5) within group (order by n)
+snowflake:
+  scalar:
+    - date_trunc('month', d)
+    - date_trunc('day', t)
+    - date_trunc('week', d)
+    - dateadd(day, 7, d)
+    - dateadd(month, 1, d)
+    - dateadd(hour, 1, t)
+    - datediff(day, d2, d)
+    - datediff(month, d2, d)
+    - datediff(hour, u, t)
+    - to_char(d, 'YYYY-MM')
+    - to_date(ymd, 'YYYYMMDD')
+    - to_date(t)
+    - t::date
+    - n::varchar
+    - n::float
+    - dayofweek(d)
+    - dayofweekiso(d)
+    - year(d)
+    - month(d)
+    - last_day(d)
+    - iff(n > 5, 'a', 'b')
+    - nvl(n, 0)
+    - ifnull(n, 0)
+    - zeroifnull(n)
+    - nvl2(n, 'x', 'y')
+    - div0(n, m)
+    - n / m
+    - split_part(p, ',', 1)
+    - charindex('o', s)
+    - contains(s, 'o')
+    - startswith(s, 'H')
+    - regexp_replace(s, '[aeo]', '_')
+    - regexp_substr(s, '[0-9]+')
+    - try_cast(q as int)
+    - try_to_number(q)
+    - parse_json(j):k::varchar
+    - date_part(epoch_second, t)
+    - lpad(s, 5, '*')
+  aggregate:
+    - count_if(b)
+    - listagg(s, ',') within group (order by id)
+    - max_by(s, id)
+    - boolor_agg(b)
+    - median(n)
+    - any_value(g)
+    - approx_count_distinct(m)
+trino:
+  scalar:
+    - date_trunc('month', d)
+    - date_trunc('day', t)
+    - date_trunc('month', t)
+    - date_trunc('week', d)
+    - date_add('day', 7, d)
+    - date_add('month', 1, d)
+    - date_add('hour', 1, t)
+    - d + interval '1' day
+    - t + interval '1' day
+    - date_diff('day', d2, d)
+    - date_diff('month', d2, d)
+    - date_diff('hour', u, t)
+    - date_format(t, '%Y-%m-%d')
+    - date_format(d, '%Y-%m')
+    - date_parse(ymd, '%Y%m%d')
+    - day_of_week(d)
+    - year(d)
+    - month(d)
+    - hour(t)
+    - last_day_of_month(d)
+    - date(t)
+    - cast(n as double)
+    - cast(n as double) / m
+    - n / 2
+    - if(n > 5, 'a', 'b')
+    - try_cast(q as bigint)
+    - try_cast(q as date)
+    - split(p, ',')[1]
+    - split_part(p, ',', 1)
+    - element_at(split(p, ','), 2)
+    - strpos(s, 'o')
+    - starts_with(s, 'H')
+    - regexp_like(s, '[0-9]+')
+    - regexp_extract(s, '[0-9]+')
+    - regexp_replace(s, '[aeo]', '_')
+    - json_extract_scalar(j, '$.k')
+    - to_unixtime(t)
+    - from_unixtime(e)
+    - lpad(s, 5, '*')
+  aggregate:
+    - count_if(b)
+    - sum(n) filter (where b)
+    - max_by(s, id)
+    - bool_or(b)
+    - arbitrary(g)
+    - approx_distinct(m)
+    - listagg(s, ',') within group (order by id)
+    - array_join(array_agg(s order by id), ',')

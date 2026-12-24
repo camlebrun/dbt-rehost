@@ -12,23 +12,30 @@ from dataclasses import dataclass
 
 from sqlglot import exp
 
+from dbt_portable.chain import Types, kind_of
 from dbt_portable.dialects import dialect_sql
 from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, Verdict, function_key
-from dbt_portable.sql_detector import DIVISION, SUBTRACTION, generate, parse
+from dbt_portable.sql_detector import CONDITION, DIVISION, INTERVAL, SUBTRACTION, generate, parse
 
 #: `7 / 2` is 3 there, 3.5 on the others.
 _DROPS_DECIMALS = frozenset({"postgres", "trino"})
 #: One name for a DATE and a TIMESTAMP, and the result depends on which: the SQL doesn't say.
 _DATE_OR_TIMESTAMP = {"TimestampTrunc": "DateTrunc", "TimestampAdd": "DateAdd", "TimestampSub": "DateSub"}
 _DATE_OR_TIMESTAMP |= {name: name for name in _DATE_OR_TIMESTAMP.values()}
-#: `date_trunc('month', d)` on a DATE gives a TIMESTAMP there, a DATE on the others.
-_TRUNC_GIVES_TIMESTAMP = frozenset({"duckdb", "postgres"})
+#: `date_trunc('month', d)` on a DATE gives a TIMESTAMP there, with a time zone on Postgres. A
+#: DATE on the others. The same for `d + interval 1 day`, without a time zone.
+_TRUNC_GIVES = {"duckdb": "timestamp", "postgres": "timestamptz"}
+#: Text functions that take a NULL for an empty text.
+_NULL_IS_EMPTY = frozenset({"duckdb", "postgres"})
 #: `extract(dow from d)` goes from 1, Monday, to 7. From 0, Sunday, to 6 on the others.
 _WEEK_FROM_ONE = frozenset({"trino", "clickhouse"})
 #: Digits after the point of a DECIMAL written without any. None: all of them are kept.
 _DECIMALS = {"postgres": None, "duckdb": 3, "snowflake": 0, "trino": 0, "clickhouse": 0}
 #: Bytes on ClickHouse, characters elsewhere.
 _CHARACTERS = (exp.Left, exp.Length, exp.Lower, exp.Pad, exp.Reverse, exp.Right, exp.StrPosition, exp.Substring, exp.Upper)
+
+
+_TESTS = (exp.Predicate, exp.Connector, exp.Not, exp.StartsWith, exp.EndsWith, exp.Contains, exp.RegexpLike)
 
 
 @dataclass(frozen=True)
@@ -40,23 +47,38 @@ class Difference:
 
 
 def difference(
-    fragment: str, name: str, source: str, target: str, windowed: bool, evidence: Evidence, whole: str = ""
+    fragment: str,
+    name: str,
+    source: str,
+    target: str,
+    windowed: bool,
+    evidence: Evidence,
+    whole: str = "",
+    types: Types | None = None,
 ) -> Difference | None:
     """None when nothing is known to differ. `whole` is the fragment before what it contains was
     replaced by placeholders."""
-    node = parse(fragment, source)
+    node, written, types = parse(fragment, source), parse(whole or fragment, source), types or {}
     if name == DIVISION:
-        return _division(node, source, target)
+        return _division(node, written, source, target, types)
+    if name == INTERVAL:
+        return _interval(node, written, source, target, types)
+    if source == "clickhouse" and isinstance(node, _TESTS):
+        if target == "snowflake" and isinstance(node, exp.RegexpLike):
+            return Difference()  # the whole text there
+        # 0 or 1 as a column. A condition as everywhere else in a WHERE.
+        test = generate(node, target)
+        return Difference(f"CAST({test} AS INTEGER)" if test and name == CONDITION else test)
     if name == SUBTRACTION:
         return Difference() if (source == "trino") != (target == "trino") else None  # an interval there
-    if node is not None and _known_to_differ(node, parse(whole or fragment, source), name, source, target):
+    if node is not None and _known_to_differ(node, written, name, source, target):
         return Difference()
     meaning = _in_bigquery(node)
     key = function_key(meaning, windowed, fragment)
     kind, _, rest = (key or "").partition(" ")
     if kind in _DATE_OR_TIMESTAMP:
         if _DATE_OR_TIMESTAMP[kind] == "DateTrunc":
-            return Difference() if (source in _TRUNC_GIVES_TIMESTAMP) != (target in _TRUNC_GIVES_TIMESTAMP) else None
+            return Difference() if _TRUNC_GIVES.get(source) != _TRUNC_GIVES.get(target) else None
         added = [_special(v) for d in (source, target) if (v := evidence(d, f"{_DATE_OR_TIMESTAMP[kind]} {rest}"))]
         return Difference() if len(set(added)) > 1 else None
     on_source, on_target = (evidence(d, key) if key else None for d in (source, target))
@@ -94,8 +116,16 @@ def _known_to_differ(node: exp.Expr, whole: exp.Expr | None, name: str, source: 
         return True  # a format sqlglot didn't read
     if isinstance(node, exp.StringToArray):
         return target == "snowflake"  # STRTOK_TO_ARRAY leaves empty items out
-    if isinstance(node, exp.TimeToStr) and (source, target) == ("clickhouse", "snowflake"):
-        return not isinstance(node.this, exp.Cast)  # refused by the emulator without a type
+    if isinstance(node, exp.TimeToStr) and target == "snowflake":
+        return not isinstance(whole.this if whole else node.this, exp.Cast)  # the emulator needs a type
+    if isinstance(node, exp.Concat):
+        return (source in _NULL_IS_EMPTY) != (target in _NULL_IS_EMPTY)
+    if isinstance(node, exp.SplitPart):
+        return "trino" in (source, target)  # NULL there when there is no such part, '' elsewhere
+    if isinstance(node, exp.RegexpExtract):
+        return source == "duckdb"  # '' there when nothing matches
+    if isinstance(node, (exp.Bracket, exp.ArrayToString)) and whole is not None and whole.find(exp.ArrayAgg):
+        return True  # NULLs are kept or not, and put first or last
     # Milliseconds of a TIMESTAMP, or the TIMESTAMP of milliseconds.
     return source == "duckdb" and name.lower() == "epoch_ms"
 
@@ -124,18 +154,29 @@ def _proven(node: exp.Expr, meaning: exp.Expr, source: str, windowed: bool, verd
     return back is not None and generate(back, source) == generate(node, source)
 
 
-def _division(node: exp.Expr | None, source: str, target: str) -> Difference | None:
+def _division(node: exp.Expr | None, written: exp.Expr | None, source: str, target: str, types: Types) -> Difference | None:
     if (source in _DROPS_DECIMALS) == (target in _DROPS_DECIMALS):
         return None
-    if not isinstance(node, exp.Div) or any(map(_has_decimals, (node.this, node.expression))):
-        return Difference() if node is None else None
+    if not isinstance(node, exp.Div):
+        return Difference()
+    sides = [kind_of(side, types) for side in ((written.this, written.expression) if isinstance(written, exp.Div) else ())]
+    if {"numeric", "float64"}.intersection(sides):
+        return None
     if source in _DROPS_DECIMALS:
         return Difference()  # integers or not: the types aren't in the SQL
     return Difference(generate(node, target))
 
 
+def _interval(node: exp.Expr | None, written: exp.Expr | None, source: str, target: str, types: Types) -> Difference | None:
+    """`d + interval 1 day`: a DATE becomes a TIMESTAMP, or not."""
+    if node is None or written is None:
+        return Difference()
+    if kind_of(written.this, types) != "timestamp" and (source in _TRUNC_GIVES) != (target in _TRUNC_GIVES):
+        return Difference()
+    if target == "snowflake" and source not in _TRUNC_GIVES and kind_of(written.this, types) is None:
+        return Difference()  # the emulator gives a TIMESTAMP for a DATE, with DATEADD too
+    return Difference(generate(node, target))
+
+
 def _has_decimals(node: exp.Expr) -> bool:
-    node = node.unnest()
-    if isinstance(node, exp.Literal):
-        return node.is_number and not node.is_int
-    return isinstance(node, exp.Cast) and node.to.this in (*exp.DataType.REAL_TYPES,)
+    return kind_of(node, {}) in ("numeric", "float64")

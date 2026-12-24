@@ -528,7 +528,7 @@
    },
    "IgnoreNulls over": {
     "cases": {
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "LAST_VALUE(n) IGNORE NULLS over (order by id rows between unbounded preceding and current row)"
+     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "LAST_VALUE(n) IGNORE NULLS over (order by id nulls first rows between unbounded preceding and current row)"
     },
     "portable": false,
     "step": "macro"
@@ -855,6 +855,15 @@
     "portable": false,
     "step": "native"
    },
+   "OrderBy nulls": {
+    "cases": {
+     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
+     "row_number() over (order by n desc)": "row_number() over (order by n desc)",
+     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "leftPadUTF8(s, 3, '*')"
@@ -1012,9 +1021,10 @@
    },
    "Substring negative": {
     "cases": {
-     "substr(s, -2)": "SUBSTRING(s, -2)"
+     "substr('Café', -2)": "rightUTF8('Café', 2)",
+     "substr(s, -2)": "rightUTF8(s, 2)"
     },
-    "step": "macro"
+    "step": "native"
    },
    "Sum": {
     "cases": {
@@ -2110,6 +2120,15 @@
     },
     "step": "unchanged"
    },
+   "OrderBy nulls": {
+    "cases": {
+     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
+     "row_number() over (order by n desc)": "row_number() over (order by n desc)",
+     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "lpad(s, 3, '*')"
@@ -2257,6 +2276,7 @@
    },
    "Substring negative": {
     "cases": {
+     "substr('Café', -2)": "SUBSTRING('Café', -2)",
      "substr(s, -2)": "SUBSTRING(s, -2)"
     },
     "step": "macro"
@@ -3081,6 +3101,27 @@
    },
    "IgnoreNulls over": {
     "failures": {
+     "macro": {
+      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
+       "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "ok": false,
+       "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
+      }
+     },
+     "native": {
+      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
+       "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "ok": false,
+       "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
+      }
+     },
+     "sqlglot": {
+      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
+       "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "ok": false,
+       "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
+      }
+     },
      "unchanged": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
        "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id rows... ^",
@@ -3391,6 +3432,15 @@
     },
     "step": "unchanged"
    },
+   "OrderBy nulls": {
+    "cases": {
+     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
+     "row_number() over (order by n desc)": "row_number() over (order by n desc nulls last)",
+     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "lpad(s, 3, '*')"
@@ -3567,6 +3617,7 @@
    },
    "Substring negative": {
     "cases": {
+     "substr('Café', -2)": "RIGHT('Café', 2)",
      "substr(s, -2)": "RIGHT(s, 2)"
     },
     "step": "native"
@@ -4618,6 +4669,15 @@
     },
     "step": "unchanged"
    },
+   "OrderBy nulls": {
+    "cases": {
+     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
+     "row_number() over (order by n desc)": "row_number() over (order by n desc nulls last)",
+     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "lpad(s, 3, '*')"
@@ -4783,6 +4843,7 @@
    },
    "Substring negative": {
     "cases": {
+     "substr('Café', -2)": "SUBSTRING('Café', -2)",
      "substr(s, -2)": "SUBSTRING(s, -2)"
     },
     "step": "macro"
@@ -5040,7 +5101,7 @@
      },
      "sqlglot": {
       "safe_cast(q as datetime)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMP)"
       }
@@ -5083,14 +5144,14 @@
     "failures": {
      "macro": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "try_cast(q as timestamp)"
       }
      },
      "sqlglot": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \" 5 \", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMPTZ)"
       }
@@ -5221,17 +5282,17 @@
      },
      "unchanged": {
       "approx_quantiles(id, 4)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_110634_03559_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_112347_05236_xxpam)",
        "ok": false,
        "sql": "approx_quantiles(id, 4)[offset(1)]"
       },
       "approx_quantiles(n, 10)[offset(9)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_110634_03561_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_112347_05238_xxpam)",
        "ok": false,
        "sql": "approx_quantiles(n, 10)[offset(9)]"
       },
       "approx_quantiles(n, 2)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_110634_03557_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_112347_05234_xxpam)",
        "ok": false,
        "sql": "approx_quantiles(n, 2)[offset(1)]"
       }
@@ -5261,7 +5322,7 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:12: Unknown type: bignumeric\", query_id=20261224_110634_03570_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:12: Unknown type: bignumeric\", query_id=20261224_112347_05247_xxpam)",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
@@ -5644,7 +5705,7 @@
    },
    "IgnoreNulls over": {
     "cases": {
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "LAST_VALUE(n) IGNORE NULLS over (order by id rows between unbounded preceding and current row)"
+     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "LAST_VALUE(n) IGNORE NULLS over (order by id nulls first rows between unbounded preceding and current row)"
     },
     "portable": false,
     "step": "macro"
@@ -5708,7 +5769,7 @@
      },
      "native": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'to_json_string' not registered\", query_id=20261224_110644_03730_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'to_json_string' not registered\", query_id=20261224_112400_05407_xxpam)",
        "ok": false,
        "sql": "to_json_string(JSON_PARSE(j))"
       }
@@ -5729,7 +5790,7 @@
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:27: Function 'parse_json' not registered\", query_id=20261224_110644_03732_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:27: Function 'parse_json' not registered\", query_id=20261224_112400_05409_xxpam)",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -5741,21 +5802,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_110644_03734_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_112400_05411_xxpam)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_110644_03736_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_112400_05413_xxpam)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'json_value_array' not registered\", query_id=20261224_110644_03738_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'json_value_array' not registered\", query_id=20261224_112400_05415_xxpam)",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -5887,7 +5948,7 @@
      },
      "unchanged": {
       "to_hex(cast(s as bytes))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:19: Unknown type: bytes\", query_id=20261224_110649_03767_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:19: Unknown type: bytes\", query_id=20261224_112405_05444_xxpam)",
        "ok": false,
        "sql": "to_hex(cast(s as bytes))"
       }
@@ -5940,6 +6001,15 @@
     },
     "step": "unchanged"
    },
+   "OrderBy nulls": {
+    "cases": {
+     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
+     "row_number() over (order by n desc)": "row_number() over (order by n desc)",
+     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "lpad(s, 3, '*')"
@@ -5956,7 +6026,7 @@
     "failures": {
      "unchanged": {
       "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'parse_time' not registered\", query_id=20261224_110649_03790_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'parse_time' not registered\", query_id=20261224_112406_05474_xxpam)",
        "ok": false,
        "sql": "parse_time('%H:%M:%S', substr(moment, 12))"
       }
@@ -6093,6 +6163,7 @@
    },
    "Substring negative": {
     "cases": {
+     "substr('Café', -2)": "substr('Café', -2)",
      "substr(s, -2)": "substr(s, -2)"
     },
     "step": "unchanged"
@@ -6126,7 +6197,7 @@
     "failures": {
      "unchanged": {
       "time_diff(cast(t as time), cast(u as time), minute)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:56: Column 'minute' cannot be resolved\", query_id=20261224_110650_03842_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:56: Column 'minute' cannot be resolved\", query_id=20261224_112407_05528_xxpam)",
        "ok": false,
        "sql": "time_diff(cast(t as time), cast(u as time), minute)"
       }
@@ -6188,7 +6259,7 @@
      },
      "unchanged": {
       "format_time('%H:%M', cast(t as time))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'format_time' not registered\", query_id=20261224_110650_03854_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'format_time' not registered\", query_id=20261224_112407_05540_xxpam)",
        "ok": false,
        "sql": "format_time('%H:%M', cast(t as time))"
       }
@@ -6200,7 +6271,7 @@
     "failures": {
      "unchanged": {
       "time_trunc(cast(t as time), hour)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:40: Column 'hour' cannot be resolved\", query_id=20261224_110650_03856_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:40: Column 'hour' cannot be resolved\", query_id=20261224_112407_05542_xxpam)",
        "ok": false,
        "sql": "time_trunc(cast(t as time), hour)"
       }

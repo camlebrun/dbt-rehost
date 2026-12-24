@@ -3,8 +3,9 @@
     python conformance/pairs.py                               the 20 pairs, stored in evidence_pairs.json
     python conformance/pairs.py SOURCE [target ...] [--details]
 
-Development only, and it needs no BigQuery: each case already has SQL giving the right value on
-the source (evidence.json). That SQL is what dbt-portable writes, not what a person would.
+Development only, and it needs no BigQuery. Two sets of cases: the SQL this tool writes for the
+source (evidence.json), and the SQL people write there (natural.yml), whose value comes from the
+source. Each with the types of a catalog, and without.
 
     right     no hand work, right value       manual    left to a human
     loud      no hand work, the engine fails  wrong     no hand work, another value: the worst
@@ -17,8 +18,11 @@ import json
 import sys
 import tempfile
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 import run
 import yaml
@@ -28,8 +32,28 @@ from dbt_portable.compile_check import compile_check, render_calls
 from dbt_portable.project import load_project_config
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
+CASES = yaml.safe_load((run.HERE / "natural.yml").read_text(encoding="utf-8"))
+#: What a project has with a catalog, and without.
+TYPED = {"types": run.CASES["columns"], "no types": {}}
 
-def rewriter(source: str, target: str) -> SqlRewriter:
+
+_SEEN: dict[str, Any] = {}
+
+
+def _once(scope: Any, ask: Callable[[list], list]) -> Callable[[list], list]:
+    """Each question to dbt a single time: starting it is what takes long."""
+
+    def _ask(questions: list) -> list:
+        keys = [json.dumps([scope, question], sort_keys=True) for question in questions]
+        new = {key: question for key, question in zip(keys, questions, strict=True) if key not in _SEEN}
+        if new:
+            _SEEN.update(zip(new, ask(list(new.values())), strict=True))
+        return [_SEEN[key] for key in keys]
+
+    return _ask
+
+
+def rewriter(source: str, target: str, types: dict[str, str]) -> SqlRewriter:
     folder = Path(tempfile.mkdtemp())
     (folder / "models").mkdir()
     (folder / "dbt_project.yml").write_text("name: p\nversion: 1.0.0\nprofile: p\n", encoding="utf-8")
@@ -42,48 +66,82 @@ def rewriter(source: str, target: str) -> SqlRewriter:
         [target],
         lambda name: Macro(True, "compile-verified"),
         coexist=False,
-        compile_check=lambda rewrites: compile_check(config, rewrites),
-        render_calls=lambda calls: render_calls(config, calls, target),
+        compile_check=_once((source, target), lambda rewrites: compile_check(config, rewrites)),
+        render_calls=_once(target, lambda calls: render_calls(config, calls, target)),
+        types=types,
     )
 
 
 def originals(source: str) -> dict[str, str]:
     """case -> its query, in the source's SQL."""
     queries = run.statements()
-    return {case: queries[case].replace(case, sql, 1) for case, sql in proven(source).items()}
-
-
-def proven(source: str) -> dict[str, str]:
     functions = ev._bundled()[source]["functions"].values()
-    return {case: sql for f in functions if f["step"] for case, sql in f["cases"].items()}
+    proven = {case: sql for f in functions if f["step"] for case, sql in f["cases"].items()}
+    return {case: queries[case].replace(case, sql, 1) for case, sql in proven.items()}
 
 
-def assess(source: str, target: str) -> dict[str, tuple[str, str, str]]:
-    """case -> (outcome, SQL on the source, SQL written)"""
-    wanted, before, queries = run.expected(refresh=False), proven(source), originals(source)
-    tool = rewriter(source, target)
-    tool.prepare(queries.values())
+def natural(source: str) -> dict[str, str]:
+    """The same, for the SQL people write."""
+    own = CASES[source]
+    rows = [*CASES["common"], *CASES["common_window"], *own["scalar"]]
+    groups = [*CASES["common_aggregate"], *own["aggregate"]]
+    return {
+        **{e: f"select id, {e} as r from src order by id" for e in rows},
+        **{e: f"select g, {e} as r from src group by g order by g" for e in groups},
+    }
+
+
+def is_manual(tool: SqlRewriter, query: str) -> bool:
+    return any("manual" in match.support for match in tool.find(query))
+
+
+def assess(source: str, target: str) -> dict[str, dict[str, tuple[str, str, str]]]:
+    """set of cases -> case -> (outcome, query on the source, query written)"""
+    wanted = {"cases": run.expected(refresh=False), "natural": _on_source(source)}
+    queries = {"cases": originals(source), "natural": {c: q for c, q in natural(source).items() if c in wanted["natural"]}}
     engine, _ = run.ENGINES[target]()
-    outcomes = {}
-    for case, original in queries.items():
-        written = tool.fix(original)
-        if any("manual" in match.support for match in tool.find(original)):
-            outcome = "manual"
-        else:
-            got, want = run.execute(engine, run.table(target) + written), wanted[case]
-            equal = isinstance(got, list) and len(got) == len(want) and all(map(run.same, got, want))
-            outcome = "right" if equal else "wrong" if isinstance(got, list) else "loud"
-        outcomes[case] = (outcome, before[case], written.split(" as r from src")[0])
+    done: dict[str, Any] = {}
+    outcomes: dict[str, dict] = {}
+    for label, types in TYPED.items():
+        tool = rewriter(source, target, types)
+        tool.prepare([q for some in queries.values() for q in some.values()])
+        for kind, some in queries.items():
+            result = outcomes[f"{kind}, {label}"] = {}
+            for case, query in some.items():
+                written = tool.fix(query)
+                if is_manual(tool, query):
+                    outcome = "manual"
+                else:
+                    if written not in done:
+                        done[written] = run.execute(engine, run.table(target) + written)
+                    got, want = done[written], wanted[kind][case]
+                    equal = isinstance(got, list) and len(got) == len(want) and all(map(run.same, got, want))
+                    outcome = "right" if equal else "wrong" if isinstance(got, list) else "loud"
+                result[case] = (outcome, query, written)
     return outcomes
+
+
+@lru_cache(maxsize=8)
+def _on_source(source: str) -> dict[str, list]:
+    engine, _ = run.ENGINES[source]()
+    results = {case: run.execute(engine, run.table(source) + query) for case, query in natural(source).items()}
+    for case, result in results.items():
+        if isinstance(result, str):
+            print(f"{source} refuses {case}: {result[:120]}", file=sys.stderr)
+    return {case: result for case, result in results.items() if isinstance(result, list)}
 
 
 def _queue(pairs: list[tuple[str, str]]) -> dict[str, dict]:
     results = {}
     for source, target in pairs:
-        outcomes = assess(source, target)
-        by_outcome = {k: sorted(c for c, o in outcomes.items() if o[0] == k) for k in ("manual", "loud", "wrong")}
-        results[f"{source} -> {target}"] = {"cases": len(outcomes), **by_outcome}
+        results[f"{source} -> {target}"] = {
+            kind: {"cases": len(outcomes), **{k: sorted(c for c, o in outcomes.items() if o[0] == k) for k in LEFT}}
+            for kind, outcomes in assess(source, target).items()
+        }
     return results
+
+
+LEFT = ("manual", "loud", "wrong")
 
 
 def every_pair() -> int:
@@ -93,15 +151,20 @@ def every_pair() -> int:
     queues.append([p for p in pairs if p[1] == "trino"])
     with ProcessPoolExecutor(len(queues)) as pool:
         results = {pair: result for queue in pool.map(_queue, queues) for pair, result in queue.items()}
-    for pair, r in sorted(results.items()):
-        manual, loud, wrong = (len(r[k]) for k in ("manual", "loud", "wrong"))
-        right = r["cases"] - manual - loud - wrong
-        print(f"{pair:<25}{right}/{r['cases']} right ({right / r['cases']:.0%}), {manual} manual, {loud} loud, {wrong} wrong")
+    wrong = 0
+    for pair, kinds in sorted(results.items()):
+        shares = []
+        for kind, r in kinds.items():
+            left = {k: len(r[k]) for k in LEFT}
+            wrong += left["wrong"]
+            shares.append(f"{kind} {1 - sum(left.values()) / r['cases']:.0%} ({'/'.join(map(str, left.values()))})")
+        print(f"{pair:<25}{' | '.join(shares)}")
+    print("right % (manual/loud/wrong)")
     document = {"date": dt.date.today().isoformat(), "pairs": results}
     Path(__file__).with_name("evidence_pairs.json").write_text(
         json.dumps(document, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
     )
-    return int(any(r["wrong"] for r in results.values()))
+    return int(wrong > 0)
 
 
 def main() -> int:
@@ -110,14 +173,14 @@ def main() -> int:
     source, *targets = [a for a in sys.argv[1:] if not a.startswith("--")]
     wrong = 0
     for target in targets or [t for t in run.ENGINES if t != source]:
-        outcomes = assess(source, target)
-        counts = Counter(outcome for outcome, _, _ in outcomes.values())
-        wrong += counts["wrong"]
-        shares = ", ".join(f"{counts[k]} {k}" for k in ("right", "manual", "loud", "wrong"))
-        print(f"{source} -> {target}: {len(outcomes)} cases, {shares}")
-        for case, (outcome, before, after) in outcomes.items():
-            if "--details" in sys.argv and outcome != "right":
-                print(f"   {outcome:<7}{case}: {before}  =>  {after}")
+        for kind, outcomes in assess(source, target).items():
+            counts = Counter(outcome for outcome, _, _ in outcomes.values())
+            wrong += counts["wrong"]
+            shares = ", ".join(f"{counts[k]} {k}" for k in ("right", *LEFT))
+            print(f"{source} -> {target}, {kind}: {len(outcomes)} cases, {shares}")
+            for outcome, before, after in outcomes.values():
+                if "--details" in sys.argv and outcome != "right":
+                    print(f"   {outcome:<7}{before}  =>  {after}")
     return int(bool(wrong))
 
 
