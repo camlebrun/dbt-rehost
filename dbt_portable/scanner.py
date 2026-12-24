@@ -181,6 +181,16 @@ class Scanner:
                 findings.extend(self._find(path, group))
         return all_files, findings
 
+    def expressions(self, paths: list[Path] | None = None) -> int:
+        """The SQL expressions of these files, whether they needed something or not."""
+        total = 0
+        for group in self.groups:
+            for rule in (r for r in group.rules if isinstance(r, SqlRewriter)):
+                for path in self._iter_group_files(group, paths):
+                    rule.reading(path)
+                    total += rule.expressions(path.read_text(encoding="utf-8"))
+        return total
+
     @staticmethod
     def _fix_text(text: str, rules: list[Rule]) -> str:
         for rule in rules:

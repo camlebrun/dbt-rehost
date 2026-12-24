@@ -241,6 +241,20 @@ class SqlRewriter(Rule):
         self._scan(rendering)
         return rendering.result()
 
+    def expressions(self, text: str) -> int:
+        """How many expressions of this file were looked at: the calls, casts, divisions, conditions and QUALIFY,
+        and whatever else was reported. What needs nothing counts too, as in the cases of `conformance/`."""
+        masked = MaskedSql(text)
+        try:
+            tokens = sqlglot.tokenize(masked.text, read=self.source)
+        except SqlglotError:
+            return len(self.find(text))
+        calls = list(expression_spans(tokens, masked.text, self.source))
+        windows = [(start, end) for start, end in window_spans(tokens, calls)]
+        spans = [*calls, *division_spans(tokens, windows), *condition_spans(tokens, masked.text, self.source)]
+        seen = {(masked.original_offset(s[0]), masked.original_offset(s[1] - 1) + 1) for s in spans}
+        return len(seen | {(match.start, match.end) for match in self.find(text)})
+
     def prepare(self, texts: Iterable[str]) -> None:
         """Compile every sqlglot or registered translation these files need, all in one go.
         For `migrate`, also render every dbt macro on the target."""

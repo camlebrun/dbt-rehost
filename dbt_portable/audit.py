@@ -27,6 +27,9 @@ from dbt_portable.findings import Finding
 #: Raised when a field is renamed or removed, not when one is added.
 SCHEMA_VERSION = 1
 
+#: The rule that reads SQL expressions. The others are about settings, YAML and Jinja strings.
+SQL_RULE = "sql-expressions"
+
 AUTOMATIC = "automatic"
 IF_IT_COMPILES = "if_it_compiles"
 MANUAL = "manual"
@@ -56,6 +59,7 @@ def build(
     changes: Changes | None = None,
     applied: bool = False,
     on_target: OnTarget | None = None,
+    expressions: int | None = None,
 ) -> dict[str, Any]:
     """`changes` is None for `analyze`, which compiles nothing: what depends on a
     compilation is then still unknown."""
@@ -66,6 +70,7 @@ def build(
         item["id"] = number
     changed = {_relative(path, project_dir): _diff(before, after) for path, before, after in changes or []}
     status = Counter(i["status"] for i in items)
+    by_hand = sum(i["status"] == MANUAL and i["rule"] == SQL_RULE for i in items)
     return {
         "schema_version": SCHEMA_VERSION,
         "tool": {"name": "dbt-portable", "version": version("dbt-portable")},
@@ -80,6 +85,13 @@ def build(
             "files_with_findings": len({i["file"] for i in items}),
             "files_changed": len(changed),
             "automatic_percent": round(100 * (len(items) - status[MANUAL]) / len(items), 1) if items else 100.0,
+            "expressions": {
+                "total": expressions,
+                "by_hand": by_hand,
+                "nothing_by_hand_percent": round(100 * (expressions - by_hand) / expressions, 1),
+            }
+            if expressions
+            else None,
             "findings": len(items),
             "by_status": {s: status[s] for s in _STATUS_LABELS},
             "by_confidence": _count(items, "confidence"),
@@ -187,7 +199,10 @@ def to_markdown(report: dict[str, Any]) -> str:
         lines.append(f"| Files {'changed' if report['applied'] else 'to change'} | {summary['files_changed']} |")
     lines.append(f"| Findings | {summary['findings']} |")
     lines += [f"| … {_STATUS_LABELS[s]} | {n} |" for s, n in summary["by_status"].items() if n or s == MANUAL]
-    lines.append(f"| Automatic | {summary['automatic_percent']} % |")
+    lines.append(f"| Findings rewritten automatically | {summary['automatic_percent']} % |")
+    if found := summary["expressions"]:
+        share = f"{found['nothing_by_hand_percent']} % of {found['total']}"
+        lines.append(f"| SQL expressions with nothing to do by hand | {share} |")
 
     lines += _dbt_on_target(report)
     lines += ["", "## Models and files", ""]

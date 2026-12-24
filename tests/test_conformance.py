@@ -280,3 +280,23 @@ def test_a_shape_that_was_not_executed_gets_none_of_the_new_rules(target, sql):
 def test_a_time_that_comes_out_stays_manual_on_clickhouse():
     found = tool("clickhouse").find("select format_time('%H:%M', a) as r, cast(t as time) as c from t")
     assert len(found) == 2 and all("manual" in m.support for m in found)
+
+
+FUEL = sorted((Path(__file__).parents[1] / "examples" / "fuel").glob("[mt]*/**/*.sql"))
+
+
+@pytest.mark.parametrize("target", run.ENGINES)
+def test_at_least_95_percent_on_a_whole_project(target):
+    """`examples/fuel`, written in BigQuery, with `migrate`: what the README promises."""
+    rewriter, total, by_hand = tool(target), 0, 0
+    for path in FUEL:
+        text = path.read_text(encoding="utf-8")
+        total += rewriter.expressions(text)
+        by_hand += sum("manual" in m.support for m in rewriter.find(text))
+    assert total > 100 and (total - by_hand) / total >= 0.95, (by_hand, total)
+
+
+def test_what_needs_nothing_is_an_expression_too():
+    query = "select sum(a) as s, to_json_string(b) as j, c from t group by c"
+    assert tool("postgres").expressions(query) == 2
+    assert tool("postgres").expressions("select a from t") == 0
