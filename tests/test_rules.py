@@ -61,8 +61,8 @@ def test_missing_seed_column_types_are_inserted():
 def test_source_database():
     text = "    database: my-project"
     coexist = build_source_database_rule("snowflake", True).fix(text)
-    assert coexist == "    database: \"{{ 'my-project' if target.type == 'snowflake' else target.database }}\""
-    assert build_source_database_rule("snowflake", False).fix(text) == '    database: "{{ target.database }}"'
+    assert coexist == "    database: \"{{ 'my-project' if target.type == 'snowflake' else target.database | default('') }}\""
+    assert build_source_database_rule("snowflake", False).fix(text) == "    database: \"{{ target.database | default('') }}\""
 
 
 def test_incremental_predicates():

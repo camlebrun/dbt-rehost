@@ -33,6 +33,7 @@ from dbt_portable.rules import (
     build_seed_missing_column_types_rules,
     build_source_database_rule,
     build_source_external_location_rules,
+    build_undefined_database_rule,
 )
 from dbt_portable.rules_base import Rule, RuleContext, RuleSpec, Strategy
 from dbt_portable.sql_rewriter import CompileCheck, Macro, RenderCalls, SqlRewriter
@@ -154,7 +155,10 @@ BUILTIN_RULES: tuple[RuleSpec, ...] = (
         ("models_yml",),
         SUPPORT_TARGET_TERNARY,
         CONFIDENCE_COMPILE,
-        lambda c: [build_source_database_rule(c.source, c.coexist)],
+        lambda c: [
+            build_source_database_rule(c.source, c.coexist),
+            *([build_undefined_database_rule()] if "clickhouse" in c.targets else []),
+        ],
     ),
     RuleSpec(
         "incremental-strategy-yml",
