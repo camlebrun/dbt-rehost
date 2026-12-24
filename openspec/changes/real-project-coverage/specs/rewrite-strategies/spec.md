@@ -1,22 +1,15 @@
 ## ADDED Requirements
 
-### Requirement: QUALIFY is rewritten where it does not exist
-When the target has no QUALIFY, the system SHALL write a subquery that filters on the window function, if the SELECT lists its columns and the result was executed on that target. Otherwise it SHALL report it.
-
-#### Scenario: The last row per station, to Postgres
-- **WHEN** a model contains `select a, b from t qualify row_number() over (partition by a order by b desc) = 1`
-- **THEN** Postgres gets a subquery that returns the same rows
-
-#### Scenario: Every column
-- **WHEN** the same query selects `*`
-- **THEN** it is reported, because the subquery would add a column
-
 ### Requirement: 95 % on a real project
-On an example with the shapes of a real project, at least 95 % of the SQL expressions SHALL need nothing by hand, for each target. A test SHALL fail below. The README SHALL give this rate next to the rates on the cases, and SHALL list apart what isn't an expression: SQL in Jinja strings, incremental strategies, files that can't be read.
+On `examples/fuel`, written in BigQuery with the shapes of a real project and converted with `migrate`, at least 95 % of the SQL expressions SHALL need nothing by hand, for each of the five other dialects. With `coexist` the rate MAY be lower, but a value SHALL NOT be wrong in either mode. A test SHALL fail below. The README SHALL give this rate next to the rates on the cases, and SHALL list apart what isn't an expression: SQL in Jinja strings, incremental strategies, files that can't be read.
 
 #### Scenario: A target is under the floor
-- **WHEN** 8 of the 112 expressions are left to a human on Trino
+- **WHEN** 8 of 112 expressions are left to a human on Trino with `migrate`
 - **THEN** the test fails, because the rate is 92.9 %
+
+#### Scenario: Coexist is under the floor
+- **WHEN** the same project has a rate of 90 % with `coexist`
+- **THEN** the test passes, and what is left is reported
 
 #### Scenario: A finding disappears
 - **WHEN** an expression is no longer reported
@@ -30,7 +23,7 @@ The system SHALL execute on BigQuery the SQL converted from each of the five oth
 - **THEN** it is reported as never executed
 
 ### Requirement: The promise of 95 % only covers what is proven
-The README SHALL list the directions the promise covers, and a test SHALL fail when a listed direction is under 95 % on the cases or on the reference project. `analyze` SHALL give the rate of the user's own project, per target, before anything is written.
+The promise covers `migrate` only. The README SHALL list the directions it covers, and say for each whether it is proven on the cases and the reference project (from BigQuery) or on the cases only (the others). A test SHALL fail when a listed direction is under 95 % on what proves it. A direction towards BigQuery SHALL NOT be listed before its cases were executed on BigQuery. `analyze` SHALL give the rate of the user's own project, per target, before anything is written.
 
 #### Scenario: A direction falls under 95 %
 - **WHEN** new cases bring Trino to 94 %

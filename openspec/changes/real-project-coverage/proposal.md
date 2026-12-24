@@ -35,15 +35,16 @@ Nor does it say the values are right: the project wasn't built on these targets.
 ## What Changes
 
 1. Remove the false alarms.
-2. Rewrite `QUALIFY` where it doesn't exist, or say exactly what to write.
-3. Measure the tool on a real project, with a floor of 95 % per target, counted by expression.
-4. Execute the five directions towards BigQuery, where nothing was.
+2. Measure the tool on a real project, with a floor of 95 % per target, counted by expression.
+3. Execute the five directions towards BigQuery, where nothing was.
+
+`QUALIFY` has its own change, `rewrite-qualify`.
 
 ## Capabilities
 
 ### Modified Capabilities
 - `pattern-detection`: no finding for a type that dbt gives.
-- `rewrite-strategies`: `QUALIFY`, and the rate on a real project.
+- `rewrite-strategies`: the rate on a real project.
 
 ## Impact
 
