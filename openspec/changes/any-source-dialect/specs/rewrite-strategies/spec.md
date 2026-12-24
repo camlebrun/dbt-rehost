@@ -19,6 +19,13 @@ From every source to every target, a conversion whose execution returned another
 - **WHEN** a Postgres model contains `upper(s)` and goes to ClickHouse
 - **THEN** it is written `upperUTF8(s)`, or reported
 
+### Requirement: A function never executed is reported
+Between two dialects whose pair was measured, a function that no case executed with the right value SHALL be reported with that reason, and SHALL NOT be written. A pair that was never measured, such as any to BigQuery, SHALL be left as it was.
+
+#### Scenario: No case has this function
+- **WHEN** a DuckDB model contains `atan2(a, b)`, goes to Postgres, and no case has it
+- **THEN** it is left as it is, and the report says `never executed from duckdb to postgres`
+
 ### Requirement: The rate is published per source and target
 The system SHALL publish, for each executed pair, the share of cases that are right without hand work, manual, refused by the engine, or wrong.
 

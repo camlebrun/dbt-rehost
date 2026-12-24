@@ -29,8 +29,8 @@ notes are generated from them.
 
 - Never add a rewrite that compiles but may return another value. A hand-written one
   (`dbt_portable/dialects/`) needs its cases executed by `conformance/run.py`.
-- `evidence.json`, `equivalents.json`, `expected.json` and `evidence_pairs.json` are written by
-  the scripts of `conformance/`, never by hand.
+- `evidence.json`, `equivalents.json`, `executed.json`, `expected.json` and `evidence_pairs.json` are
+  written by the scripts of `conformance/`, never by hand.
 - When the type of a column decides the result and isn't known, the case stays manual. A higher
   automatic rate is never a reason to accept a wrong value.
 - `conformance/run.py --bigquery` queries a real project: ask before each run.

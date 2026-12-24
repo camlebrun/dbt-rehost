@@ -17,24 +17,31 @@ change), **refactor**, then the whole suite. No change of behaviour without a te
 
 ## 2. The floor
 
-Measured with types, for each of the two sets. 18 of the 40 are under 95 % on 2026-12-24.
+Measured with types, for each of the two sets. 18 of the 40 were under 95 % on 2026-12-24, none at the end of that day (95.5 % at least).
 
-- [ ] 2.1 Red: `test_at_least_95_percent_with_types[pair-set]` in `tests/test_pairs.py`, from `evidence_pairs.json`
-- [ ] 2.2 Mark those under the floor `xfail(strict=True)`: a mark must go as soon as its pair gets there
+- [x] 2.1 Red: `test_at_least_95_percent_with_types[pair-set]` in `tests/test_pairs.py`, from `evidence_pairs.json`
+- [x] 2.2 Mark those under the floor `xfail(strict=True)`: a mark must go as soon as its pair gets there
 
 ## 3. The SQL people write, one source at a time
 
 For each: a line in `equivalents.yml`, executed; a rule only if no line can say it. `pairs.py SOURCE TARGET --details` to check.
 
-- [ ] 3.1 From ClickHouse (88 to 92 %, 4 to 7 cases short): text functions in bytes (`left`, `right`, `substring`, `position`), `isNull`, `JSONExtractString`, `splitByChar(...)[1]`, `avgIf`, `quantileExact`; `match` and `length` to Snowflake
-- [ ] 3.2 From Postgres (90 to 94 %, 1 to 5 cases short): `n / nullif(m, 0)`, `date_trunc('month', d)`, `d - interval '7 days'`, `n::numeric / 2`, `j::json ->> 'k'`, `to_timestamp`, `~` and `ilike`, `initcap`
-- [ ] 3.3 From Trino to Postgres (94.6 %, 1 case short): `date_diff('month', ...)`, `from_unixtime`, `concat`
+- [x] 3.1 From ClickHouse (88 to 92 %, 4 to 7 cases short): text functions in bytes (`left`, `right`, `substring`, `position`), `isNull`, `JSONExtractString`, `splitByChar(...)[1]`, `avgIf`, `quantileExact`; `match` and `length` to Snowflake
+- [x] 3.2 From Postgres (90 to 94 %, 1 to 5 cases short): `n / nullif(m, 0)`, `date_trunc('month', d)`, `d - interval '7 days'`, `n::numeric / 2`, `j::json ->> 'k'`, `to_timestamp`, `~` and `ilike`, `initcap`
+- [x] 3.3 From Trino to Postgres (94.6 %, 1 case short): `date_diff('month', ...)`, `from_unixtime`, `concat`
+
+- [x] 3.4 Two wrong values the cases didn't see: `(array_agg(s order by id desc))[1]` from Postgres when a key is NULL, and the text of a JSON object. The cases now have both
 
 ## 4. The SQL this tool writes
 
-- [ ] 4.1 From DuckDB (92 to 94 %): JSON read with `->`, weeks that start on Sunday, `last_value(... ignore nulls)`
-- [ ] 4.2 From Postgres to Snowflake and Trino (94 to 95 %): `to_timestamp` with a format, `cast(... as decimal)`, percentiles
-- [ ] 4.3 From Snowflake to ClickHouse, from Trino to ClickHouse and Snowflake (94 to 95 %): 1 or 2 cases short
+- [x] 4.1 From DuckDB (92 to 94 %): JSON read with `->`, weeks that start on Sunday, `last_value(... ignore nulls)`
+- [x] 4.2 From Postgres to Snowflake and Trino (94 to 95 %): `to_timestamp` with a format, `cast(... as decimal)`, percentiles
+- [x] 4.3 From Snowflake to ClickHouse, from Trino to ClickHouse and Snowflake (94 to 95 %): 1 or 2 cases short
+
+- [x] 4.4 A lack of memory on ClickHouse isn't stored as a refusal, and its own logs are off (`engines.sh`)
+
+- [x] 4.5 `from_iso8601_timestamp` from Trino had no case: NULL on ClickHouse, microseconds on DuckDB and Postgres. Red: a case with an offset and a fraction
+- [x] 4.6 A function never executed for the pair is reported (`executed.json`, written by `pairs.py`)
 
 ## 5. From BigQuery
 
@@ -42,7 +49,7 @@ Follows `raise-automatic-rate`, which has its own tasks. 163 of 171 are needed: 
 
 ## 6. Close
 
-- [ ] 6.1 README: the rates per pair, with and without types, what isn't proven (Snowflake is an emulator), and the list of what stays manual with the reason
+- [x] 6.1 README: the rates per pair, with and without types, what isn't proven (Snowflake is an emulator), and the list of what stays manual with the reason
 - [ ] 6.2 `examples/fuel` migrated to ClickHouse, then from there to Snowflake: same tables as BigQuery
 - [ ] 6.3 The five directions to BigQuery: a change of its own, since they need BigQuery
 
