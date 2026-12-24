@@ -229,7 +229,8 @@ def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tu
         while first >= 2 and tokens[first - 1].token_type is TokenType.DOT:
             first -= 2  # `net.host(x)`, `safe.parse_date(x)`
         last = closing[i + 1]
-        if last + 1 in closing and tokens[last + 1].token_type is TokenType.L_BRACKET:
+        # `f(x)[1]`, and `quantileExact(0.5)(n)`
+        if last + 1 in closing and (tokens[last + 1].token_type is TokenType.L_BRACKET or source == "clickhouse"):
             last = closing[last + 1]
         yield tokens[first].start, tokens[last].end + 1, text[tokens[first].start : token.end + 1]
 
@@ -390,6 +391,15 @@ def shape_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
             j = closing.get(j, j) + 1
 
 
+def today_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
+    """`current_date`, with or without its parentheses. Not a call for the others."""
+    for i, token in enumerate(tokens):
+        if token.token_type is TokenType.CURRENT_DATE and not (i and tokens[i - 1].token_type is TokenType.DOT):
+            empty = [t.token_type for t in tokens[i + 1 : i + 3]] == [TokenType.L_PAREN, TokenType.R_PAREN]
+            if empty or i + 1 == len(tokens) or tokens[i + 1].token_type is not TokenType.L_PAREN:
+                yield token.start, tokens[i + 2 if empty else i].end + 1
+
+
 def star_spans(tokens: list[Token]) -> Iterator[tuple[Token, str]]:
     """The EXCEPT and REPLACE of `* except (a) replace (b as c)`."""
     closing = _matching_tokens(tokens)
@@ -442,7 +452,9 @@ def parse(sql: str, dialect: str) -> exp.Expr | None:
     except SqlglotError:
         return None
     # A fragment is one expression; anything else means it was misread.
-    return None if isinstance(node, exp.Command) else node
+    if isinstance(node, exp.Command):
+        return None
+    return node.transform(_is_null) if dialect == "clickhouse" else node
 
 
 def generate(node: exp.Expr, dialect: str) -> str | None:
@@ -459,6 +471,15 @@ def generate(node: exp.Expr, dialect: str) -> str | None:
         return None
     finally:
         logger.setLevel(level)
+
+
+def _is_null(node: exp.Expr) -> exp.Expr:
+    """`isNull(a)`, that sqlglot doesn't know."""
+    name = node.name.upper() if isinstance(node, exp.Anonymous) else ""
+    if name not in ("ISNULL", "ISNOTNULL") or len(node.expressions) != 1:
+        return node
+    null = exp.Is(this=node.expressions[0], expression=exp.Null())
+    return null if name == "ISNULL" else exp.Not(this=null)
 
 
 def _count_case(node: exp.Expr) -> exp.Expr:

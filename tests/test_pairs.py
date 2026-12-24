@@ -88,7 +88,7 @@ def test_a_division_that_does_the_same_is_left_alone(source, target):
         ("snowflake", "trino", "to_char(d::date, 'yyyy-mm')"),
         ("snowflake", "postgres", "to_char(d::date, 'mon DD')"),
         ("clickhouse", "duckdb", "cast(a / 2 as Nullable(Int64))"),  # truncated, or rounded
-        ("duckdb", "snowflake", "j -> '$.a'"),
+        ("duckdb", "snowflake", "j -> '$.a[0]'"),
         ("duckdb", "snowflake", "epoch_ms(t)"),
         ("postgres", "snowflake", "string_to_array(p, ',')"),
         ("trino", "clickhouse", "substr(s, length(s) - 1)"),  # bytes
@@ -191,6 +191,37 @@ def test_every_pair_was_executed_and_none_is_wrong():
     assert {(pair, kind): r["wrong"] for pair, kinds in stored.items() for kind, r in kinds.items() if r["wrong"]} == {}
 
 
+MEASURES = [(f"{a} -> {b}", kind) for a in run.ENGINES for b in run.ENGINES if a != b for kind in ("cases", "natural")]
+
+
+@pytest.mark.parametrize(("pair", "kind"), MEASURES)
+def test_at_least_95_percent_with_types(pair, kind):
+    measure = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"][pair][f"{kind}, types"]
+    by_hand = sum(len(measure[outcome]) for outcome in ("manual", "loud", "wrong"))
+    assert by_hand <= 0.05 * measure["cases"]
+
+
+@pytest.mark.parametrize("types", ["types", "no types"])
+def test_the_readme_gives_the_rates_measured(types):
+    readme = (Path(pairs.__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    stored = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"]
+    for source in run.ENGINES:
+        cells = []
+        for target in sorted(run.ENGINES):
+            kinds = stored.get(f"{source} -> {target}", {})
+            measures = [kinds[f"{kind}, {types}"] for kind in ("cases", "natural") if kinds]
+            left = [(m["cases"], sum(len(m[o]) for o in ("manual", "loud", "wrong"))) for m in measures]
+            cells.append(" / ".join(f"{(cases - n) * 1000 // cases / 10:.1f}" for cases, n in left) or "–")
+        assert f"| {' | '.join(cells)} |" in readme, source
+
+
+def _refused_by_the_source(source, kind):
+    """Not measured: `left(a, 3)` isn't Trino's, a division by zero isn't Postgres's."""
+    refused = {"trino": {"left(s, 3)", "right(s, 2)"}, "postgres": {"n / m::float"}}
+    refused["clickhouse"] = {"cast(n as varchar)", "cast(d as varchar)", "current_date is not null", "d < current_date"}
+    return refused.get(source, set()) if kind == "natural" else set()
+
+
 def test_the_stored_pairs_are_about_the_rules_of_today():
     """Fails when a rule changed since: run conformance/pairs.py."""
     stored = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"]
@@ -199,8 +230,13 @@ def test_the_stored_pairs_are_about_the_rules_of_today():
         source, target = pair.split(" -> ")
         for label, types in pairs.TYPED.items():
             now = SqlRewriter(source, [target], lambda name: macro, False, lambda r: [True] * len(r), types=types)
-            manual = {c for c, q in pairs.originals(source).items() if pairs.is_manual(now, q)}
-            assert manual == set(kinds[f"cases, {label}"]["manual"]), (pair, label)
+            for kind, queries in {"cases": pairs.originals(source), "natural": pairs.natural(source)}.items():
+                measured = kinds[f"{kind}, {label}"]
+                refused = _refused_by_the_source(source, kind)
+                assert len(queries.keys() - refused) == measured["cases"], (pair, kind)
+                manual = {c for c, q in queries.items() if pairs.is_manual(now, q)} - refused
+                # What the engine refuses may be reported first. What is right may not: the rate would be wrong.
+                assert set(measured["manual"]) <= manual <= {*measured["manual"], *measured["loud"]}, (pair, kind, label)
 
 
 def test_coexist_keeps_the_source_next_to_the_proven_rule():
@@ -211,5 +247,6 @@ def test_coexist_keeps_the_source_next_to_the_proven_rule():
     assert both.fix(fixed) == fixed
 
 
-def test_arrows_of_postgres_are_read_by_duckdb():
-    assert tool("postgres", "duckdb").find("select j ->> 'k' from t") == []
+def test_the_text_of_an_object_differs_from_postgres_to_duckdb():
+    """`{"b": 1}` keeps its spaces on Postgres."""
+    assert outcome("postgres", "duckdb", "j ->> 'k'") == "manual"

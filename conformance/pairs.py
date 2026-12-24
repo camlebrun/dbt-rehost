@@ -25,11 +25,13 @@ from pathlib import Path
 from typing import Any
 
 import run
+import sqlglot
 import yaml
 
 from dbt_portable import evidence as ev
 from dbt_portable.compile_check import compile_check, render_calls
 from dbt_portable.project import load_project_config
+from dbt_portable.sql_detector import expression_spans, parse
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
 CASES = yaml.safe_load((run.HERE / "natural.yml").read_text(encoding="utf-8"))
@@ -69,6 +71,7 @@ def rewriter(source: str, target: str, types: dict[str, str]) -> SqlRewriter:
         compile_check=_once((source, target), lambda rewrites: compile_check(config, rewrites)),
         render_calls=_once(target, lambda calls: render_calls(config, calls, target)),
         types=types,
+        only_executed=False,
     )
 
 
@@ -131,13 +134,25 @@ def _on_source(source: str) -> dict[str, list]:
     return {case: result for case, result in results.items() if isinstance(result, list)}
 
 
+def functions(source: str, outcomes: dict[str, dict]) -> set[str]:
+    """The functions of the cases that gave the right value, read as the tool reads them."""
+    right = {query for cases in outcomes.values() for outcome, query, _ in cases.values() if outcome == "right"}
+    found = set()
+    for query in right:
+        for start, end, _ in expression_spans(sqlglot.tokenize(query, read=source), query, source):
+            found.add(ev.executed_key(parse(query[start:end], source)))
+    return found - {None}
+
+
 def _queue(pairs: list[tuple[str, str]]) -> dict[str, dict]:
     results = {}
     for source, target in pairs:
+        assessed = assess(source, target)
         results[f"{source} -> {target}"] = {
             kind: {"cases": len(outcomes), **{k: sorted(c for c, o in outcomes.items() if o[0] == k) for k in LEFT}}
-            for kind, outcomes in assess(source, target).items()
+            for kind, outcomes in assessed.items()
         }
+        results[f"{source} -> {target}"]["functions"] = sorted(functions(source, assessed))
     return results
 
 
@@ -151,6 +166,9 @@ def every_pair() -> int:
     queues.append([p for p in pairs if p[1] == "trino"])
     with ProcessPoolExecutor(len(queues)) as pool:
         results = {pair: result for queue in pool.map(_queue, queues) for pair, result in queue.items()}
+    seen = {pair: kinds.pop("functions") for pair, kinds in sorted(results.items())}
+    text = json.dumps(seen, indent=1, ensure_ascii=False) + "\n"
+    ev.EVIDENCE_PATH.with_name("executed.json").write_text(text, encoding="utf-8")
     wrong = 0
     for pair, kinds in sorted(results.items()):
         shares = []

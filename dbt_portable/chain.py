@@ -7,6 +7,7 @@ case stands for any argument; everything else has to be the same.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -27,6 +28,9 @@ CASE_COLUMNS = {
     **dict.fromkeys(("d", "d2"), "date"),
     **dict.fromkeys(("t", "u"), "timestamp"),
 }
+#: A key of a JSON path that can be another one: `'$.k'`, `'k'` or `:k`, without quotes in it.
+_KEY = "key "
+_PLAIN_KEY = re.compile(r"[A-Za-z_]\w*")
 _BELOW_A_DAY = {"HOUR", "MINUTE", "SECOND", "MILLISECOND", "MICROSECOND"}
 _ON_DATES = (
     exp.DateTrunc, exp.TimestampTrunc, exp.DateAdd, exp.DateSub, exp.TsOrDsAdd, exp.TimestampAdd, exp.TimestampSub,
@@ -109,6 +113,8 @@ def chain(node: exp.Expr | None, source: str, target: str, types: Types) -> Link
         if fits is False:
             continue
         if fits is None:
+            if links:
+                break  # a case that says more was already right
             return None
         for name, value in bindings.items():
             if name in CASE_COLUMNS and kind_of(value, types) is None:
@@ -119,13 +125,15 @@ def chain(node: exp.Expr | None, source: str, target: str, types: Types) -> Link
         if sql is not None:
             tiers = [CONFIDENCE_EMULATOR if d == "snowflake" else CONFIDENCE_RUN for d in (source, target)]
             links.append(Link(sql, min(tiers, key=CONFIDENCE_ORDER.index), tuple(bindings.values())))
+            if len(links) == 1 and not wanted and CASE_COLUMNS.keys() >= bindings.keys():
+                break  # the case itself, and every type is known
     if not links or (len(set(links)) > 1 and any(len(kinds) > 1 for kinds in wanted.values())):
         return None
     return links[0]
 
 
 def _left_to_arguments(bindings: Bindings) -> tuple[int, int]:
-    literals = sum(name.startswith("literal ") for name in bindings)
+    literals = sum(name not in CASE_COLUMNS for name in bindings)
     return literals, sum(len(list(value.walk())) for value in bindings.values())
 
 
@@ -141,6 +149,8 @@ def kind_of(node: exp.Expr, types: Types) -> str | None:
         return "string" if node.is_string else "int64" if node.is_int else "numeric"
     if isinstance(node, exp.Div):
         return "numeric"
+    if isinstance(node, exp.CurrentDate):
+        return "date"
     return None
 
 
@@ -158,11 +168,13 @@ def _fits(template: _Template, bindings: Bindings, source: str, types: Types) ->
             return False  # the smallest of anything else
         rounded = isinstance(template.node, exp.Cast) and template.node.to.this in exp.DataType.INTEGER_TYPES
         divided = _divides(template.node, name)
-        numbers = wanted in _NUMBERS and (divided or rounded)
+        # One of the values, whose type is the result's. Seconds: a fraction isn't kept everywhere.
+        ranked = isinstance(template.node, (exp.Quantile, exp.UnixToTime))
+        numbers = wanted in _NUMBERS and (divided or rounded or ranked)
         if not (numbers or wanted in ("date", "timestamp")):
             continue
         if found is None:
-            unknown = unknown or (divided and (rounded or source in ("postgres", "trino"))) or (dates and not numbers)
+            unknown = unknown or ranked or (divided and (rounded or source in ("postgres", "trino"))) or (dates and not numbers)
         elif {found, wanted} <= {"numeric", "float64"} or ({found, wanted} <= {"date", "timestamp"} and not dates):
             continue
         elif found != wanted:
@@ -183,7 +195,7 @@ def _bare(node: exp.Expr) -> exp.Expr:
 def _match(pattern: exp.Expr, node: exp.Expr, bindings: Bindings) -> bool:
     pattern, node = _bare(pattern), _bare(node)
     if isinstance(pattern, exp.Column) and not pattern.table and pattern.name in CASE_COLUMNS:
-        if isinstance(node, (exp.Star, exp.Query)):
+        if isinstance(node, (exp.Star, exp.Query)) or type(node) is exp.JSONExtract:  # JSON, not a column
             return False
         return bindings.setdefault(pattern.name, node) == node
     if type(pattern) is not type(node):
@@ -191,8 +203,12 @@ def _match(pattern: exp.Expr, node: exp.Expr, bindings: Bindings) -> bool:
     if isinstance(pattern, exp.Literal) and pattern.this != node.this:
         # Another value of the same kind: accepted if the target has it in the same place.
         same_kind = (pattern.is_string, pattern.is_int) == (node.is_string, node.is_int)
+        same_kind = same_kind and (pattern.this == "0") == (node.this == "0")
         same_kind = same_kind and "%" not in f"{pattern.this}{node.this}"
         return same_kind and bindings.setdefault(f"literal {pattern.this}", node) == node
+    if isinstance(pattern, exp.JSONPathKey) and pattern.this != node.this:
+        plain = all(isinstance(key, str) and _PLAIN_KEY.fullmatch(key) for key in (pattern.this, node.this))
+        return plain and bindings.setdefault(f"{_KEY}{pattern.this}", key := exp.Literal.string(node.this)) == key
     for name in {*pattern.args, *node.args}:
         left, right = pattern.args.get(name) or None, node.args.get(name) or None
         lefts, rights = (v if isinstance(v, list) else [v] for v in (left, right))
@@ -214,21 +230,37 @@ def _substitute(sql: str, target: str, template: _Template, bindings: Bindings, 
     for literal in literals:  # it has to be a plain argument, once, everywhere
         in_case = 1 if template.case.startswith("#") else _count(template.case, "bigquery", literal)
         in_source = sum(n.this == literal for n in template.node.find_all(exp.Literal))
-        if (in_case, in_source, _count(sql, target, literal)) != (1, 1, 1):
+        in_target = _count(sql, target, literal)
+        repeated = template.case.startswith("#") and bindings[f"literal {literal}"].is_string and bool(literal)
+        if (in_case, in_source) != (1, 1) or not (in_target == 1 or (in_target and repeated)):
             return None
-    parts, cursor = [], 0
+    keys = {name.removeprefix(_KEY): node.this for name, node in bindings.items() if name.startswith(_KEY)}
+    parts, cursor, renamed = [], 0, 0
     tokens = sqlglot.tokenize(sql, read=target)
     for i, token in enumerate(tokens):
         following = tokens[i + 1].token_type if i + 1 < len(tokens) else None
         lambda_item = i and tokens[i - 1].token_type is TokenType.DOT
         new = None
-        if token.token_type in (TokenType.STRING, TokenType.NUMBER):
+        for key, other in keys.items():
+            if token.token_type is TokenType.STRING and token.text in (key, f"$.{key}"):
+                new = f"'{token.text.removesuffix(key)}{other}'"
+            elif token.text == key and i and tokens[i - 1].token_type is TokenType.COLON:
+                new = other
+            renamed += new is not None
+        if new is not None:
+            pass
+        elif token.token_type in (TokenType.STRING, TokenType.NUMBER):
             new = literals.get(token.text)
+            digits = (new or "").strip("'")
+            if digits.isdigit():  # `interval 1 day` is read as `interval '1' day`
+                new = digits if token.token_type is TokenType.NUMBER else f"'{digits}'"
         elif token.text in values and following not in (TokenType.L_PAREN, TokenType.ARROW, TokenType.DOT) and not lambda_item:
             new = values[token.text]
         if new is not None:
             parts += [sql[cursor : token.start], new]
             cursor = token.end + 1
+    if keys and (len(keys) > 1 or not renamed):
+        return None
     return "".join([*parts, sql[cursor:]])
 
 

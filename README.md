@@ -1,6 +1,6 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-459%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-704%20passing-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-93%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
@@ -210,9 +210,57 @@ are compared. A function counts once every one of its cases gives the same value
 `migrate`, then with `coexist`, and built on each engine, with the same tables as on BigQuery. The rest stays with
 you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUMERIC`.
 
+## From another source than BigQuery
+
+The 20 pairs between the five other dialects are executed too: the SQL runs on the source, is
+converted, then runs on the target, and the values are compared. Each cell gives the share, in %,
+that is right without hand work: on the SQL this tool writes, then on the SQL people write there.
+
+With the types of the columns, that `dbt docs generate` puts in `target/catalog.json`:
+
+| From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|
+| ClickHouse | – | 98.9 / 95.7 | 98.4 / 95.7 | 96.8 / 95.7 | 96.8 / 95.7 |
+| DuckDB | 95.9 / 97.4 | – | 97.9 / 98.3 | 97.4 / 100.0 | 97.4 / 98.3 |
+| Postgres | 97.3 / 95.6 | 98.4 / 97.3 | – | 95.8 / 96.4 | 96.3 / 98.2 |
+| Snowflake | 96.2 / 96.5 | 100.0 / 99.1 | 97.3 / 97.4 | – | 97.3 / 96.5 |
+| Trino | 97.3 / 96.6 | 98.9 / 98.3 | 97.3 / 96.6 | 96.8 / 97.4 | – |
+
+Without them, more is left to you:
+
+| From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|
+| ClickHouse | – | 86.7 / 88.9 | 85.1 / 88.9 | 83.5 / 88.1 | 86.1 / 90.6 |
+| DuckDB | 82.6 / 89.8 | – | 85.7 / 94.9 | 86.2 / 93.2 | 83.1 / 91.5 |
+| Postgres | 78.0 / 87.7 | 86.3 / 91.2 | – | 83.2 / 87.7 | 78.5 / 91.2 |
+| Snowflake | 80.8 / 94.0 | 88.8 / 96.5 | 85.6 / 94.0 | – | 85.1 / 95.7 |
+| Trino | 81.6 / 85.7 | 84.8 / 85.7 | 83.2 / 87.3 | 86.9 / 87.3 | – |
+
+No case returned another value without being reported. That is about the cases measured, with a
+tolerance of one millionth: `n / 3.0` has 6 decimals on Trino and 16 on Postgres.
+
+Between these five dialects, a function that was never executed for the pair is reported and left
+as it is: `never executed from duckdb to postgres`. Adding a case to `conformance/natural.yml`, and
+measuring it, is enough for it to be written.
+
+What stays with you, even with the types:
+
+| What | From | Why |
+|---|---|---|
+| A JSON field read as text (`->>`, `JSONExtractString`) | ClickHouse, DuckDB, Postgres, Snowflake | An object, its spaces or `1.50` don't come out the same |
+| `left`, `right`, `substring`, without `UTF8` | ClickHouse | They count bytes, and can cut a character in two |
+| `n::numeric / 2`, `cast(n as decimal)` | Postgres | The number of decimals differs |
+| `initcap` | Postgres to DuckDB and Snowflake | Nothing proven |
+| `to_timestamp`, `from_unixtime`, `from_iso8601_timestamp` | Postgres, Trino to ClickHouse and Snowflake | The time zone |
+| `dateadd` on a day or a month, `to_char` of a date | Snowflake | Not proven on the emulator |
+| `concat`, `date_diff('month', ...)`, `array_join(array_agg(...))` | Trino | NULLs, or months that aren't whole |
+| A `TIME` as a result | all, to ClickHouse | Left to you by decision |
+| `last_value(... ignore nulls)`, `repeat`, `ltrim(s, 'H')`, a cast of an invalid date | depends on the target | Missing or not proven there |
+
 ## Limits
 
-- This evidence is about BigQuery as the source. From another dialect, rewrites are compiled, not run.
+- Nothing was executed towards BigQuery: from another dialect to BigQuery, rewrites are only compiled,
+  and the functions never executed aren't reported.
 - Snowflake was only executed on an emulator (fakesnow), never on a real account.
 - SQL held in a Jinja string is reported, never rewritten.
 - `verify` needs a connection if your models query the warehouse while compiling.

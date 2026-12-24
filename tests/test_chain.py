@@ -107,3 +107,134 @@ def test_a_query_is_ordered_again_only_with_a_limit():
     aggregate = "select array_agg(a ignore nulls order by b desc limit 1)[safe_offset(0)] from t"
     assert "nulls last" not in tool.fix(aggregate) and "nulls first" not in tool.fix(aggregate)
     assert "order by a nulls first limit 3)" in tool.fix("select * from (select a from t order by a limit 3)")
+
+
+@pytest.mark.parametrize(
+    ("target", "sql", "expected"),
+    [
+        ("trino", "created + interval 3 day", "date_add('day', 3, created)"),  # a number, not '3'
+        ("duckdb", "avgIf(qty, price > 2)", "avg(case when (price > 2) then qty end)"),
+        ("postgres", "splitByChar(';', assumeNotNull(name))[2]", "split_part(coalesce(name, ''), ';', 2)"),
+        ("duckdb", "isNull(qty)", "CAST(qty IS NULL AS INTEGER)"),
+        ("snowflake", "match(name, '[0-9]+')", "CAST(REGEXP_INSTR(name, '[0-9]+') > 0 AS INTEGER)"),
+        ("snowflake", "length(name)", "length(to_binary(name, 'UTF-8'))"),
+        ("trino", "JSONExtractString(doc, 'k')", "manual"),  # 1.50 or 1.5
+        ("duckdb", "left(name, 3)", "manual"),  # half a character
+        ("duckdb", "quantileExact(0.5)(price)", "manual"),  # executed on whole numbers only
+        ("duckdb", "quantileExact(0.5)(unknown)", "manual"),
+    ],
+)
+def test_what_people_write_on_clickhouse(target, sql, expected):
+    got = convert("clickhouse", target, sql)
+    assert " ".join(got.upper().split()) == " ".join(expected.upper().split())
+
+
+def test_a_text_given_once_can_be_written_twice():
+    written = convert("clickhouse", "duckdb", "position(name, 'xy')")
+    assert written.count("'xy'") == 2 and "'o'" not in written
+
+
+@pytest.mark.parametrize("sql", ["quantileExact(0.9)(qty)", "round(quantileExact(0.9)(qty), 1)"])
+def test_the_parameters_and_the_arguments_are_one_call(sql):
+    written = convert("clickhouse", "duckdb", sql)
+    assert "0.9" in written and "quantile" not in written.lower() and written.count("(") == written.count(")")
+
+
+def test_a_test_of_clickhouse_stays_a_condition_in_a_where():
+    macro = Macro(True, "compile-verified")
+    tool = SqlRewriter("clickhouse", ["snowflake"], lambda name: macro, False, lambda r: [True] * len(r), types=TYPES)
+    assert "CAST" not in tool.fix("select a from t where isNull(qty)")
+    assert tool.fix("select a from t where match(name, 'x')").endswith("where (REGEXP_INSTR(name, 'x') > 0)")
+
+
+@pytest.mark.parametrize(
+    ("target", "sql", "expected"),
+    [
+        ("duckdb", "qty / nullif(other, 0)", "(qty // nullif(other, 0))"),
+        ("snowflake", "created - interval '7 days'", "cast(dateadd(day, -7, created) as timestamp)"),
+        ("trino", "name ilike 'h%'", "(LOWER(name) LIKE LOWER('h%'))"),
+        ("clickhouse", "name ilike 'h%'", "toBool(name ILIKE 'h%')"),
+        ("trino", "name ~ '[a-z]+'", "REGEXP_LIKE(name, '[a-z]+')"),
+        ("clickhouse", "initcap(name)", "initcapUTF8(name)"),
+        ("trino", "doc::json ->> 'k'", "manual"),  # the spaces of an object
+        ("duckdb", "qty::numeric / 2", "manual"),
+    ],
+)
+def test_what_people_write_on_postgres(target, sql, expected):
+    got = convert("postgres", target, sql, TYPES | {"other": "int64"})
+    assert " ".join(got.upper().split()) == " ".join(expected.upper().split())
+
+
+@pytest.mark.parametrize("target", ["duckdb", "trino", "snowflake", "clickhouse"])
+def test_the_last_row_may_be_one_without_a_key(target):
+    """Postgres puts NULLs first with `desc`: `max_by` leaves them out."""
+    written = convert("postgres", target, "(array_agg(name order by qty desc))[1]")
+    assert "NULL" in written.upper()
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "sql", "expected"),
+    [
+        # The case itself, with known types: a vaguer one that also matches doesn't matter.
+        ("snowflake", "clickhouse", "CAST(SPLIT(name, ',')[0] AS VARCHAR)", "arrayElementOrNull"),
+        ("duckdb", "trino", "CAST(CAST(at AS TIMESTAMPTZ) AT TIME ZONE 'Europe/Paris' AS TIMESTAMP)", "WITH_TIMEZONE"),
+        # An arrow is only reported when nothing is proven for it.
+        ("duckdb", "trino", "(name -> '$.a')", "JSON_EXTRACT(name, '$.a')"),
+        ("duckdb", "trino", "(name -> '$.other')", "JSON_EXTRACT(name, '$.other')"),  # any plain key
+        ("duckdb", "trino", "(name -> '$.a[0]')", "manual"),
+        ("trino", "snowflake", "json_extract_scalar(name, '$.Other')", "JSON_EXTRACT_PATH_TEXT(name, 'Other')"),
+        ("trino", "postgres", "json_extract_scalar(name, '$.my-key')", "manual"),
+        ("duckdb", "snowflake", "name ->> '$.other'", "other"),
+        ("duckdb", "trino", "name ->> '$.other'", "manual"),  # NULL for an object
+        ("snowflake", "trino", "parse_json(name):other::varchar", "manual"),
+    ],
+)
+def test_the_case_that_says_the_most_decides(source, target, sql, expected):
+    assert expected in convert(source, target, sql, TYPES | {"name": "string"})
+
+
+@pytest.mark.parametrize(
+    ("target", "sql", "expected"),
+    [
+        ("duckdb", "from_iso8601_timestamp(name)", "DATE_TRUNC('MILLISECONDS', CAST(name AS TIMESTAMPTZ))"),
+        ("postgres", "from_iso8601_timestamp(name)", "DATE_TRUNC('MILLISECONDS', CAST(name AS TIMESTAMPTZ))"),
+        ("clickhouse", "from_iso8601_timestamp(name)", "manual"),  # no time zone in the type
+        ("snowflake", "from_iso8601_timestamp(name)", "manual"),
+        ("duckdb", "from_iso8601_timestamp_nanos(name)", "manual"),  # no nanoseconds there
+    ],
+)
+def test_an_iso_timestamp_of_trino_stops_at_the_millisecond(target, sql, expected):
+    assert convert("trino", target, sql) == expected
+
+
+@pytest.mark.parametrize("sql", ["substr(name, 2)", "substring(name, 2)", "leftPad(name, 5, '*')", "reverse(name)"])
+def test_what_counts_bytes_on_clickhouse_is_reported(sql):
+    assert convert("clickhouse", "duckdb", sql) == "manual"
+    assert convert("duckdb", "clickhouse", "substr(name, 3)") == "substringUTF8(name, 3)"
+
+
+def test_a_zero_is_not_any_number():
+    """`substr(a, 0)` starts before the text, `substr(a, 2)` doesn't."""
+    assert convert("duckdb", "clickhouse", "substr(name, 0)") == "manual"
+
+
+@pytest.mark.parametrize("source", ["bigquery", "duckdb", "postgres", "snowflake", "trino"])
+def test_today_needs_parentheses_on_clickhouse(source):
+    assert convert(source, "clickhouse", "current_date") == "current_date()"
+    assert convert(source, "clickhouse", "created < current_date") == "toBool(created < current_date())"
+    assert convert(source, "postgres", "current_date") == "current_date"
+
+
+def test_today_is_a_date():
+    sql = "date_trunc('month', current_date)"
+    assert "current_date()" in convert("trino", "clickhouse", sql) and convert("trino", "clickhouse", sql) != "manual"
+    assert convert("trino", "postgres", sql).upper() == "CAST(DATE_TRUNC('MONTH', CURRENT_DATE) AS DATE)"
+    assert convert("duckdb", "clickhouse", "current_date()") == "current_date()"
+
+
+def test_coexist_writes_today_for_clickhouse_only():
+    macro = Macro(True, "compile-verified")
+    both = SqlRewriter("duckdb", ["clickhouse", "postgres"], lambda name: macro, True, lambda r: [True] * len(r))
+    fixed = both.fix("select a from t where a < current_date")
+    assert "'clickhouse'" in fixed or "{% else %}current_date(){% endif %}" in fixed
+    assert both.fix(fixed) == fixed

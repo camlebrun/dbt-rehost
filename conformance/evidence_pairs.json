@@ -27,12 +27,10 @@
      "date_trunc(d, year)",
      "datetime_add(cast(t as datetime), interval 1 day)",
      "datetime_sub(cast(t as datetime), interval 90 minute)",
-     "datetime_trunc(cast(t as datetime), hour)",
      "datetime_trunc(cast(t as datetime), month)",
      "div(n, 2)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_trunc(t, day)",
-     "timestamp_trunc(t, hour)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
@@ -47,19 +45,15 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 95,
-    "loud": [
-     "avgIf(n, n > 0)",
-     "quantileExact(0.5)(n)"
-    ],
+    "cases": 118,
+    "loud": [],
     "manual": [
-     "JSONExtractString(j, 'k')",
+     "JSONExtractString(j, 'a')",
      "d + interval 1 day",
-     "isNull(n)",
      "left(s, 3)",
-     "position(s, 'o')",
+     "quantileExact(0.5)(n)",
      "right(s, 2)",
-     "splitByChar(',', assumeNotNull(p))[1]",
+     "substr(s, 2)",
      "substring(s, 2, 3)",
      "t + interval 1 day",
      "toMonday(d)",
@@ -71,18 +65,13 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 95,
-    "loud": [
-     "avgIf(n, n > 0)",
-     "quantileExact(0.5)(n)"
-    ],
+    "cases": 118,
+    "loud": [],
     "manual": [
-     "JSONExtractString(j, 'k')",
-     "isNull(n)",
+     "JSONExtractString(j, 'a')",
      "left(s, 3)",
-     "position(s, 'o')",
      "right(s, 2)",
-     "splitByChar(',', assumeNotNull(p))[1]",
+     "substr(s, 2)",
      "substring(s, 2, 3)"
     ],
     "wrong": []
@@ -115,14 +104,12 @@
      "date_trunc(d, year)",
      "datetime_add(cast(t as datetime), interval 1 day)",
      "datetime_sub(cast(t as datetime), interval 90 minute)",
-     "datetime_trunc(cast(t as datetime), hour)",
      "datetime_trunc(cast(t as datetime), month)",
      "div(n, 2)",
      "last_day(d)",
      "last_day(d, month)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_trunc(t, day)",
-     "timestamp_trunc(t, hour)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
@@ -138,18 +125,15 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 95,
-    "loud": [
-     "avgIf(n, n > 0)",
-     "quantileExact(0.5)(n)"
-    ],
+    "cases": 118,
+    "loud": [],
     "manual": [
-     "JSONExtractString(j, 'k')",
+     "JSONExtractString(j, 'a')",
      "d + interval 1 day",
-     "isNull(n)",
      "left(s, 3)",
+     "quantileExact(0.5)(n)",
      "right(s, 2)",
-     "splitByChar(',', assumeNotNull(p))[1]",
+     "substr(s, 2)",
      "substring(s, 2, 3)",
      "t + interval 1 day",
      "toMonday(d)",
@@ -161,17 +145,13 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 95,
-    "loud": [
-     "avgIf(n, n > 0)",
-     "quantileExact(0.5)(n)"
-    ],
+    "cases": 118,
+    "loud": [],
     "manual": [
-     "JSONExtractString(j, 'k')",
-     "isNull(n)",
+     "JSONExtractString(j, 'a')",
      "left(s, 3)",
      "right(s, 2)",
-     "splitByChar(',', assumeNotNull(p))[1]",
+     "substr(s, 2)",
      "substring(s, 2, 3)"
     ],
     "wrong": []
@@ -204,7 +184,6 @@
      "date_trunc(d, year)",
      "datetime_add(cast(t as datetime), interval 1 day)",
      "datetime_sub(cast(t as datetime), interval 90 minute)",
-     "datetime_trunc(cast(t as datetime), hour)",
      "datetime_trunc(cast(t as datetime), month)",
      "div(n, 2)",
      "format_timestamp('%H:%M', t)",
@@ -214,7 +193,6 @@
      "repeat(s, 2)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_trunc(t, day)",
-     "timestamp_trunc(t, hour)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
@@ -234,22 +212,16 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 95,
-    "loud": [
-     "avgIf(n, n > 0)",
-     "quantileExact(0.5)(n)"
-    ],
+    "cases": 118,
+    "loud": [],
     "manual": [
-     "JSONExtractString(j, 'k')",
+     "JSONExtractString(j, 'a')",
      "d + interval 1 day",
      "formatDateTime(t, '%Y-%m-%d')",
-     "isNull(n)",
      "left(s, 3)",
-     "length(s)",
-     "match(s, '[0-9]+')",
-     "position(s, 'o')",
+     "quantileExact(0.5)(n)",
      "right(s, 2)",
-     "splitByChar(',', assumeNotNull(p))[1]",
+     "substr(s, 2)",
      "substring(s, 2, 3)",
      "t + interval 1 day",
      "toMonday(d)",
@@ -261,20 +233,13 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 95,
-    "loud": [
-     "avgIf(n, n > 0)",
-     "quantileExact(0.5)(n)"
-    ],
+    "cases": 118,
+    "loud": [],
     "manual": [
-     "JSONExtractString(j, 'k')",
-     "isNull(n)",
+     "JSONExtractString(j, 'a')",
      "left(s, 3)",
-     "length(s)",
-     "match(s, '[0-9]+')",
-     "position(s, 'o')",
      "right(s, 2)",
-     "splitByChar(',', assumeNotNull(p))[1]",
+     "substr(s, 2)",
      "substring(s, 2, 3)"
     ],
     "wrong": []
@@ -284,9 +249,6 @@
    "cases, no types": {
     "cases": 188,
     "loud": [
-     "approx_quantiles(id, 4)[offset(1)]",
-     "approx_quantiles(n, 10)[offset(9)]",
-     "approx_quantiles(n, 2)[offset(1)]",
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
      "date_trunc(d, week)",
@@ -295,6 +257,9 @@
      "safe_cast(q as timestamp)"
     ],
     "manual": [
+     "approx_quantiles(id, 4)[offset(1)]",
+     "approx_quantiles(n, 10)[offset(9)]",
+     "approx_quantiles(n, 2)[offset(1)]",
      "date_add(d, interval n day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
@@ -304,7 +269,6 @@
      "date_trunc(d, year)",
      "datetime_add(cast(t as datetime), interval 1 day)",
      "datetime_sub(cast(t as datetime), interval 90 minute)",
-     "datetime_trunc(cast(t as datetime), hour)",
      "datetime_trunc(cast(t as datetime), month)",
      "div(n, 2)",
      "last_day(d)",
@@ -312,7 +276,6 @@
      "repeat(s, 2)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_trunc(t, day)",
-     "timestamp_trunc(t, hour)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
@@ -320,30 +283,26 @@
    "cases, types": {
     "cases": 188,
     "loud": [
-     "approx_quantiles(id, 4)[offset(1)]",
-     "approx_quantiles(n, 10)[offset(9)]",
-     "approx_quantiles(n, 2)[offset(1)]",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
     ],
     "manual": [
+     "approx_quantiles(id, 4)[offset(1)]",
+     "approx_quantiles(n, 10)[offset(9)]",
+     "approx_quantiles(n, 2)[offset(1)]",
      "repeat(s, 2)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 95,
-    "loud": [
-     "avgIf(n, n > 0)"
-    ],
+    "cases": 118,
+    "loud": [],
     "manual": [
-     "JSONExtractString(j, 'k')",
-     "isNull(n)",
+     "JSONExtractString(j, 'a')",
      "left(s, 3)",
-     "position(s, 'o')",
      "quantileExact(0.5)(n)",
      "right(s, 2)",
-     "splitByChar(',', assumeNotNull(p))[1]",
+     "substr(s, 2)",
      "substring(s, 2, 3)",
      "toMonday(d)",
      "toStartOfDay(t)",
@@ -354,19 +313,13 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 95,
-    "loud": [
-     "avgIf(n, n > 0)",
-     "d + interval 1 day"
-    ],
+    "cases": 118,
+    "loud": [],
     "manual": [
-     "JSONExtractString(j, 'k')",
-     "isNull(n)",
+     "JSONExtractString(j, 'a')",
      "left(s, 3)",
-     "position(s, 'o')",
-     "quantileExact(0.5)(n)",
      "right(s, 2)",
-     "splitByChar(',', assumeNotNull(p))[1]",
+     "substr(s, 2)",
      "substring(s, 2, 3)"
     ],
     "wrong": []
@@ -381,7 +334,6 @@
      "cast(n as string)"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "cast(t as time)",
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
@@ -401,11 +353,7 @@
      "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
      "json_extract(j, '$.a')",
-     "json_extract_scalar(j, '$.k')",
      "json_query(j, '$.a')",
-     "json_value(j, '$.a')",
-     "json_value(j, '$.a.b')",
-     "json_value(j, '$.k')",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "parse_time('%H:%M:%S', substr(moment, 12))",
      "time(t)",
@@ -413,7 +361,7 @@
      "time_diff(cast(t as time), cast(u as time), minute)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_millis(e)",
-     "timestamp_sub(t, interval 90 minute)",
+     "timestamp_seconds(e)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -424,17 +372,9 @@
     "cases": 196,
     "loud": [],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "cast(t as time)",
-     "date_diff(d, d2, week)",
-     "date_trunc(d, week)",
-     "datetime(t, 'Europe/Paris')",
      "json_extract(j, '$.a')",
-     "json_extract_scalar(j, '$.k')",
      "json_query(j, '$.a')",
-     "json_value(j, '$.a')",
-     "json_value(j, '$.a.b')",
-     "json_value(j, '$.k')",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "parse_time('%H:%M:%S', substr(moment, 12))",
      "time(t)",
@@ -444,7 +384,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 93,
+    "cases": 118,
     "loud": [
      "cast(d as varchar)",
      "cast(n as varchar)",
@@ -457,17 +397,18 @@
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', t)",
-     "j ->> '$.k'",
+     "j ->> '$.a'",
+     "json_extract_string(j, '$.k')",
      "length(s)"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 93,
+    "cases": 118,
     "loud": [],
     "manual": [
-     "d - interval 7 day",
-     "j ->> '$.k'",
+     "j ->> '$.a'",
+     "json_extract_string(j, '$.k')",
      "length(s)"
     ],
     "wrong": []
@@ -498,15 +439,12 @@
      "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
      "json_extract(j, '$.a')",
-     "json_extract_scalar(j, '$.k')",
      "json_query(j, '$.a')",
-     "json_value(j, '$.a')",
-     "json_value(j, '$.a.b')",
-     "json_value(j, '$.k')",
      "last_day(d)",
      "last_day(d, month)",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "timestamp_millis(e)",
+     "timestamp_seconds(e)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -519,36 +457,31 @@
      "time_diff(cast(t as time), cast(u as time), minute)"
     ],
     "manual": [
-     "date_diff(d, d2, week)",
-     "date_trunc(d, week)",
-     "datetime(t, 'Europe/Paris')",
      "json_extract(j, '$.a')",
-     "json_extract_scalar(j, '$.k')",
      "json_query(j, '$.a')",
-     "json_value(j, '$.a')",
-     "json_value(j, '$.a.b')",
-     "json_value(j, '$.k')",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 93,
+    "cases": 118,
     "loud": [],
     "manual": [
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', t)",
-     "j ->> '$.k'",
+     "j ->> '$.a'",
+     "json_extract_string(j, '$.k')",
      "last_day(d)"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 93,
+    "cases": 118,
     "loud": [],
     "manual": [
-     "j ->> '$.k'"
+     "j ->> '$.a'",
+     "json_extract_string(j, '$.k')"
     ],
     "wrong": []
    }
@@ -560,7 +493,6 @@
      "array_agg(s ignore nulls order by id)"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
@@ -578,19 +510,12 @@
      "date_trunc(d, year)",
      "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
-     "json_extract(j, '$.a')",
-     "json_extract_scalar(j, '$.k')",
-     "json_query(j, '$.a')",
-     "json_value(j, '$.a')",
-     "json_value(j, '$.a.b')",
-     "json_value(j, '$.k')",
      "ltrim(s, 'H')",
      "repeat(s, 2)",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_millis(e)",
-     "timestamp_sub(t, interval 90 minute)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -603,16 +528,6 @@
      "array_agg(s ignore nulls order by id)"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
-     "date_diff(d, d2, week)",
-     "date_trunc(d, week)",
-     "datetime(t, 'Europe/Paris')",
-     "json_extract(j, '$.a')",
-     "json_extract_scalar(j, '$.k')",
-     "json_query(j, '$.a')",
-     "json_value(j, '$.a')",
-     "json_value(j, '$.a.b')",
-     "json_value(j, '$.k')",
      "ltrim(s, 'H')",
      "repeat(s, 2)",
      "safe_cast(q as datetime)",
@@ -621,7 +536,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 93,
+    "cases": 118,
     "loud": [],
     "manual": [
      "d + interval 1 day",
@@ -630,19 +545,15 @@
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', t)",
-     "j ->> '$.k'",
      "strftime(d, '%Y-%m')",
      "strftime(t, '%Y-%m-%d %H:%M')"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 93,
+    "cases": 118,
     "loud": [],
-    "manual": [
-     "d - interval 7 day",
-     "j ->> '$.k'"
-    ],
+    "manual": [],
     "wrong": []
    }
   },
@@ -672,12 +583,6 @@
      "date_trunc(d, year)",
      "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
-     "json_extract(j, '$.a')",
-     "json_extract_scalar(j, '$.k')",
-     "json_query(j, '$.a')",
-     "json_value(j, '$.a')",
-     "json_value(j, '$.a.b')",
-     "json_value(j, '$.k')",
      "last_day(d)",
      "last_day(d, month)",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
@@ -687,7 +592,7 @@
      "timestamp_diff(t, u, minute)",
      "timestamp_diff(t, u, second)",
      "timestamp_millis(e)",
-     "timestamp_sub(t, interval 90 minute)",
+     "timestamp_seconds(e)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -702,22 +607,13 @@
      "approx_quantiles(n, 2)[offset(1)]"
     ],
     "manual": [
-     "date_diff(d, d2, week)",
-     "date_trunc(d, week)",
-     "datetime(t, 'Europe/Paris')",
-     "json_extract(j, '$.a')",
-     "json_extract_scalar(j, '$.k')",
-     "json_query(j, '$.a')",
-     "json_value(j, '$.a')",
-     "json_value(j, '$.a.b')",
-     "json_value(j, '$.k')",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "repeat(s, 2)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 93,
+    "cases": 118,
     "loud": [],
     "manual": [
      "d + interval 1 day",
@@ -727,17 +623,18 @@
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', t)",
-     "j ->> '$.k'",
+     "j ->> '$.a'",
+     "json_extract_string(j, '$.k')",
      "last_day(d)"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 93,
+    "cases": 118,
     "loud": [],
     "manual": [
-     "d - interval 7 day",
-     "j ->> '$.k'"
+     "j ->> '$.a'",
+     "json_extract_string(j, '$.k')"
     ],
     "wrong": []
    }
@@ -761,7 +658,6 @@
      "datetime_diff(cast(t as datetime), cast(u as datetime), hour)"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "cast('43.30551' as float64)",
      "cast(n as float64)",
      "cast(t as time)",
@@ -789,7 +685,6 @@
      "timestamp_diff(t, u, minute)",
      "timestamp_diff(t, u, second)",
      "timestamp_millis(e)",
-     "timestamp_sub(t, interval 90 minute)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
@@ -799,55 +694,44 @@
     "cases": 191,
     "loud": [],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "cast('43.30551' as float64)",
      "cast(n as float64)",
      "cast(t as time)",
      "format_time('%H:%M', cast(t as time))",
-     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
-     "parse_timestamp('%Y%m%d', ymd)",
-     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
      "time(t)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 88,
+    "cases": 114,
     "loud": [
-     "(array_agg(s order by id desc))[1]",
      "d - d2",
      "n::text"
     ],
     "manual": [
+     "current_date is not null",
      "d + interval '1 month'",
      "d - interval '7 days'",
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', d)::date",
-     "initcap(p)",
-     "j::json ->> 'k'",
+     "j::json ->> 'a'",
      "n / 2",
      "n / nullif(m, 0)",
      "n::numeric / 2",
-     "s ilike 'h%'",
      "to_timestamp(e)",
      "x / nullif(m, 0)"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 88,
-    "loud": [
-     "(array_agg(s order by id desc))[1]"
-    ],
+    "cases": 114,
+    "loud": [],
     "manual": [
-     "d - interval '7 days'",
+     "current_date is not null",
      "date_trunc('month', d)",
-     "initcap(p)",
-     "j::json ->> 'k'",
-     "n / nullif(m, 0)",
+     "j::json ->> 'a'",
      "n::numeric / 2",
-     "s ilike 'h%'",
      "to_timestamp(e)"
     ],
     "wrong": []
@@ -895,21 +779,19 @@
     ],
     "manual": [
      "cast('43.30551' as float64)",
-     "cast(n as float64)",
-     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
-     "parse_timestamp('%Y%m%d', ymd)",
-     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)"
+     "cast(n as float64)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 88,
+    "cases": 114,
     "loud": [],
     "manual": [
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', d)::date",
      "initcap(p)",
+     "j::json ->> 'a'",
      "n / 2",
      "n / nullif(m, 0)",
      "n::numeric / 2",
@@ -919,14 +801,12 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 88,
+    "cases": 114,
     "loud": [],
     "manual": [
-     "date_trunc('month', d)",
      "initcap(p)",
-     "n / nullif(m, 0)",
-     "n::numeric / 2",
-     "to_timestamp(e)"
+     "j::json ->> 'a'",
+     "n::numeric / 2"
     ],
     "wrong": []
    }
@@ -939,7 +819,6 @@
      "format_time('%H:%M', cast(t as time))"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "cast('43.30551' as float64)",
      "cast(n as float64)",
      "date_diff(d, d2, isoweek)",
@@ -968,7 +847,6 @@
      "timestamp_diff(t, u, minute)",
      "timestamp_diff(t, u, second)",
      "timestamp_millis(e)",
-     "timestamp_sub(t, interval 90 minute)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
@@ -981,13 +859,9 @@
      "format_time('%H:%M', cast(t as time))"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "cast('43.30551' as float64)",
      "cast(n as float64)",
      "ltrim(s, 'H')",
-     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
-     "parse_timestamp('%Y%m%d', ymd)",
-     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
      "repeat(s, 2)",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
@@ -995,7 +869,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 88,
+    "cases": 114,
     "loud": [],
     "manual": [
      "d + interval '1 month'",
@@ -1003,7 +877,8 @@
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', d)::date",
-     "j::json ->> 'k'",
+     "initcap(p)",
+     "j::json ->> 'a'",
      "n / 2",
      "n / nullif(m, 0)",
      "n::numeric / 2",
@@ -1015,13 +890,11 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 88,
+    "cases": 114,
     "loud": [],
     "manual": [
-     "d - interval '7 days'",
-     "date_trunc('month', d)",
-     "j::json ->> 'k'",
-     "n / nullif(m, 0)",
+     "initcap(p)",
+     "j::json ->> 'a'",
      "n::numeric / 2",
      "to_timestamp(e)"
     ],
@@ -1073,7 +946,6 @@
      "timestamp_diff(t, u, minute)",
      "timestamp_diff(t, u, second)",
      "timestamp_millis(e)",
-     "timestamp_sub(t, interval 90 minute)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
@@ -1090,19 +962,14 @@
     "manual": [
      "cast('43.30551' as float64)",
      "cast(n as float64)",
-     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
-     "parse_timestamp('%Y%m%d', ymd)",
-     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
      "repeat(s, 2)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 88,
+    "cases": 114,
     "loud": [
-     "d + 7",
-     "s ilike 'h%'",
-     "s ~ '[0-9]+'"
+     "d + 7"
     ],
     "manual": [
      "d + interval '1 month'",
@@ -1111,26 +978,18 @@
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', d)::date",
-     "initcap(p)",
-     "j::json ->> 'k'",
+     "j::json ->> 'a'",
      "n::numeric / 2",
      "to_timestamp(e)"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 88,
-    "loud": [
-     "s ilike 'h%'",
-     "s ~ '[0-9]+'"
-    ],
+    "cases": 114,
+    "loud": [],
     "manual": [
-     "d - interval '7 days'",
-     "date_trunc('month', d)",
-     "initcap(p)",
-     "j::json ->> 'k'",
-     "n::numeric / 2",
-     "to_timestamp(e)"
+     "j::json ->> 'a'",
+     "n::numeric / 2"
     ],
     "wrong": []
    }
@@ -1174,6 +1033,7 @@
      "time_add(cast(t as time), interval 1 hour)",
      "time_diff(cast(t as time), cast(u as time), minute)",
      "timestamp_add(t, interval 1 day)",
+     "timestamp_millis(e)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
@@ -1181,16 +1041,12 @@
    },
    "cases, types": {
     "cases": 188,
-    "loud": [
-     "date_diff(d, d2, week)"
-    ],
+    "loud": [],
     "manual": [
      "cast(t as time)",
      "json_extract(j, '$.a')",
      "json_query(j, '$.a')",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
-     "split(p, ',')[offset(0)]",
-     "split(p, ',')[safe_offset(1)]",
      "time(t)",
      "time_add(cast(t as time), interval 1 hour)",
      "time_diff(cast(t as time), cast(u as time), minute)"
@@ -1198,28 +1054,26 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 92,
-    "loud": [
-     "parse_json(j):k::varchar"
-    ],
+    "cases": 117,
+    "loud": [],
     "manual": [
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('week', d)",
      "dateadd(day, 7, d)",
      "dateadd(month, 1, d)",
+     "parse_json(j):a::varchar",
      "to_char(d, 'YYYY-MM')"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 92,
-    "loud": [
-     "parse_json(j):k::varchar"
-    ],
+    "cases": 117,
+    "loud": [],
     "manual": [
      "dateadd(day, 7, d)",
      "dateadd(month, 1, d)",
+     "parse_json(j):a::varchar",
      "to_char(d, 'YYYY-MM')"
     ],
     "wrong": []
@@ -1258,17 +1112,12 @@
    "cases, types": {
     "cases": 188,
     "loud": [],
-    "manual": [
-     "split(p, ',')[offset(0)]",
-     "split(p, ',')[safe_offset(1)]"
-    ],
+    "manual": [],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 92,
-    "loud": [
-     "parse_json(j):k::varchar"
-    ],
+    "cases": 117,
+    "loud": [],
     "manual": [
      "date_trunc('day', t)",
      "date_trunc('month', d)",
@@ -1278,10 +1127,8 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 92,
-    "loud": [
-     "parse_json(j):k::varchar"
-    ],
+    "cases": 117,
+    "loud": [],
     "manual": [
      "to_char(d, 'YYYY-MM')"
     ],
@@ -1333,34 +1180,32 @@
      "json_extract(j, '$.a')",
      "json_query(j, '$.a')",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
-     "split(p, ',')[offset(0)]",
-     "split(p, ',')[safe_offset(1)]",
      "time_add(cast(t as time), interval 1 hour)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 92,
+    "cases": 117,
     "loud": [
-     "n / m",
-     "parse_json(j):k::varchar"
+     "n / m"
     ],
     "manual": [
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('week', d)",
      "last_day(d)",
+     "parse_json(j):a::varchar",
      "to_char(d, 'YYYY-MM')"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 92,
+    "cases": 117,
     "loud": [
-     "n / m",
-     "parse_json(j):k::varchar"
+     "n / m"
     ],
     "manual": [
+     "parse_json(j):a::varchar",
      "to_char(d, 'YYYY-MM')"
     ],
     "wrong": []
@@ -1412,33 +1257,29 @@
     ],
     "manual": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
-     "split(p, ',')[offset(0)]",
-     "split(p, ',')[safe_offset(1)]",
      "time_add(cast(t as time), interval 1 hour)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 92,
-    "loud": [
-     "parse_json(j):k::varchar"
-    ],
+    "cases": 117,
+    "loud": [],
     "manual": [
      "dateadd(day, 7, d)",
      "dateadd(month, 1, d)",
      "last_day(d)",
+     "parse_json(j):a::varchar",
      "to_char(d, 'YYYY-MM')"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 92,
-    "loud": [
-     "parse_json(j):k::varchar"
-    ],
+    "cases": 117,
+    "loud": [],
     "manual": [
      "dateadd(day, 7, d)",
      "dateadd(month, 1, d)",
+     "parse_json(j):a::varchar",
      "to_char(d, 'YYYY-MM')"
     ],
     "wrong": []
@@ -1462,7 +1303,6 @@
      "timestamp_add(t, interval 1 day)"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "cast(t as time)",
      "date_diff(d, d2, day)",
      "date_diff(d, d2, isoweek)",
@@ -1493,12 +1333,7 @@
     "cases": 191,
     "loud": [],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "cast(t as time)",
-     "date_diff(d, d2, day)",
-     "date_diff(d, d2, week)",
-     "date_trunc(d, week)",
-     "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "json_extract(j, '$.a')",
      "json_query(j, '$.a')",
      "safe_cast(q as time)",
@@ -1507,7 +1342,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 92,
+    "cases": 119,
     "loud": [
      "cast(d as varchar)",
      "cast(n as varchar)",
@@ -1522,6 +1357,7 @@
      "date_trunc('month', d)",
      "date_trunc('month', t)",
      "date_trunc('week', d)",
+     "from_iso8601_timestamp(replace(moment, ' ', 'T') || '.123987+02:00')",
      "from_unixtime(e)",
      "last_day_of_month(d)",
      "n / 2",
@@ -1531,13 +1367,13 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 92,
+    "cases": 119,
     "loud": [],
     "manual": [
      "array_join(array_agg(s order by id), ',')",
      "date_diff('month', d2, d)",
-     "from_unixtime(e)",
-     "n / nullif(m, 0)"
+     "from_iso8601_timestamp(replace(moment, ' ', 'T') || '.123987+02:00')",
+     "from_unixtime(e)"
     ],
     "wrong": []
    }
@@ -1586,16 +1422,12 @@
      "to_base64(cast(s as bytes))"
     ],
     "manual": [
-     "date_diff(d, d2, day)",
-     "date_diff(d, d2, week)",
-     "date_trunc(d, week)",
-     "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "safe_cast(q as time)"
     ],
     "wrong": []
    },
    "natural, no types": {
-    "cases": 92,
+    "cases": 119,
     "loud": [],
     "manual": [
      "array_join(array_agg(s order by id), ',')",
@@ -1619,13 +1451,11 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 92,
+    "cases": 119,
     "loud": [],
     "manual": [
      "array_join(array_agg(s order by id), ',')",
-     "concat(s, '-', p)",
-     "from_unixtime(e)",
-     "n / nullif(m, 0)"
+     "concat(s, '-', p)"
     ],
     "wrong": []
    }
@@ -1678,10 +1508,6 @@
      "to_base64(cast(s as bytes))"
     ],
     "manual": [
-     "date_diff(d, d2, day)",
-     "date_diff(d, d2, week)",
-     "date_trunc(d, week)",
-     "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "json_extract(j, '$.a')",
      "json_query(j, '$.a')",
      "safe_cast(q as time)"
@@ -1689,7 +1515,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 92,
+    "cases": 119,
     "loud": [
      "cast(n as double) / m"
     ],
@@ -1712,15 +1538,14 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 92,
+    "cases": 119,
     "loud": [
      "cast(n as double) / m"
     ],
     "manual": [
      "array_join(array_agg(s order by id), ',')",
      "concat(s, '-', p)",
-     "date_diff('month', d2, d)",
-     "from_unixtime(e)"
+     "date_diff('month', d2, d)"
     ],
     "wrong": []
    }
@@ -1733,7 +1558,6 @@
      "to_base64(cast(s as bytes))"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
@@ -1767,11 +1591,6 @@
      "to_base64(cast(s as bytes))"
     ],
     "manual": [
-     "array_to_string(split(p, ','), '|')",
-     "date_diff(d, d2, day)",
-     "date_diff(d, d2, week)",
-     "date_trunc(d, week)",
-     "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "ltrim(s, 'H')",
      "safe_cast(q as datetime)",
      "safe_cast(q as time)",
@@ -1780,7 +1599,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 92,
+    "cases": 119,
     "loud": [],
     "manual": [
      "array_join(array_agg(s order by id), ',')",
@@ -1791,6 +1610,7 @@
      "date_diff('month', d2, d)",
      "date_format(d, '%Y-%m')",
      "date_format(t, '%Y-%m-%d')",
+     "from_iso8601_timestamp(replace(moment, ' ', 'T') || '.123987+02:00')",
      "from_unixtime(e)",
      "last_day_of_month(d)",
      "n / 2",
@@ -1801,12 +1621,12 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 92,
+    "cases": 119,
     "loud": [],
     "manual": [
      "array_join(array_agg(s order by id), ',')",
-     "from_unixtime(e)",
-     "n / nullif(m, 0)"
+     "from_iso8601_timestamp(replace(moment, ' ', 'T') || '.123987+02:00')",
+     "from_unixtime(e)"
     ],
     "wrong": []
    }

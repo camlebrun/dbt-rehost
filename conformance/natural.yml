@@ -35,6 +35,18 @@ common:
   - greatest(n, m)
   - extract(year from d)
   - extract(month from t)
+  - power(n, 2)
+  - sqrt(abs(n))
+  - ln(id)
+  - exp(f)
+  - sign(n)
+  - mod(n, 3)
+  - ltrim(s)
+  - rtrim(s)
+  - least(n, m)
+  - substr(s, 2)
+  - current_date is not null
+  - d < current_date
 common_aggregate:
   - count(*)
   - count(n)
@@ -43,11 +55,24 @@ common_aggregate:
   - avg(n)
   - min(d)
   - max(t)
+  - min(n)
+  - max(s)
+  - avg(x)
+  - stddev_samp(n)
+  - var_samp(n)
   - sum(case when b then 1 else 0 end)
 common_window:
   - row_number() over (partition by g order by n desc)
   - row_number() over (order by n)
   - lag(n) over (order by id)
+  - lead(n) over (order by id)
+  - rank() over (order by g)
+  - dense_rank() over (order by g)
+  - ntile(2) over (order by id)
+  - avg(n) over (partition by g)
+  - count(*) over (partition by g)
+  - max(n) over (partition by g)
+  - min(n) over (partition by g)
   - sum(n) over (partition by g order by id)
   - first_value(s) over (partition by g order by id)
 clickhouse:
@@ -92,7 +117,7 @@ clickhouse:
     - match(s, '[0-9]+')
     - replaceAll(s, 'o', '0')
     - replaceRegexpAll(s, '[aeo]', '_')
-    - JSONExtractString(j, 'k')
+    - JSONExtractString(j, 'a')
     - intDiv(n, 2)
   aggregate:
     - countIf(b)
@@ -138,7 +163,7 @@ duckdb:
     - starts_with(s, 'H')
     - contains(s, 'o')
     - json_extract_string(j, '$.k')
-    - j ->> '$.k'
+    - j ->> '$.a'
     - epoch(t)
     - lpad(s, 5, '*')
     - n // 2
@@ -186,7 +211,7 @@ postgres:
     - lpad(s, 5, '*')
     - initcap(p)
     - md5(s)
-    - j::json ->> 'k'
+    - j::json ->> 'a'
     - to_timestamp(e)
     - round(x, 1)
     - round(n / 2.0, 1)
@@ -197,6 +222,7 @@ postgres:
     - bool_or(b)
     - bool_and(b)
     - (array_agg(s order by id desc))[1]
+    - (array_agg(s order by nullif(n, 7) desc))[1]
     - percentile_cont(0.5) within group (order by n)
 snowflake:
   scalar:
@@ -235,7 +261,7 @@ snowflake:
     - regexp_substr(s, '[0-9]+')
     - try_cast(q as int)
     - try_to_number(q)
-    - parse_json(j):k::varchar
+    - parse_json(j):a::varchar
     - date_part(epoch_second, t)
     - lpad(s, 5, '*')
   aggregate:
@@ -283,9 +309,11 @@ trino:
     - regexp_like(s, '[0-9]+')
     - regexp_extract(s, '[0-9]+')
     - regexp_replace(s, '[aeo]', '_')
-    - json_extract_scalar(j, '$.k')
+    - json_extract_scalar(j, '$.a')
     - to_unixtime(t)
     - from_unixtime(e)
+    - from_iso8601_timestamp(replace(moment, ' ', 'T') || '.123987+02:00')
+    - from_iso8601_date(substr(moment, 1, 10))
     - lpad(s, 5, '*')
   aggregate:
     - count_if(b)

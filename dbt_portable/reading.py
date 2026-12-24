@@ -14,7 +14,7 @@ from sqlglot import exp
 
 from dbt_portable.chain import Types, kind_of
 from dbt_portable.dialects import dialect_sql
-from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, Verdict, function_key
+from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, Verdict, executed, executed_key, function_key
 from dbt_portable.sql_detector import CONDITION, DIVISION, INTERVAL, SUBTRACTION, generate, parse
 
 #: `7 / 2` is 3 there, 3.5 on the others.
@@ -31,6 +31,8 @@ _NULL_IS_EMPTY = frozenset({"duckdb", "postgres"})
 _WEEK_FROM_ONE = frozenset({"trino", "clickhouse"})
 #: Digits after the point of a DECIMAL written without any. None: all of them are kept.
 _DECIMALS = {"postgres": None, "duckdb": 3, "snowflake": 0, "trino": 0, "clickhouse": 0}
+#: `j ->> 'a'` and the like give the text of an object there. NULL on Trino.
+_TEXT_OF_AN_OBJECT = frozenset({"clickhouse", "duckdb", "postgres", "snowflake"})
 #: Bytes on ClickHouse, characters elsewhere.
 _CHARACTERS = (exp.Left, exp.Length, exp.Lower, exp.Pad, exp.Reverse, exp.Right, exp.StrPosition, exp.Substring, exp.Upper)
 
@@ -44,6 +46,8 @@ class Difference:
 
     #: What to write instead, or None when a human has to decide.
     sql: str | None = None
+    #: Said to that human, when there is more to say than usual.
+    reason: str = ""
 
 
 def difference(
@@ -65,12 +69,27 @@ def difference(
         return _interval(node, written, source, target, types)
     if source == "clickhouse" and isinstance(node, _TESTS):
         if target == "snowflake" and isinstance(node, exp.RegexpLike):
-            return Difference()  # the whole text there
+            text, pattern = (side.sql(target) for side in (node.this, node.expression))
+            found = f"REGEXP_INSTR({text}, {pattern}) > 0"  # REGEXP_LIKE reads the whole text there
+            return Difference(f"CAST({found} AS INTEGER)" if name == CONDITION else found)
         # 0 or 1 as a column. A condition as everywhere else in a WHERE.
         test = generate(node, target)
         return Difference(f"CAST({test} AS INTEGER)" if test and name == CONDITION else test)
+    if (source, target, name) == ("postgres", "trino", CONDITION) and node is not None and node.find(exp.ILike, exp.RegexpLike):
+        return Difference(generate(node, target))  # `ilike` and `~` don't exist there
+    if target == "clickhouse" and isinstance(node, exp.ILike):
+        return Difference(f"toBool({generate(node, target)})")
+    if source == "clickhouse" and isinstance(node, _CHARACTERS) and not name.lower().endswith("utf8"):
+        return Difference()  # it counts bytes
     if name == SUBTRACTION:
         return Difference() if (source == "trino") != (target == "trino") else None  # an interval there
+    if source == "trino" and isinstance(node, (exp.FromISO8601Timestamp, exp.FromISO8601TimestampNanos)):
+        if target not in ("duckdb", "postgres") or name.lower().endswith("_nanos"):
+            return Difference()
+        # It stops at the millisecond.
+        return Difference(f"DATE_TRUNC('MILLISECONDS', {generate(node, target)})")
+    if source == "snowflake" and isinstance(written, exp.Cast) and isinstance(written.this, exp.JSONExtract):
+        return Difference()  # `parse_json(j):a::varchar`: the text of an object there
     if node is not None and _known_to_differ(node, written, name, source, target):
         return Difference()
     meaning = _in_bigquery(node)
@@ -95,6 +114,18 @@ def difference(
         proven, direct = generate(meaning, target), generate(node, target)
         return Difference(proven) if proven != direct else None
     return None
+
+
+def never_executed(written: exp.Expr | None, source: str, target: str, evidence: Evidence) -> Difference | None:
+    """A function no case has, for a pair that was measured. sqlglot has a translation, and nobody
+    saw its value: `cast(a as DateTime)` for an ISO text gave NULL on ClickHouse."""
+    known = executed().get(f"{source} -> {target}")
+    if known is None or written is None or executed_key(written) in known:
+        return None
+    key = function_key(_in_bigquery(written))
+    if key and all((v := evidence(d, key)) and v.step is not None for d in (source, target)):
+        return None  # the same as a BigQuery function on both sides
+    return Difference(reason=f"never executed from {source} to {target}: check the value by hand")
 
 
 def _known_to_differ(node: exp.Expr, whole: exp.Expr | None, name: str, source: str, target: str) -> bool:
@@ -122,6 +153,10 @@ def _known_to_differ(node: exp.Expr, whole: exp.Expr | None, name: str, source: 
         return (source in _NULL_IS_EMPTY) != (target in _NULL_IS_EMPTY)
     if isinstance(node, exp.SplitPart):
         return "trino" in (source, target)  # NULL there when there is no such part, '' elsewhere
+    if isinstance(node, exp.JSONExtractScalar) and source in _TEXT_OF_AN_OBJECT:
+        return {source, target} != {"duckdb", "snowflake"}  # spaces, `1.50`, or NULL
+    if isinstance(node, exp.Quantile):
+        return source == "clickhouse"  # `quantileExact(0.5)`: the value above the middle there
     if isinstance(node, exp.RegexpExtract):
         return source == "duckdb"  # '' there when nothing matches
     if isinstance(node, (exp.Bracket, exp.ArrayToString)) and whole is not None and whole.find(exp.ArrayAgg):

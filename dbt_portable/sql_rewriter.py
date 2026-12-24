@@ -29,6 +29,7 @@ from dbt_portable.chain import Link, chain, kind_of
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
     CONFIDENCE_ORDER,
+    CONFIDENCE_RUN,
     CONFIDENCE_SQLGLOT,
     DECIMAL_KEEPS_FRACTION,
     SUPPORT_HARDCODED,
@@ -43,7 +44,7 @@ from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, V
 from dbt_portable.findings import Match
 from dbt_portable.jinja_mask import MaskedSql, inside_spans, target_guarded_spans
 from dbt_portable.proposal import proposal
-from dbt_portable.reading import Difference, difference
+from dbt_portable.reading import Difference, difference, never_executed
 from dbt_portable.rules_base import Rule, Strategy
 from dbt_portable.sql_detector import (
     CONDITION,
@@ -63,6 +64,7 @@ from dbt_portable.sql_detector import (
     parse,
     shape_spans,
     star_spans,
+    today_spans,
     window_spans,
 )
 
@@ -168,7 +170,10 @@ class SqlRewriter(Rule):
         render_calls: RenderCalls | None = None,
         evidence: Evidence = bundled_evidence,
         types: dict[str, str] | None = None,
+        only_executed: bool = True,
     ) -> None:
+        #: Report the functions that were never executed for this pair. Off to measure them.
+        self._only_executed = only_executed
         #: Column -> `date`, `int64`...: see catalog.py.
         self._types = types or {}
         self._evidence = evidence
@@ -290,11 +295,15 @@ class SqlRewriter(Rule):
             elif token.token_type is TokenType.QUALIFY and (without := tuple(t for t in self.targets if t not in _HAS_QUALIFY)):
                 advice = f"{', '.join(without)} has no QUALIFY: filter on the window function in an outer SELECT"
                 _register(token.start, token.end + 1, ("QUALIFY", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, without))
+        today: dict[tuple[int, int], str] = {}
+        for start, end in today_spans(tokens) if "clickhouse" in self.targets else ():
+            _register(start, end, self._check_today(text[start:end]))
+            today[start, end] = rendering.last_placeholder
         for token, word in star_spans(tokens):
             _register(token.start, token.end + 1, self._check_star(token.text, word))
         # Innermost first: what was already handled is a placeholder in the call
         # enclosing it, so each problem is reported once, where it is.
-        calls = list(expression_spans(tokens, text, self.source))
+        calls = [c for c in expression_spans(tokens, text, self.source) if c[:2] not in today]
         windows = [(start, end, "") for start, end in window_spans(tokens, calls)]
         columns = [*division_spans(tokens, [w[:2] for w in windows]), *condition_spans(tokens, text, self.source)]
         types = {n: k for n, k in self._types.items() if n not in _aliases(tokens)}
@@ -308,7 +317,6 @@ class SqlRewriter(Rule):
                 columns = [c for c in columns if c[:2] not in called]
             columns += interval_spans(tokens)
             columns += [(a, b, SUBTRACTION) for a, b in minus if self._between_dates(text[a:b], types)]
-            found += self._arrows(tokens, calls, rendering)
         spans = sorted([*calls, *windows, *columns], key=lambda s: s[1] - s[0])
         fused = _fused(spans, text)
         orders = {(start, end): descending for start, end, descending in order_spans(tokens)}
@@ -325,8 +333,9 @@ class SqlRewriter(Rule):
             known = {s[:2] for s in spans if s[2]}
             spans = [s for s in spans if s[2] or s[:2] not in chained]
             spans += [(*s, "expression") for s in chained if s not in known]
+            found += self._arrows(tokens, [*calls, *((*s, "") for s in chained)], rendering)
         spans = sorted([*spans, *((start, end, _ORDER) for start, end in orders)], key=lambda s: s[1] - s[0])
-        kinds: dict[str, str] = dict(types)
+        kinds: dict[str, str] = types | dict.fromkeys(today.values(), "date")
         for start, end, name in spans:
             if (start, end) in fused:
                 continue
@@ -414,7 +423,7 @@ class SqlRewriter(Rule):
 
     def _arrows(self, tokens: list[Token], calls: list[tuple[int, int, str]], rendering: _Rendering) -> list[_Found]:
         """`j -> '$.a'`: an operator, so no call to check. Inside a call, it is checked with it."""
-        targets = tuple(t for t in self.targets if (self.source, t) != ("postgres", "duckdb"))
+        targets = tuple(self.targets)
         advice = f"{', '.join(targets)} doesn't read JSON with this operator as {self.source} does: use its JSON function"
         found = []
         for token in tokens:
@@ -424,6 +433,14 @@ class SqlRewriter(Rule):
                 kind = f"a {token.text} b"
                 found.append(_Found(start, end + 1, kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, targets))
         return found
+
+    def _check_today(self, written: str) -> _Result | None:
+        """ClickHouse takes `current_date` for a column."""
+        others = tuple(t for t in self.targets if t == "clickhouse" and not written.endswith(")"))
+        if not others:
+            return None
+        piece = Piece(written, {self.source: written, "clickhouse": f"{written}()"})
+        return "current_date", "", SUPPORT_HARDCODED, CONFIDENCE_RUN, piece, others
 
     def _check_star(self, written: str, word: str) -> _Result | None:
         if self.source != "bigquery":
@@ -508,6 +525,8 @@ class SqlRewriter(Rule):
             if self.source != "bigquery":
                 other = difference(fragment, name, self.source, t, windowed, self._evidence, whole, types)
                 operator = name in (DIVISION, SUBTRACTION, INTERVAL, CONDITION)  # reads the same everywhere
+                if other is None and not operator and self._only_executed:
+                    other = never_executed(parse(whole or fragment, self.source), self.source, t, self._evidence)
                 if other and (other.sql or "").upper() != fragment.upper():
                     problems[t], differences[t] = detector.problem(fragment, name), other
                 elif not other and not operator and (unread := detector.check(fragment, name)):
@@ -542,7 +561,8 @@ class SqlRewriter(Rule):
         for t, d in differences.items():
             if d.sql is None or not writable:
                 advice = f"{t} is known to return another value here, or the type of a column decides: check it by hand"
-                if problems[t].node is not None and problems[t].translated is None:
+                advice = d.reason or advice
+                if not d.reason and problems[t].node is not None and problems[t].translated is None:
                     advice = NO_EQUIVALENT
                 return problems[t].kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(problems)
 

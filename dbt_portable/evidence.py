@@ -97,6 +97,21 @@ def function_key(node: exp.Expr | None, windowed: bool = False, text: str = "") 
     return " ".join(parts)
 
 
+def executed_key(node: exp.Expr | None) -> str | None:
+    """The function, for `executed.json`. Whatever window it is over."""
+    if isinstance(node, exp.Anonymous):
+        return f"call {node.name.lower()}"
+    return function_key(node) if node is not None else None
+
+
+@lru_cache(maxsize=1)
+def executed() -> dict[str, frozenset[str]]:
+    """`source -> target` -> the functions with a case that gave the source's value there. Written
+    by conformance/pairs.py. A pair that isn't in it was never measured."""
+    path = EVIDENCE_PATH.with_name("executed.json")
+    return {pair: frozenset(keys) for pair, keys in json.loads(path.read_text(encoding="utf-8")).items()} if path.exists() else {}
+
+
 def _directives(value: object) -> str:
     if not isinstance(value, exp.Literal):
         return "computed"
