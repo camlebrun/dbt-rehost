@@ -103,6 +103,7 @@ scalar:
   - substr(s, -2)
   - left(s, 2)
   - right(s, 2)
+  - right('Été', 1)
   - lpad(s, 3, '*')
   - reverse(s)
   - repeat(s, 2)

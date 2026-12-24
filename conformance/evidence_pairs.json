@@ -2,7 +2,7 @@
  "date": "2026-12-24",
  "pairs": {
   "clickhouse -> duckdb": {
-   "cases": 183,
+   "cases": 184,
    "loud": [
     "any_value(g)",
     "approx_quantiles(id, 4)[offset(1)]",
@@ -76,6 +76,7 @@
     "regexp_extract(s, r'\\d+')",
     "regexp_extract(s, r'o (\\w)')",
     "reverse(s)",
+    "right('Été', 1)",
     "right(s, 2)",
     "round(f, 1)",
     "round(safe_divide(n, m), 2)",
@@ -119,7 +120,7 @@
    "wrong": []
   },
   "clickhouse -> postgres": {
-   "cases": 183,
+   "cases": 184,
    "loud": [
     "any_value(g)",
     "approx_quantiles(id, 4)[offset(1)]",
@@ -197,6 +198,7 @@
     "regexp_extract(s, r'\\d+')",
     "regexp_extract(s, r'o (\\w)')",
     "reverse(s)",
+    "right('Été', 1)",
     "right(s, 2)",
     "round(f, 1)",
     "round(safe_divide(n, m), 2)",
@@ -240,7 +242,7 @@
    "wrong": []
   },
   "clickhouse -> snowflake": {
-   "cases": 183,
+   "cases": 184,
    "loud": [
     "any_value(g)",
     "approx_quantiles(id, 4)[offset(1)]",
@@ -322,6 +324,7 @@
     "regexp_extract(s, r'o (\\w)')",
     "repeat(s, 2)",
     "reverse(s)",
+    "right('Été', 1)",
     "right(s, 2)",
     "round(f, 1)",
     "round(safe_divide(n, m), 2)",
@@ -366,7 +369,7 @@
    "wrong": []
   },
   "clickhouse -> trino": {
-   "cases": 183,
+   "cases": 184,
    "loud": [
     "any_value(g)",
     "approx_quantiles(id, 4)[offset(1)]",
@@ -437,6 +440,7 @@
     "regexp_extract(s, r'o (\\w)')",
     "repeat(s, 2)",
     "reverse(s)",
+    "right('Été', 1)",
     "right(s, 2)",
     "round(f, 1)",
     "round(safe_divide(n, m), 2)",
@@ -480,7 +484,7 @@
    "wrong": []
   },
   "duckdb -> clickhouse": {
-   "cases": 191,
+   "cases": 192,
    "loud": [
     "approx_quantiles(id, 4)[offset(1)]",
     "approx_quantiles(n, 10)[offset(9)]",
@@ -546,7 +550,6 @@
     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
     "regexp_extract(s, r'\\d+')",
     "regexp_extract(s, r'o (\\w)')",
-    "right(s, 2)",
     "safe_cast(q as datetime)",
     "safe_cast(q as numeric)",
     "safe_cast(q as timestamp)",
@@ -571,7 +574,7 @@
    "wrong": []
   },
   "duckdb -> postgres": {
-   "cases": 191,
+   "cases": 192,
    "loud": [
     "div(n, 2)",
     "time_diff(cast(t as time), cast(u as time), minute)",
@@ -629,7 +632,7 @@
    "wrong": []
   },
   "duckdb -> snowflake": {
-   "cases": 191,
+   "cases": 192,
    "loud": [
     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]",
     "array_agg(s ignore nulls order by id)",
@@ -699,7 +702,7 @@
    "wrong": []
   },
   "duckdb -> trino": {
-   "cases": 191,
+   "cases": 192,
    "loud": [
     "approx_quantiles(id, 4)[offset(1)]",
     "approx_quantiles(n, 10)[offset(9)]",
@@ -751,6 +754,7 @@
     "regexp_extract(s, r'o (\\w)')",
     "regexp_replace(s, r'[aeo]', '_')",
     "repeat(s, 2)",
+    "right('Été', 1)",
     "right(s, 2)",
     "safe_cast(q as numeric)",
     "timestamp_diff(t, u, day)",
@@ -768,7 +772,7 @@
    "wrong": []
   },
   "postgres -> clickhouse": {
-   "cases": 185,
+   "cases": 187,
    "loud": [
     "approx_quantiles(id, 4)[offset(1)]",
     "approx_quantiles(n, 10)[offset(9)]",
@@ -816,6 +820,7 @@
    ],
    "manual": [
     "any_value(g)",
+    "array_to_string(split(p, ','), '|')",
     "cast('43.30551' as float64)",
     "cast(n as float64)",
     "cast(t as time)",
@@ -832,7 +837,6 @@
     "datetime_trunc(cast(t as datetime), hour)",
     "datetime_trunc(cast(t as datetime), month)",
     "div(n, 2)",
-    "ends_with(s, 'd')",
     "extract(dayofweek from d)",
     "extract(dayofweek from d) in (1, 7)",
     "format_time('%H:%M', cast(t as time))",
@@ -851,7 +855,6 @@
     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
     "regexp_extract(s, r'\\d+')",
     "regexp_extract(s, r'o (\\w)')",
-    "right(s, 2)",
     "round(f, 1)",
     "round(safe_divide(n, m), 2)",
     "round(safe_divide(x, m), 2)",
@@ -865,7 +868,6 @@
     "safe_divide(n, m)",
     "safe_divide(x, f)",
     "string_agg(label)",
-    "substr(s, -2)",
     "time(t)",
     "timestamp_diff(t, u, day)",
     "timestamp_diff(t, u, hour)",
@@ -883,7 +885,7 @@
    "wrong": []
   },
   "postgres -> duckdb": {
-   "cases": 185,
+   "cases": 187,
    "loud": [
     "approx_quantiles(id, 4)[offset(1)]",
     "approx_quantiles(n, 10)[offset(9)]",
@@ -893,6 +895,7 @@
     "regexp_extract(s, r'o (\\w)')"
    ],
    "manual": [
+    "array_to_string(split(p, ','), '|')",
     "cast('43.30551' as float64)",
     "cast(n as float64)",
     "date(t, 'Europe/Paris')",
@@ -944,7 +947,7 @@
    "wrong": []
   },
   "postgres -> snowflake": {
-   "cases": 185,
+   "cases": 187,
    "loud": [
     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]",
     "array_agg(s ignore nulls order by id)",
@@ -954,6 +957,7 @@
     "regexp_replace(s, r'[aeo]', '_')"
    ],
    "manual": [
+    "array_to_string(split(p, ','), '|')",
     "cast('43.30551' as float64)",
     "cast(n as float64)",
     "contains_substr(s, 'WORLD')",
@@ -1023,11 +1027,12 @@
    "wrong": []
   },
   "postgres -> trino": {
-   "cases": 185,
+   "cases": 187,
    "loud": [
     "approx_quantiles(id, 4)[offset(1)]",
     "approx_quantiles(n, 10)[offset(9)]",
     "approx_quantiles(n, 2)[offset(1)]",
+    "array_to_string(split(p, ','), '|')",
     "date_add(d, interval 1 day)",
     "date_add(d, interval 1 month)",
     "date_add(d, interval 1 week)",
@@ -1088,6 +1093,7 @@
     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
     "regexp_replace(s, r'[aeo]', '_')",
     "repeat(s, 2)",
+    "right('Été', 1)",
     "right(s, 2)",
     "round(f, 1)",
     "round(safe_divide(n, m), 2)",
@@ -1116,7 +1122,7 @@
    "wrong": []
   },
   "snowflake -> clickhouse": {
-   "cases": 183,
+   "cases": 184,
    "loud": [
     "approx_quantiles(id, 4)[offset(1)]",
     "approx_quantiles(n, 10)[offset(9)]",
@@ -1181,7 +1187,6 @@
     "last_day(d, month)",
     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
     "regexp_extract(s, r'o (\\w)')",
-    "right(s, 2)",
     "safe_cast(q as int64)",
     "safe_cast(q as numeric)",
     "split(p, ',')[offset(0)]",
@@ -1205,7 +1210,7 @@
    "wrong": []
   },
   "snowflake -> duckdb": {
-   "cases": 183,
+   "cases": 184,
    "loud": [
     "approx_quantiles(id, 4)[offset(1)]",
     "approx_quantiles(n, 10)[offset(9)]",
@@ -1243,6 +1248,7 @@
     "regexp_contains(s, r'o')",
     "regexp_extract(s, r'\\d+')",
     "regexp_extract(s, r'o (\\w)')",
+    "right('Été', 1)",
     "right(s, 2)",
     "split(p, ',')[offset(0)]",
     "split(p, ',')[safe_offset(1)]",
@@ -1258,7 +1264,7 @@
    "wrong": []
   },
   "snowflake -> postgres": {
-   "cases": 183,
+   "cases": 184,
    "loud": [
     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]",
     "date_diff(d, d2, isoweek)",
@@ -1296,6 +1302,7 @@
     "last_day(d, month)",
     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
     "logical_or(b)",
+    "right('Été', 1)",
     "right(s, 2)",
     "safe_cast(q as date)",
     "safe_cast(q as int64)",
@@ -1318,7 +1325,7 @@
    "wrong": []
   },
   "snowflake -> trino": {
-   "cases": 183,
+   "cases": 184,
    "loud": [
     "approx_quantiles(id, 4)[offset(1)]",
     "approx_quantiles(n, 10)[offset(9)]",
@@ -1364,6 +1371,7 @@
     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
     "logical_or(b)",
     "regexp_extract(s, r'o (\\w)')",
+    "right('Été', 1)",
     "right(s, 2)",
     "safe_cast(q as numeric)",
     "split(p, ',')[offset(0)]",
@@ -1380,7 +1388,7 @@
    "wrong": []
   },
   "trino -> clickhouse": {
-   "cases": 186,
+   "cases": 187,
    "loud": [
     "array_agg(s ignore nulls order by id)",
     "cast(b as string)",
@@ -1453,6 +1461,7 @@
     "n / (m + 1)",
     "n / 2",
     "n / 2 / 5",
+    "right('Été', 1)",
     "right(s, 2)",
     "round(safe_divide(n, m), 2)",
     "round(safe_divide(x, m), 2)",
@@ -1480,7 +1489,7 @@
    "wrong": []
   },
   "trino -> duckdb": {
-   "cases": 186,
+   "cases": 187,
    "loud": [
     "initcap(s)",
     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
@@ -1545,7 +1554,7 @@
    "wrong": []
   },
   "trino -> postgres": {
-   "cases": 186,
+   "cases": 187,
    "loud": [
     "date_diff(d, d2, month)",
     "date_diff(d, d2, year)",
@@ -1610,7 +1619,7 @@
    "wrong": []
   },
   "trino -> snowflake": {
-   "cases": 186,
+   "cases": 187,
    "loud": [
     "array_agg(s ignore nulls order by id)",
     "date(t, 'Europe/Paris')",

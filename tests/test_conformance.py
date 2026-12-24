@@ -51,7 +51,6 @@ BY_HAND = {
         "to_json_string(parse_json(j))",
     },
     "postgres": {
-        "array_to_string(split(p, ','), '|')",
         "cast(n as bignumeric)",
         "json_extract(j, '$.a')",
         "json_query(j, '$.a')",

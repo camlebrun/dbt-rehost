@@ -39,16 +39,23 @@
     "failures": {
      "macro": {
       "array_to_string(split(p, ','), '|')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `split` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST('1',",
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `ARRAY_TO_STRING` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id,",
        "ok": false,
-       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
+       "sql": "ARRAY_TO_STRING(if(isNull(p), [], splitByString(',', assumeNotNull(p))), '|')"
+      }
+     },
+     "native": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `array_to_string` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id,",
+       "ok": false,
+       "sql": "array_to_string(if(isNull(p), [], splitByString(',', assumeNotNull(p))), '|')"
       }
      },
      "sqlglot": {
       "array_to_string(split(p, ','), '|')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `split` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST('1',",
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `ARRAY_TO_STRING` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id,",
        "ok": false,
-       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
+       "sql": "ARRAY_TO_STRING(if(isNull(p), [], splitByString(',', assumeNotNull(p))), '|')"
       }
      },
      "unchanged": {
@@ -773,21 +780,21 @@
       "to_hex(cast(s as bytes))": {
        "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
        "ok": false,
-       "sql": "to_hex(CAST(s AS Nullable(BINARY)))"
+       "sql": "LOWER(HEX(CAST(s AS Nullable(BINARY))))"
       }
      },
      "native": {
       "to_hex(cast(s as bytes))": {
        "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
        "ok": false,
-       "sql": "to_hex(CAST(s AS Nullable(BINARY)))"
+       "sql": "LOWER(HEX(CAST(s AS Nullable(BINARY))))"
       }
      },
      "sqlglot": {
       "to_hex(cast(s as bytes))": {
        "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
        "ok": false,
-       "sql": "to_hex(CAST(s AS Nullable(BINARY)))"
+       "sql": "LOWER(HEX(CAST(s AS Nullable(BINARY))))"
       }
      },
      "unchanged": {
@@ -919,9 +926,11 @@
    },
    "Right expression": {
     "cases": {
-     "right(s, 2)": "right(s, 2)"
+     "right('Été', 1)": "rightUTF8('Été', 1)",
+     "right(s, 2)": "rightUTF8(s, 2)"
     },
-    "step": "unchanged"
+    "portable": false,
+    "step": "native"
    },
    "Round decimals": {
     "cases": {
@@ -1005,7 +1014,7 @@
     "cases": {
      "substr(s, -2)": "SUBSTRING(s, -2)"
     },
-    "step": "sqlglot"
+    "step": "macro"
    },
    "Sum": {
     "cases": {
@@ -1923,7 +1932,7 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 14: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Conversion Error: Expected ARRAY, but got VARCHAR: \"z\" LINE 14: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(j -> '$.a' AS TEXT[])"
       }
@@ -2029,21 +2038,21 @@
       "to_hex(cast(s as bytes))": {
        "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
        "ok": false,
-       "sql": "to_hex(CAST(s AS BLOB))"
+       "sql": "LOWER(HEX(CAST(s AS BLOB)))"
       }
      },
      "native": {
       "to_hex(cast(s as bytes))": {
        "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
        "ok": false,
-       "sql": "to_hex(CAST(s AS BLOB))"
+       "sql": "LOWER(HEX(CAST(s AS BLOB)))"
       }
      },
      "sqlglot": {
       "to_hex(cast(s as bytes))": {
        "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
        "ok": false,
-       "sql": "to_hex(CAST(s AS BLOB))"
+       "sql": "LOWER(HEX(CAST(s AS BLOB)))"
       }
      },
      "unchanged": {
@@ -2164,6 +2173,7 @@
    },
    "Right expression": {
     "cases": {
+     "right('Été', 1)": "right('Été', 1)",
      "right(s, 2)": "right(s, 2)"
     },
     "step": "unchanged"
@@ -2630,31 +2640,11 @@
     "step": "native"
    },
    "ArrayToString expression": {
-    "failures": {
-     "macro": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: function split(text, unknown) does not exist LINE 14: select id, ARRAY_TO_STRING(split(p, ','), '|') as r from src... ^ HINT: No function matches the given name and argument types. You might need to a",
-       "ok": false,
-       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
-      }
-     },
-     "sqlglot": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: function split(text, unknown) does not exist LINE 14: select id, ARRAY_TO_STRING(split(p, ','), '|') as r from src... ^ HINT: No function matches the given name and argument types. You might need to a",
-       "ok": false,
-       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
-      }
-     },
-     "unchanged": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: function split(text, unknown) does not exist LINE 14: select id, array_to_string(split(p, ','), '|') as r from src... ^ HINT: No function matches the given name and argument types. You might need to a",
-       "ok": false,
-       "sql": "array_to_string(split(p, ','), '|')"
-      }
-     }
+    "cases": {
+     "array_to_string(split(p, ','), '|')": "ARRAY_TO_STRING(CASE WHEN p = '' THEN ARRAY[''] ELSE STRING_TO_ARRAY(p, ',') END, '|')"
     },
     "portable": false,
-    "step": null
+    "step": "macro"
    },
    "Avg": {
     "cases": {
@@ -3491,6 +3481,7 @@
    },
    "Right expression": {
     "cases": {
+     "right('Été', 1)": "right('Été', 1)",
      "right(s, 2)": "right(s, 2)"
     },
     "step": "unchanged"
@@ -3516,7 +3507,7 @@
      "safe_divide(n, m)": "CASE WHEN m <> 0 THEN CAST(n AS DOUBLE PRECISION) / m ELSE NULL END",
      "safe_divide(x, f)": "CASE WHEN f <> 0 THEN CAST(x AS DOUBLE PRECISION) / f ELSE NULL END"
     },
-    "step": "sqlglot"
+    "step": "macro"
    },
    "Sign": {
     "cases": {
@@ -4708,6 +4699,7 @@
    },
    "Right expression": {
     "cases": {
+     "right('Été', 1)": "right('Été', 1)",
      "right(s, 2)": "right(s, 2)"
     },
     "step": "unchanged"
@@ -5091,14 +5083,14 @@
     "failures": {
      "macro": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "try_cast(q as timestamp)"
       }
      },
      "sqlglot": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMPTZ)"
       }
@@ -5229,17 +5221,17 @@
      },
      "unchanged": {
       "approx_quantiles(id, 4)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_101247_00022_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_110634_03559_xxpam)",
        "ok": false,
        "sql": "approx_quantiles(id, 4)[offset(1)]"
       },
       "approx_quantiles(n, 10)[offset(9)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_101247_00024_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_110634_03561_xxpam)",
        "ok": false,
        "sql": "approx_quantiles(n, 10)[offset(9)]"
       },
       "approx_quantiles(n, 2)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_101247_00020_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_110634_03557_xxpam)",
        "ok": false,
        "sql": "approx_quantiles(n, 2)[offset(1)]"
       }
@@ -5269,7 +5261,7 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:12: Unknown type: bignumeric\", query_id=20261224_101247_00031_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:12: Unknown type: bignumeric\", query_id=20261224_110634_03570_xxpam)",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
@@ -5716,7 +5708,7 @@
      },
      "native": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'to_json_string' not registered\", query_id=20261224_101301_00183_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'to_json_string' not registered\", query_id=20261224_110644_03730_xxpam)",
        "ok": false,
        "sql": "to_json_string(JSON_PARSE(j))"
       }
@@ -5737,7 +5729,7 @@
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:27: Function 'parse_json' not registered\", query_id=20261224_101301_00185_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:27: Function 'parse_json' not registered\", query_id=20261224_110644_03732_xxpam)",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -5749,21 +5741,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_101301_00187_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_110644_03734_xxpam)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_101301_00189_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_110644_03736_xxpam)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'json_value_array' not registered\", query_id=20261224_101301_00191_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'json_value_array' not registered\", query_id=20261224_110644_03738_xxpam)",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -5895,7 +5887,7 @@
      },
      "unchanged": {
       "to_hex(cast(s as bytes))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:19: Unknown type: bytes\", query_id=20261224_101306_00218_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:19: Unknown type: bytes\", query_id=20261224_110649_03767_xxpam)",
        "ok": false,
        "sql": "to_hex(cast(s as bytes))"
       }
@@ -5964,7 +5956,7 @@
     "failures": {
      "unchanged": {
       "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'parse_time' not registered\", query_id=20261224_101307_00241_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'parse_time' not registered\", query_id=20261224_110649_03790_xxpam)",
        "ok": false,
        "sql": "parse_time('%H:%M:%S', substr(moment, 12))"
       }
@@ -6017,6 +6009,7 @@
    },
    "Right expression": {
     "cases": {
+     "right('Été', 1)": "SUBSTR('Été', LENGTH('Été') - (1 - 1))",
      "right(s, 2)": "SUBSTR(s, LENGTH(s) - (2 - 1))"
     },
     "step": "sqlglot"
@@ -6133,7 +6126,7 @@
     "failures": {
      "unchanged": {
       "time_diff(cast(t as time), cast(u as time), minute)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:56: Column 'minute' cannot be resolved\", query_id=20261224_101308_00292_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:56: Column 'minute' cannot be resolved\", query_id=20261224_110650_03842_xxpam)",
        "ok": false,
        "sql": "time_diff(cast(t as time), cast(u as time), minute)"
       }
@@ -6195,7 +6188,7 @@
      },
      "unchanged": {
       "format_time('%H:%M', cast(t as time))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'format_time' not registered\", query_id=20261224_101308_00304_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'format_time' not registered\", query_id=20261224_110650_03854_xxpam)",
        "ok": false,
        "sql": "format_time('%H:%M', cast(t as time))"
       }
@@ -6207,7 +6200,7 @@
     "failures": {
      "unchanged": {
       "time_trunc(cast(t as time), hour)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:40: Column 'hour' cannot be resolved\", query_id=20261224_101308_00306_vqesn)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:40: Column 'hour' cannot be resolved\", query_id=20261224_110650_03856_xxpam)",
        "ok": false,
        "sql": "time_trunc(cast(t as time), hour)"
       }

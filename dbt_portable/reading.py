@@ -96,8 +96,6 @@ def _known_to_differ(node: exp.Expr, whole: exp.Expr | None, name: str, source: 
         return target == "snowflake"  # STRTOK_TO_ARRAY leaves empty items out
     if isinstance(node, exp.TimeToStr) and (source, target) == ("clickhouse", "snowflake"):
         return not isinstance(node.this, exp.Cast)  # refused by the emulator without a type
-    if isinstance(node, exp.Right):
-        return "clickhouse" in (source, target)
     # Milliseconds of a TIMESTAMP, or the TIMESTAMP of milliseconds.
     return source == "duckdb" and name.lower() == "epoch_ms"
 

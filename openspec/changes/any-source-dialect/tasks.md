@@ -9,7 +9,8 @@ change), **refactor**, then the whole suite. No change of behaviour without a te
 - [x] 1.4 Store the result of `conformance/pairs.py` in `evidence_pairs.json`, and test that `wrong` is 0 for the 20 pairs (255 today)
 - [ ] 1.5 Lower "loud": 455 conversions refused by the engine at first, 278 now. Report them instead
 - [ ] 1.6 The order of NULLs: `row_number() over (order by n)` is never reported, from BigQuery either. BigQuery puts them first, the others last. Red: cases with `order by n`, asc and desc, in a window and at the end of a query
-- [ ] 1.7 `right(s, 1)` from BigQuery to ClickHouse counts bytes: `right('café', 1)` isn't `é`. The cases all end in ASCII. Red: a case with an accent at the end, then `rightUTF8`. Needs BigQuery: ask
+- [x] 1.7 `right(s, 1)` from BigQuery to ClickHouse counts bytes: `right('café', 1)` isn't `é`. The cases all end in ASCII. Red: a case with an accent at the end, then `rightUTF8`. Needs BigQuery: ask
+- [ ] 1.8 `substr(s, -2)` to ClickHouse has the same hole: it is written `SUBSTRING(s, -2)`, in bytes, and no case ends with an accent. Needs BigQuery: ask
 
 ## 2. The reader, on ClickHouse
 

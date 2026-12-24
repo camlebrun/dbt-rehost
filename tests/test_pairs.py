@@ -37,6 +37,7 @@ def outcome(source, target, sql):
         ("upper(s)", "upperUTF8(s)"),
         ("lower(s)", "lowerUTF8(s)"),
         ("reverse(s)", "reverseUTF8(s)"),
+        ("right(s, 1)", "rightUTF8(s, 1)"),
         ("a = 7", "toBool(a = 7)"),
         ("a between 1 and 8", "toBool(a BETWEEN 1 AND 8)"),
         ("s like 'H%'", "toBool(s LIKE 'H%')"),
@@ -91,7 +92,6 @@ def test_a_division_that_does_the_same_is_left_alone(source, target):
         ("duckdb", "snowflake", "epoch_ms(t)"),
         ("postgres", "snowflake", "string_to_array(p, ',')"),
         ("trino", "clickhouse", "substr(s, length(s) - 1)"),  # bytes
-        ("postgres", "clickhouse", "right(s, 1)"),
     ],
 )
 def test_what_is_known_to_differ_is_reported(source, target, sql):
