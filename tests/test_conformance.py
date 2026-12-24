@@ -14,6 +14,7 @@ import run
 
 from dbt_portable import evidence
 from dbt_portable.constants import CONFIDENCE_EMULATOR, CONFIDENCE_RUN
+from dbt_portable.probe_base import Probe
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
 WANTED = run.expected(refresh=False)
@@ -175,7 +176,7 @@ def test_one_macro_that_refuses_does_not_take_the_others_down(monkeypatch):
     def _compile(config, name, content, dialect, error_label):
         if "bad" in content:
             raise RuntimeError("Unsupported datepart")
-        return content.replace("{{ ", "").replace(" }}", "")
+        return Probe(content.replace("{{ ", "").replace(" }}", ""))
 
     monkeypatch.setattr(compile_check, "compile_probe", _compile)
     assert compile_check.render_calls(None, ["a()", "bad()", "c()"], "postgres") == ["a()", None, "c()"]

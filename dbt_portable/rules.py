@@ -357,11 +357,26 @@ def build_seed_missing_column_types_rules(coexist: bool) -> list[Rule]:
     return rules
 
 
+#: ClickHouse has no `database` in its profile: undefined there, and dbt refuses the project.
+_TARGET_DATABASE = "target.database | default('')"
+
+
+def build_undefined_database_rule() -> Rule:
+    """For a ClickHouse target: the lines that this tool, or someone, wrote without a default."""
+    return RegexRule(
+        pattern=re.compile(r"^(?P<start>[ \t]*database:.*\btarget\.database)(?P<end>[ \t]*\}\}[\"']?[ \t]*)$", re.MULTILINE),
+        kind=lambda m: "database: target.database",
+        describe=lambda m: f"{{{{ {_TARGET_DATABASE} }}}}",
+        replacement=lambda m: f"{m.group('start')} | default(''){m.group('end')}",
+        support=SUPPORT_TARGET_TERNARY,
+    )
+
+
 def build_source_database_rule(source: str, coexist: bool) -> Rule:
     def _value(m: re.Match) -> str:
         if not coexist:
-            return "{{ target.database }}"
-        return f"{{{{ '{m.group('db')}' if target.type == '{source}' else target.database }}}}"
+            return f"{{{{ {_TARGET_DATABASE} }}}}"
+        return f"{{{{ '{m.group('db')}' if target.type == '{source}' else {_TARGET_DATABASE} }}}}"
 
     return RegexRule(
         # `sources: - name: ... database: <bigquery_project_id>` — a source-level

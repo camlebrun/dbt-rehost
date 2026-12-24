@@ -133,6 +133,11 @@ jq -e '.summary.by_status.manual == 0' report.json
 
 `schema_version` changes when a field is renamed or removed.
 
+`migrate` also asks dbt to read the converted project on the target, without a connection. When dbt refuses, for
+example because one of your macros has no branch for that engine, the files are converted all the same, and the
+section "Before `dbt build`" gives dbt's message (`dbt_on_target` in the JSON). dbt stops at its first error: fix it,
+then run `migrate` again to see the next one. It isn't counted in the share rewritten automatically.
+
 **Support** says whether it is fixed for you. **Confidence** says how it was checked:
 
 | Confidence | Meaning |

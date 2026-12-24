@@ -19,6 +19,7 @@ from dbt_portable.constants import (
     SUPPORT_SQLGLOT_FALLBACK,
     SUPPORT_TARGET_TERNARY,
 )
+from dbt_portable.converted import READ, REFUSED, OnTarget
 from dbt_portable.findings import Finding
 
 
@@ -103,6 +104,16 @@ class Reporter:
                 border_style="green",
             )
         )
+
+    def on_target(self, target: str, found: OnTarget) -> None:
+        if found.status == READ:
+            self.console.print(f"[green]✔[/green] dbt reads the converted project on {target}.")
+        elif found.status == REFUSED:
+            self.console.print(
+                f"[yellow]Before `dbt build`, dbt can't read the converted project on {target}.[/yellow] "
+                "It stops at its first error, there may be others:"
+            )
+            self.console.print(escape(found.message))
 
     def fix_summary(self, changed_files: int, apply: bool, manual_findings: int = 0) -> None:
         if changed_files == 0:

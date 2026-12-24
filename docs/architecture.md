@@ -85,7 +85,7 @@ flowchart TB
         evidence["<b>Evidence</b><br/>evidence.py"]
         catalog["<b>Types of the columns</b><br/>catalog.py"]
         warehouse["<b>Types read in the source</b><br/>warehouse_types.py"]
-        probes["<b>dbt probes</b><br/>compile_check.py, probe_base.py,<br/>type_probe.py, function_probe.py"]
+        probes["<b>dbt probes</b><br/>compile_check.py, probe_base.py, converted.py,<br/>type_probe.py, function_probe.py"]
     end
 
     audit["<b>Report</b><br/>audit.py, report.py"]
@@ -137,6 +137,8 @@ sequenceDiagram
     Rewriter->>dbt: compile the translations and the macros, together
     dbt-->>Rewriter: what compiles
     Scanner-->>CLI: new text of each file, and the findings
+    CLI->>dbt: parse the converted project on the target
+    dbt-->>CLI: read, or its first error
     CLI-->>User: the diff and what is left to do by hand
     Note over CLI,User: with --yes, the files are written
 ```
@@ -158,7 +160,8 @@ report gives them a lower confidence, see [the README](../README.md#reading-the-
 ## Good to know
 
 - For the type of a column: `types.json`, for that very model. Without it, the catalog, for the whole project.
-- To compile, the tool writes a temporary model in `models/`, then removes it.
+- To compile, the tool makes a temporary dbt project with your macros and none of your models, so a model that refuses
+  the target doesn't stop it. Only `types` writes a temporary model in `models/`, then removes it.
 - `analyze` doesn't compile the translations: it says `if_it_compiles`.
 - `verify` compiles the project's own models. It needs a connection if one of them queries the warehouse.
 - `coexist` goes through the same parts, with several targets at once and dbt's macros kept.

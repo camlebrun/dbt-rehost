@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dbt_portable.probe_base import Probe
 from dbt_portable.project import ProjectConfig
 from dbt_portable.type_probe import TypeProber
 
@@ -17,7 +18,7 @@ def test_type_prober_probe_extracts_all_candidates(tmp_path, monkeypatch):
         rendered = content
         for name in CAST_TYPE_CANDIDATES:
             rendered = rendered.replace(f"{{{{ {CAST_TYPE_CANDIDATES[name]} }}}}", f"RENDERED_{name.upper()}")
-        return rendered
+        return Probe(rendered)
 
     monkeypatch.setattr("dbt_portable.type_probe.compile_probe", _fake_compile_probe)
     prober = TypeProber(_config(tmp_path), cache_path=tmp_path / "cache.json")

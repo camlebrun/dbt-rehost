@@ -3,6 +3,35 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-24: a project that dbt refuses on the target
+
+OpenSpec change: `probe-outside-project`.
+
+| Check | Result |
+|---|---|
+| Test suite | 850 pass, 1 skipped |
+| The 20 pairs, `conformance/pairs.py` | no wrong value, same rates as before |
+| `examples/fuel` from BigQuery, `conformance/project.py` | same values on the five engines, 100 % automatic |
+
+`migrate --dry-run` on unchanged copies of a real project of 68 files. Before, there was no report to Postgres,
+ClickHouse and Snowflake. Now there is one each time, and no file of the project was added or changed:
+
+| To | By hand, from BigQuery | By hand, from DuckDB | Does dbt read the converted project? |
+|---|---|---|---|
+| ClickHouse | 2 of 82 | 2 of 97 | no: a macro has no branch for it |
+| Postgres | 8 of 15 | 8 of 29 | no: the same macro |
+| Snowflake | 5 of 15 | 5 of 11 | no: the same macro |
+| Trino | 10 of 12 | 10 of 26 | yes |
+| DuckDB | 5 of 10 | – | yes |
+
+Once that macro is completed, in a copy, dbt reads the project on the three others too.
+
+Not tested, and known:
+
+- This project was converted and parsed, not built on the targets.
+- Windows, where files are copied when links aren't allowed.
+- A package that replaces macros of dbt is tested with a small local one, not with a published one.
+
 ## 2026-12-24: NULL and columns cast to a type of dbt
 
 OpenSpec change: `real-project-coverage`, tasks 1.1 and 1.3.
