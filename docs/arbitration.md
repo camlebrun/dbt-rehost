@@ -12,10 +12,15 @@ For each expression a target dialect doesn't read the way the source does:
    `migrate` writes the SQL it renders on the target.
 2. **sqlglot translation.** Used when sqlglot understands the whole expression, reads its own
    translation back unchanged, and dbt compiles it on every dialect.
-3. **Hand-written rewrite.** Used only with the recorded result of a real execution. There is
-   one today: `approx_quantiles(x, n)[offset(k)]` to DuckDB.
+3. **Hand-written rewrite**, from `dbt_portable/dialects/`. Used only with the recorded result of
+   a real execution.
 4. **Your own strategy**, from [a rule file](../README.md#add-your-own-rules), once dbt
    compiles it on every dialect.
+
+From BigQuery, each step must also have returned BigQuery's values on the target, for every
+function listed in `conformance/cases.yml`. A step that returned something else is skipped and
+the next one is tried. If none is right, the finding stays manual and the report says what came
+back.
 
 If a step has no answer for one of the targets, nothing is written for that expression. It is
 reported.
@@ -26,12 +31,19 @@ plainly by `migrate`.
 
 ## Functions that look the same and aren't
 
-`native.py` covers BigQuery functions whose macro or translation returns another value:
-`timestamp_diff` counts whole hours where most `DATEDIFF` count the hours crossed, `week` starts
-on another day. What it writes by hand is executed on DuckDB by `tests/test_native_values.py`.
-For a target where it was never executed, Snowflake first, `migrate` only proposes that SQL in
-the report and the finding stays manual. To have it written, execute it there, then add the
-target to `EXECUTED_TARGETS`.
+Some SQL compiles unchanged on the target and returns another value. Only execution shows it:
+
+| BigQuery | Elsewhere |
+|---|---|
+| `timestamp_diff` counts whole hours | Most `DATEDIFF` count the hours crossed |
+| `length` counts characters | ClickHouse counts bytes |
+| `a / b` on integers keeps the decimals | Postgres and Trino drop them |
+| `a = b` in a SELECT is a BOOL | ClickHouse gives 0 or 1 |
+| `unique_key` replaces the rows of an incremental model | Trino appends them again, unless the strategy is `merge` |
+
+What was executed, on which version and when, is in `dbt_portable/evidence.json`. It is written
+by `conformance/run.py`, never by hand, and a test fails when a rule no longer writes the SQL
+that was executed.
 
 ## What the report says
 
@@ -44,7 +56,7 @@ target to `EXECUTED_TARGETS`.
 | `target.type` ternary | Yes | Nothing |
 | macro available, manual rewrite | **No** | Use the macro shown, and check the order of its arguments |
 | no macro, manual rewrite | **No** | Write it yourself, see below |
-| configuration warning | **No** | Pick an incremental strategy that every dialect supports |
+| configuration warning | **No** | Pick an incremental strategy that every dialect supports, or add the missing one |
 
 "Yes" applies to `coexist` and `migrate`. `analyze` never changes your files, and doesn't
 compile the translations either: it can announce one that `coexist` then refuses to write.
@@ -56,8 +68,11 @@ Jinja would read as a comment.
 | Finding | Why |
 |---|---|
 | `date_trunc`, `split_part`, `listagg`... | The argument order or the result type changes between dialects. A swapped argument breaks the data, not the build |
-| `safe_cast` to Postgres or ClickHouse | dbt's macro becomes a plain `cast` there: it fails on a bad value instead of returning NULL |
-| `float64` to Snowflake, Trino or ClickHouse | A bare `decimal` has no decimals there: `1.9` would lose its fraction |
+| `safe_cast` to a type that wasn't executed | dbt's macro can become a plain `cast`: it fails on a bad value instead of returning NULL |
+| `to_json_string`, `json_value_array` | The spacing of the text, or the result for a missing key, changes |
+| `QUALIFY`, `* except` to Postgres or Trino | They don't exist there: use an outer SELECT, or list the columns |
+| SQL in a Jinja string, `{{ my_macro("ifnull(a, b)") }}` | What the macro does with it can't be known |
+| `a / b` when an operand can't be read | Cast the first one to a float yourself |
 | Regular expressions to or from Snowflake | `REGEXP_LIKE` must match the whole string there, and only a part of it elsewhere |
 | Lowercase quoted names to Snowflake | Unquoted names are stored in upper case: the quoted one would not be found |
 | Function unknown to sqlglot | Often a UDF. Check that it exists on the target |

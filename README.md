@@ -1,7 +1,7 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-377%20passing-brightgreen)
-![coverage](https://img.shields.io/badge/coverage-92%25-brightgreen)
+![tests](https://img.shields.io/badge/tests-459%20passing-brightgreen)
+![coverage](https://img.shields.io/badge/coverage-93%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
 ![security](https://img.shields.io/badge/security-bandit-brightgreen)
@@ -136,9 +136,14 @@ jq -e '.summary.by_status.manual == 0' report.json
 
 | Confidence | Meaning |
 |---|---|
-| `run-verified` | Executed, and the value was right |
+| `run-verified` | Executed, and the value was the one BigQuery gives |
+| `emulator-verified` | The same, on an emulator of the warehouse (Snowflake), which can differ from it |
 | `compile-verified` | dbt compiles it. The value was not checked |
 | `sqlglot-unverified` | Only sqlglot's word for it, or a pattern match |
+
+A rewrite can be right and still depend on the type of a column, which the SQL doesn't show: the
+section "Rewritten, but to check" lists them. In the JSON, `evidence` names the engine that
+executed each function, and its version.
 
 [Why wasn't this fixed?](docs/arbitration.md) explains how a rewrite is chosen, and what
 to do with a finding left to you.
@@ -188,9 +193,28 @@ register_strategy("postgres-try-cast", try_cast, confidence=CONFIDENCE_COMPILE)
 
 dbt-portable never writes macro files into your `macros/`: [here is why](docs/custom-macros.md).
 
+## What was executed
+
+Common BigQuery functions run on BigQuery, then on each engine after conversion, and the values
+are compared. A function counts once every one of its cases gives the same values.
+
+| Target | Executed on | Functions proven |
+|---|---|---|
+| DuckDB | DuckDB 2.0.1 | 162 of 170 |
+| Trino (Iceberg) | Trino 484 (Iceberg) | 159 of 170 |
+| Postgres | PostgreSQL 17.12 | 157 of 170 |
+| ClickHouse | ClickHouse 25.8.33.6 | 155 of 170 |
+| Snowflake | fakesnow 0.14.2 (emulator) | 154 of 170 |
+
+`examples/fuel` goes further: a whole project (contract, incremental model, tests) converted with
+`migrate`, then with `coexist`, and built on each engine, with the same tables as on BigQuery. The rest stays with
+you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUMERIC`.
+
 ## Limits
 
-- Only DuckDB output has been executed. For the other dialects, rewrites are compiled, not run.
+- This evidence is about BigQuery as the source. From another dialect, rewrites are compiled, not run.
+- Snowflake was only executed on an emulator (fakesnow), never on a real account.
+- SQL held in a Jinja string is reported, never rewritten.
 - `verify` needs a connection if your models query the warehouse while compiling.
 - Some rules only exist from BigQuery to DuckDB, such as the check of decimal contracts.
   Two of them, for missing seed types and source locations, hold values of the project this

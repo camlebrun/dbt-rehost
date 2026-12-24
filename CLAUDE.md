@@ -27,7 +27,8 @@ notes are generated from them.
 ## Rules that protect users' data
 
 - Never add a rewrite that compiles but may return another value. A hand-written one
-  (`hardcoded.py`) needs the result of a real execution.
+  (`dbt_portable/dialects/`) needs its cases executed by `conformance/run.py`, and
+  `evidence.json` is never edited by hand.
 - Don't guess whether a dialect can be executed, or which Trino connector to use: ask.
 - A new built-in rule is one entry in `builtin_rules.py`, so that `rules list` shows it.
 - No macro files written into a user's project (`docs/custom-macros.md`).
