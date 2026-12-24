@@ -31,7 +31,8 @@
      "div(n, 2)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_trunc(t, day)",
-     "timestamp_trunc(t, month)"
+     "timestamp_trunc(t, month)",
+     "unix_millis(t)"
     ],
     "wrong": []
    },
@@ -110,7 +111,8 @@
      "last_day(d, month)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_trunc(t, day)",
-     "timestamp_trunc(t, month)"
+     "timestamp_trunc(t, month)",
+     "unix_millis(t)"
     ],
     "wrong": []
    },
@@ -193,7 +195,8 @@
      "repeat(s, 2)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_trunc(t, day)",
-     "timestamp_trunc(t, month)"
+     "timestamp_trunc(t, month)",
+     "unix_millis(t)"
     ],
     "wrong": []
    },
@@ -276,7 +279,8 @@
      "repeat(s, 2)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_trunc(t, day)",
-     "timestamp_trunc(t, month)"
+     "timestamp_trunc(t, month)",
+     "unix_millis(t)"
     ],
     "wrong": []
    },
