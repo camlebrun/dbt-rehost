@@ -81,6 +81,7 @@ flowchart TB
         mask["<b>Jinja mask</b><br/>jinja_mask.py<br/>hides Jinja from sqlglot"]
         detector["<b>Detector</b><br/>sql_detector.py<br/>does the target read it the same?"]
         chain["<b>Chain</b><br/>chain.py, reading.py<br/>from any source: which case is it?"]
+        qualify["<b>QUALIFY</b><br/>qualify.py<br/>a subquery, or the reason why not"]
         dialects["<b>Hand-written rewrites</b><br/>dialects/*.py"]
         evidence["<b>Evidence</b><br/>evidence.py"]
         catalog["<b>Types of the columns</b><br/>catalog.py"]
@@ -99,6 +100,8 @@ flowchart TB
     rewriter --> detector
     rewriter --> chain
     rewriter --> dialects
+    rewriter --> qualify
+    qualify --> evidence
     rewriter --> evidence
     chain --> evidence
     registry --> catalog

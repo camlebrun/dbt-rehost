@@ -70,7 +70,10 @@ Jinja would read as a comment.
 | `date_trunc`, `split_part`, `listagg`... | The argument order or the result type changes between dialects. A swapped argument breaks the data, not the build |
 | `safe_cast` to a type that wasn't executed | dbt's macro can become a plain `cast`: it fails on a bad value instead of returning NULL |
 | `to_json_string`, `json_value_array` | The spacing of the text, or the result for a missing key, changes |
-| `QUALIFY`, `* except` to Postgres or Trino | They don't exist there: use an outer SELECT, or list the columns |
+| `* except` to Postgres or Trino | It doesn't exist there: list the columns |
+| `QUALIFY` to Postgres or Trino, with `select *`, `distinct`, `order by` or `limit`, a column without a name, or an alias in its window | A subquery could give other rows or one more column. The reason and what to write are in the report |
+| `QUALIFY` with `coexist` | It would need two versions of the whole SELECT. `migrate` writes it |
+| `json_query`, `json_extract` | A JSON `null` comes out as the text `null` instead of NULL, and `1.50` as `1.5` |
 | SQL in a Jinja string, `{{ my_macro("ifnull(a, b)") }}` | What the macro does with it can't be known |
 | `a / b` when an operand can't be read | Cast the first one to a float yourself |
 | Regular expressions to or from Snowflake | `REGEXP_LIKE` must match the whole string there, and only a part of it elsewhere |
