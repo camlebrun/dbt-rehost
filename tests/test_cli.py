@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from dbt_portable import cli
+from dbt_portable.converted import OnTarget
 from dbt_portable.sql_rewriter import Macro
 
 
@@ -117,6 +118,7 @@ def bigquery_project(tmp_path, monkeypatch):
     monkeypatch.setattr("dbt_portable.scanner.probed_macros", lambda *args: lambda name: Macro(True, "compile-verified"))
     monkeypatch.setattr("dbt_portable.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
     monkeypatch.setattr("dbt_portable.scanner.render_calls", lambda config, calls, dialect: [f"<{c}>" for c in calls])
+    monkeypatch.setattr(cli, "parse_on_target", lambda config, target, changes: OnTarget("read"))
     make_project(tmp_path, outputs={"dev": {"type": "bigquery"}, "local": {"type": "duckdb"}})
     (tmp_path / "models").mkdir()
     (tmp_path / "macros").mkdir()

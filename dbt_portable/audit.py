@@ -21,6 +21,7 @@ from dbt_portable.constants import (
     SUPPORT_REGISTERED,
     SUPPORT_SQLGLOT_FALLBACK,
 )
+from dbt_portable.converted import READ, REFUSED, OnTarget
 from dbt_portable.findings import Finding
 
 #: Raised when a field is renamed or removed, not when one is added.
@@ -54,6 +55,7 @@ def build(
     findings: list[Finding],
     changes: Changes | None = None,
     applied: bool = False,
+    on_target: OnTarget | None = None,
 ) -> dict[str, Any]:
     """`changes` is None for `analyze`, which compiles nothing: what depends on a
     compilation is then still unknown."""
@@ -72,6 +74,7 @@ def build(
         "source": source,
         "targets": targets,
         "applied": applied,
+        "dbt_on_target": {"status": on_target.status, "message": on_target.message or None} if on_target else None,
         "summary": {
             "files_scanned": len(scanned),
             "files_with_findings": len({i["file"] for i in items}),
@@ -186,6 +189,7 @@ def to_markdown(report: dict[str, Any]) -> str:
     lines += [f"| … {_STATUS_LABELS[s]} | {n} |" for s, n in summary["by_status"].items() if n or s == MANUAL]
     lines.append(f"| Automatic | {summary['automatic_percent']} % |")
 
+    lines += _dbt_on_target(report)
     lines += ["", "## Models and files", ""]
     lines += ["| Model | File | Findings | By hand | Lines to do by hand |", "|---|---|---|---|---|"]
     for f in sorted(report["files"], key=lambda f: (-f["manual"], f["path"])):
@@ -249,6 +253,22 @@ def to_markdown(report: dict[str, Any]) -> str:
         lines += [f"| `dbt.{macro}` | {purpose} |" for macro, purpose in MACRO_REFERENCE.items()]
         lines += ["", "https://docs.getdbt.com/reference/dbt-jinja-functions/cross-database-macros"]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)) + "\n"
+
+
+def _dbt_on_target(report: dict[str, Any]) -> list[str]:
+    found, target = report["dbt_on_target"], ", ".join(report["targets"])
+    if not found or found["status"] not in (READ, REFUSED):
+        return []
+    if found["status"] == READ:
+        return ["", f"dbt reads the converted project on **{target}**."]
+    return [
+        "",
+        f"## Before `dbt build`: dbt can't read the project on {target}",
+        "",
+        "It isn't in the counts above. dbt stops at its first error, so there may be others:",
+        "",
+        *_fence(found["message"] or "", "text"),
+    ]
 
 
 def _title(item: dict[str, Any]) -> str:

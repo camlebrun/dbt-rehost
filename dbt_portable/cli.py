@@ -51,6 +51,7 @@ from dbt_portable.constants import (
     SUPPORT_NO_MACRO,
     TYPE_MAP_CACHE_PATH,
 )
+from dbt_portable.converted import parse_on_target
 from dbt_portable.findings import Finding
 from dbt_portable.function_probe import FUNCTION_CANDIDATES, FunctionProber
 from dbt_portable.project import (
@@ -168,6 +169,9 @@ def cmd_rewrite(
             path.write_text(updated, encoding="utf-8")
     manual = sum(f.support in (SUPPORT_MANUAL, SUPPORT_NO_MACRO) for f in findings)
     reporter.fix_summary(len(changed), apply, manual_findings=manual)
+    on_target = None if coexist else parse_on_target(config, targets[0], changed)
+    if on_target:
+        reporter.on_target(targets[0], on_target)
     if report_path:
         report = audit.build(
             command="coexist" if coexist else "migrate",
@@ -178,6 +182,7 @@ def cmd_rewrite(
             findings=findings,
             changes=changed,
             applied=apply,
+            on_target=on_target,
         )
         markdown, data = audit.write(report_path, report)
         reporter.console.print(f"[bold]Report written to:[/bold] {escape(str(markdown))} and {escape(data.name)}")
