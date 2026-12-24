@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -673,6 +674,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    after = zip(["", *arguments], arguments, strict=False)
+    words = [word for before, word in after if not word.startswith("-") and before != "--project-dir"]
+    if words[:1] == ["fix"]:
+        Console(stderr=True).print(
+            "[bold red]✘[/bold red] `fix` was replaced in 0.3.0: use `migrate --target X` to leave a warehouse, or `coexist` "
+            "(it was `fix --hybrid`) to run on both."
+        )
+        return 2
     parser = build_parser()
     args = parser.parse_args(argv)
 
