@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 
 import sqlglot
 from sqlglot import exp
@@ -179,12 +180,16 @@ class SqlRewriter(Rule):
         render_calls: RenderCalls | None = None,
         evidence: Evidence = bundled_evidence,
         types: dict[str, str] | None = None,
+        model_types: Callable[[Path], dict[str, str] | None] = lambda path: None,
         only_executed: bool = True,
     ) -> None:
         #: Report the functions that were never executed for this pair. Off to measure them.
         self._only_executed = only_executed
         #: Column -> `date`, `int64`...: see catalog.py.
         self._types = types or {}
+        #: The same for one file, or None if its types weren't read: see warehouse_types.py.
+        self._model_types = model_types
+        self._own_types: dict[str, str] | None = None
         self._evidence = evidence
         self.source = source
         self.targets = [t for t in dict.fromkeys(targets) if t != source]
@@ -201,6 +206,9 @@ class SqlRewriter(Rule):
         self._detectors = {t: SqlDetector(source, t) for t in self.targets}
 
     # -- Rule interface --------------------------------------------------------
+
+    def reading(self, path: Path) -> None:
+        self._own_types = self._model_types(path)
 
     def find(self, text: str) -> list[Match]:
         rendering = _Rendering(text, self)
@@ -221,7 +229,7 @@ class SqlRewriter(Rule):
         ]
 
     def fix(self, text: str) -> str:
-        self.prepare([text])
+        self._prepare([(text, self._own_types)])
         rendering = _Rendering(text, self)
         self._scan(rendering)
         return rendering.result()
@@ -229,24 +237,32 @@ class SqlRewriter(Rule):
     def prepare(self, texts: Iterable[str]) -> None:
         """Compile every sqlglot or registered translation these files need, all in one go.
         For `migrate`, also render every dbt macro on the target."""
-        texts = list(texts)
+        self._prepare([(text, None) for text in texts])
+
+    def prepare_files(self, paths: Iterable[Path]) -> None:
+        """The same, each file with its own types."""
+        self._prepare([(path.read_text(encoding="utf-8"), self._model_types(path)) for path in paths])
+
+    def _prepare(self, files: list[tuple[str, dict[str, str] | None]]) -> None:
+        current = self._own_types
         pending: dict[tuple[tuple[str, str], ...], Variants] = {}
-        for text in texts:
-            rendering = _Rendering(text, self)
-            for found in self._scan(rendering):
+        for text, self._own_types in files:
+            for found in self._scan(_Rendering(text, self)):
                 if found.support in _COMPILED_FIRST and found.piece and found.piece.variants:
                     key = _key(found.piece.variants)
                     if key not in self._compiled:
                         pending[key] = found.piece.variants
         if pending and self._compile_check:
             self._compiled.update(zip(pending, self._compile_check(list(pending.values())), strict=True))
-        if not self._render_calls:
-            return
+        render = self._render_calls
         # Only now: a translation just accepted can be the argument of a macro.
-        found_pieces = [f.piece for text in texts for f in self._scan(_Rendering(text, self)) if f.piece]
+        found_pieces = []
+        for text, self._own_types in files if render else ():
+            found_pieces += [f.piece for f in self._scan(_Rendering(text, self)) if f.piece]
+        self._own_types = current
         calls = list(dict.fromkeys(p.call for p in found_pieces if p.call and p.call not in self._rendered))
-        if calls:
-            self._rendered.update(zip(calls, self._render_calls(calls), strict=True))
+        if calls and render:
+            self._rendered.update(zip(calls, render(calls), strict=True))
 
     def rendered(self, call: str | None) -> str | None:
         """The target's SQL for a macro call, or None to keep the macro."""
@@ -315,7 +331,9 @@ class SqlRewriter(Rule):
         calls = [c for c in expression_spans(tokens, text, self.source) if c[:2] not in today]
         windows = [(start, end, "") for start, end in window_spans(tokens, calls)]
         columns = [*division_spans(tokens, [w[:2] for w in windows]), *condition_spans(tokens, text, self.source)]
-        types = {n: k for n, k in self._types.items() if n not in _aliases(tokens)}
+        types = self._own_types
+        if types is None:
+            types = {n: k for n, k in self._types.items() if n not in _aliases(tokens)}
         minus = list(minus_spans(tokens)) if self.source != "bigquery" else []
         if self.source != "bigquery":  # `select regexp_like(a, 'x')`: a condition, and a call
             tested = {c[:2] for c in columns if c[2] == CONDITION}

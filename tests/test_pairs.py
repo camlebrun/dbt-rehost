@@ -250,3 +250,16 @@ def test_coexist_keeps_the_source_next_to_the_proven_rule():
 def test_the_text_of_an_object_differs_from_postgres_to_duckdb():
     """`{"b": 1}` keeps its spaces on Postgres."""
     assert outcome("postgres", "duckdb", "j ->> 'k'") == "manual"
+
+
+@pytest.mark.parametrize("target", ["duckdb", "postgres", "snowflake", "trino"])
+def test_a_number_of_seconds_is_not_taken_for_a_timestamp(target):
+    """toDateTime64 also reads a number, as seconds: `epoch_ms(n)` gives a TIMESTAMP on DuckDB instead."""
+    sql = "toUnixTimestamp64Milli(toDateTime64(t, 3, 'UTC'))"
+    macro = Macro(True, "compile-verified")
+
+    def by_hand(types):
+        typed = SqlRewriter("clickhouse", [target], lambda name: macro, False, lambda r: [True] * len(r), types=types)
+        return any("manual" in match.support for match in typed.find(f"select {sql} as r from x"))
+
+    assert by_hand({}) and by_hand({"t": "int64"}) and not by_hand({"t": "timestamp"})
