@@ -33,14 +33,14 @@ written. This breaks the first rule of the project.
 
 1. **First, safety**: from any source, what is known to return another value is reported, never
    written silently.
-2. **Then, the rate**: each dialect gets a reader, which says what its SQL means. The rules of the
-   targets, already proven, are reused as they are.
+2. **Then, the rate**: equivalences executed on every engine say what a source's SQL means. The
+   rules of the targets, already proven, are reused as they are.
 3. The evidence says which source it is about.
 
 ## Capabilities
 
 ### Modified Capabilities
-- `dialect-knowledge`: readers, and cases written in each source's own SQL.
+- `dialect-knowledge`: executed equivalences, and cases written in each source's own SQL.
 - `rewrite-strategies`: evidence is used from every source.
 
 ## Impact

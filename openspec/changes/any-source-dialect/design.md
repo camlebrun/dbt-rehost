@@ -12,17 +12,19 @@ type of a column.
 
 ## Decisions
 
-### A reader per source, not a table per pair
-`readers/<source>.py` turns the source's SQL into the BigQuery expression that means the same:
+### Executed equivalences, not a reader per source
+First idea: `readers/<source>.py`, five parsers written by hand towards BigQuery. Replaced by data:
+`conformance/equivalents.yml` lists the same thing as each engine writes it, one line per meaning.
+`equivalents.py` executes it and keeps what gives the same values in `dbt_portable/equivalents.json`.
 
-    ClickHouse  toStartOfMonth(d)      -> date_trunc(d, month)   -> rules of the target, proven
-    Trino       date_diff('hour', u, t) -> timestamp_diff(t, u, hour)
+    d in clickhouse: toStartOfMonth(d)   trino: date_trunc('month', d)   postgres: ...::date
 
-Five readers instead of 20 pairs. A reader is proven when the source's SQL and the BigQuery
-expression give the same values on the same rows. The chain is then executed too: two proven
-halves can still be joined wrongly.
+`chain.py` compares an expression of the model with these shapes. A column of the case stands for any
+argument, everything else has to be the same. Both halves were executed on the same rows, so one can
+replace the other, and there is no code to write per function.
 
-A reader returns None when the meaning depends on something unseen. Then the finding is manual.
+- A literal may change only if it has the same kind (`2` isn't `2.0`) and appears once on each side.
+- When the type of an argument decides, it has to be known. Otherwise the finding is manual.
 
 ### Where the expected values come from
 From the source engine: a case `clickhouse: toStartOfMonth(d)` is executed on ClickHouse, then the
@@ -30,10 +32,17 @@ converted SQL on each target. DuckDB, Postgres, Trino and ClickHouse are local. 
 source only has the emulator: tier `emulator-verified`.
 
 ### Cases in the source's own words
-`conformance/pairs.py` starts from SQL this tool wrote (`if(isNull(p), NULL, ...)`). Nobody writes that:
-its rates for ClickHouse are pessimistic, and it misses the usual functions (`toStartOfMonth`,
-`formatDateTime`, `uniqExact`, `argMax`, `countIf`). Each source gets `cases_<source>.yml`: at least
-60 functions as its documentation writes them.
+The SQL this tool writes (`if(isNull(p), NULL, ...)`) isn't what people write. `conformance/natural.yml`
+has the usual functions of each source, and the ones they share. Both sets are measured apart: a good
+rate on the first must not hide a poor one on the second.
+
+### Types from the catalog
+`target/catalog.json` gives the types. Without it the rate is lower, on purpose: 95 % is asked with
+types only.
+
+### Snowflake is an emulator
+fakesnow gives a TIMESTAMP for `dateadd(day, 1, d)` on a DATE. The real one is documented to keep a
+DATE, but nothing here proves it: with an unknown type, it stays manual.
 
 ### Safety first, with the evidence that exists
 `evidence.json` says, for each dialect, which SQL gives the values of a BigQuery expression. Read the
@@ -47,7 +56,7 @@ proven for ClickHouse (`upperUTF8(s)`) applies. For each expression of another s
 A function that takes a DATE or a TIMESTAMP under the same name (`date_trunc`, `date_add`) is never
 in the first case, because the type of the column isn't in the SQL.
 
-### Safety before the reader
+### What was wrong at first
 A name can be the same and the value not. Seen in the 255:
 
 | Case | From -> to | Status today |
@@ -66,7 +75,7 @@ the evidence is used from every source as soon as sqlglot reads the same node.
 
 ### Division from Postgres or Trino
 There, `a / b` drops the decimals of integers and keeps those of a float. The types aren't in the
-SQL: it is reported with both versions, unless a cast or a literal gives the type.
+SQL: it is reported, unless a cast, a literal or the catalog gives the type.
 
 ### What the documentation says, and what the engines do
 Checked on 2026-12-24 by executing them (Trino 484, DuckDB 2.0.1, PostgreSQL 17.12, ClickHouse 25.8).
@@ -85,8 +94,9 @@ Experience reports name the same traps, and the order of NULLs too:
 ## Risks / Trade-offs
 
 - [Many findings become manual at first] → intended: they were wrong or unknown.
-- [sqlglot reads two dialects into the same node with another meaning] → the reader decides, and
-  the cases check it.
+- [sqlglot reads two dialects into the same node with another meaning] → the executed cases decide.
+- [An equivalence is right on the rows and wrong elsewhere] → the rows have NULLs, a leap day, accents,
+  an empty text and negative numbers. A new trap found is a new row or a new case.
 - [The size] → one source per pull request, ClickHouse first.
 
 ## Answered Questions
