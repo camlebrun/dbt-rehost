@@ -357,7 +357,7 @@ class SqlRewriter(Rule):
             columns += interval_spans(tokens)
             columns += [(a, b, SUBTRACTION) for a, b in minus if self._between_dates(text[a:b], types)]
         spans = sorted([*calls, *windows, *columns], key=lambda s: s[1] - s[0])
-        fused = _fused(spans, text)
+        fused = _fused(spans, text, self.source, self.targets)
         orders = {(start, end): descending for start, end, descending in order_spans(tokens)}
         chained: set[tuple[int, int]] = set()
         if self.source != "bigquery":
@@ -957,11 +957,17 @@ class _Rendering:
         return chunks
 
 
-def _fused(spans: list[tuple[int, int, str]], text: str) -> set[tuple[int, int]]:
+_ONE_SEPARATOR = re.compile(r"""\s*,\s*(?:'[^'\\]*'|"[^"\\]*")\s*\)\s*""")
+_AS_TIME = re.compile(r"\bas\s+time\s*\)$", re.IGNORECASE)
+
+
+def _fused(spans: list[tuple[int, int, str]], text: str, source: str, targets: list[str]) -> set[tuple[int, int]]:
     """Calls read together with the one around them: `md5` in `to_hex(md5(x))`."""
     inner = {("to_hex", "md5"), ("to_hex", "sha256")}
     lengths, splits = ("array_length", "array_size", "cardinality", "len", "length"), ("split", "str_split", "string_split")
     inner |= {(a, b) for a in lengths for b in splits}
+    if source == "bigquery":
+        inner |= {("to_hex", "cast"), ("to_base64", "cast")}
     names = {(start, end): name.lower() for start, end, name in spans}
     fused = set()
     for (start, end), name in names.items():
@@ -969,6 +975,17 @@ def _fused(spans: list[tuple[int, int, str]], text: str) -> set[tuple[int, int]]
             before, after = text[start + len(name) : inner_start], text[inner_end:end]
             item = name == "element_at" and inner_name == "split" and after.lstrip().startswith(",")
             whole = (name, inner_name) in inner and after.strip() == ")"
+            if source == "bigquery" and start < inner_start and inner_end < end:
+                # The two separators are written there: `replace` does it.
+                item = item or (
+                    (name, inner_name) == ("array_to_string", "split")
+                    and bool(_ONE_SEPARATOR.fullmatch(after))
+                    and bool(re.search(r",\s*(?:'[^'\\]+'|\"[^\"\\]+\")\s*\)$", text[inner_start:inner_end]))
+                )
+                # ClickHouse has no TIME to give to these two.
+                timed = name in ("format_time", "time_diff") and inner_name == "cast" and targets == ["clickhouse"]
+                if timed and _AS_TIME.search(text[inner_start:inner_end]):
+                    fused.add((inner_start, inner_end))
             if start < inner_start and before.strip() == "(" and (whole or item):
                 fused.add((inner_start, inner_end))
     return fused

@@ -206,11 +206,11 @@ are compared. A function counts once every one of its cases gives the same value
 
 | Target | Executed on | Functions proven |
 |---|---|---|
-| DuckDB | DuckDB 2.0.1 | 162 of 170 |
-| Trino (Iceberg) | Trino 484 (Iceberg) | 159 of 170 |
-| Postgres | PostgreSQL 17.12 | 157 of 170 |
-| ClickHouse | ClickHouse 25.8.33.6 | 155 of 170 |
-| Snowflake | fakesnow 0.14.2 (emulator) | 154 of 170 |
+| DuckDB | DuckDB 2.0.1 | 166 of 171 |
+| Trino (Iceberg) | Trino 484 (Iceberg) | 165 of 171 |
+| Postgres | PostgreSQL 17.12 | 166 of 171 |
+| ClickHouse | ClickHouse 25.8.33.6 | 163 of 171 |
+| Snowflake | fakesnow 0.14.2 (emulator) | 163 of 171 |
 
 `examples/fuel` goes further: a whole project (contract, incremental model, tests) converted with
 `migrate`, then with `coexist`, and built on each engine, with the same tables as on BigQuery. The rest stays with
@@ -229,21 +229,21 @@ With the [types of the columns](#types-of-the-columns):
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 98.9 / 95.7 | 98.4 / 95.7 | 96.8 / 95.7 | 96.8 / 95.7 |
-| DuckDB | 95.9 / 97.4 | – | 97.9 / 98.3 | 97.4 / 100.0 | 97.4 / 98.3 |
-| Postgres | 97.3 / 95.6 | 98.4 / 97.3 | – | 95.8 / 96.4 | 96.3 / 98.2 |
-| Snowflake | 96.2 / 96.5 | 100.0 / 99.1 | 97.3 / 97.4 | – | 97.3 / 96.5 |
-| Trino | 97.3 / 96.6 | 98.9 / 98.3 | 97.3 / 96.6 | 96.8 / 97.4 | – |
+| ClickHouse | – | 97.9 / 95.7 | 97.9 / 95.7 | 97.4 / 95.7 | 95.8 / 95.7 |
+| DuckDB | 96.9 / 97.4 | – | 99.4 / 98.3 | 98.4 / 100.0 | 97.4 / 98.3 |
+| Postgres | 97.4 / 95.6 | 98.4 / 97.3 | – | 96.9 / 96.4 | 96.4 / 98.2 |
+| Snowflake | 96.9 / 96.5 | 100.0 / 99.1 | 99.4 / 97.4 | – | 97.4 / 96.5 |
+| Trino | 96.9 / 96.6 | 99.4 / 98.3 | 98.9 / 96.6 | 97.9 / 97.4 | – |
 
 Without them, more is left to you:
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 86.1 / 88.9 | 84.5 / 88.9 | 82.9 / 88.1 | 85.6 / 90.6 |
-| DuckDB | 82.6 / 89.8 | – | 85.7 / 94.9 | 86.2 / 93.2 | 83.1 / 91.5 |
-| Postgres | 78.0 / 87.7 | 86.3 / 91.2 | – | 83.2 / 87.7 | 78.5 / 91.2 |
-| Snowflake | 80.8 / 94.0 | 88.8 / 96.5 | 85.6 / 94.0 | – | 85.1 / 95.7 |
-| Trino | 81.6 / 85.7 | 84.8 / 85.7 | 83.2 / 87.3 | 86.9 / 87.3 | – |
+| ClickHouse | – | 85.1 / 88.9 | 84.1 / 88.9 | 83.0 / 88.1 | 84.6 / 90.6 |
+| DuckDB | 83.3 / 89.8 | – | 87.3 / 94.9 | 86.8 / 93.2 | 82.8 / 91.5 |
+| Postgres | 78.2 / 87.7 | 86.3 / 91.2 | – | 84.3 / 87.7 | 78.7 / 91.2 |
+| Snowflake | 81.5 / 94.0 | 88.7 / 96.5 | 87.6 / 94.0 | – | 85.1 / 95.7 |
+| Trino | 81.0 / 85.7 | 85.1 / 85.7 | 84.6 / 87.3 | 87.6 / 87.3 | – |
 
 No case returned another value without being reported. That is about the cases measured, with a
 tolerance of one millionth: `n / 3.0` has 6 decimals on Trino and 16 on Postgres.

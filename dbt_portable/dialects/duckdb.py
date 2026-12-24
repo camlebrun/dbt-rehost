@@ -64,7 +64,28 @@ def _initcap(n: exp.Expr) -> str | None:
     return f"ARRAY_TO_STRING(LIST_TRANSFORM({words}, LAMBDA w : UPPER(w[1]) || w[2:]), '')"
 
 
+def _on_a_day(time: exp.Expr) -> str:
+    """DATE_TRUNC and STRFTIME don't take a TIME."""
+    return f"DATE '2000-01-01' + {time.sql(D)}"
+
+
+def _time_format(n: exp.Expr) -> str | None:
+    time, pattern = c.formatted_time(n), c.clock(n, {"%H": "%H", "%M": "%M", "%S": "%S"})
+    return f"STRFTIME({_on_a_day(time)}, {pattern})" if time is not None and pattern else None
+
+
+def _bytes(function: str) -> c.Rule:
+    return lambda n: f"{function}(ENCODE({text.sql(D)}))" if (text := c.encoded(n)) is not None else None
+
+
 RULES: c.Rules = {
+    exp.ArrayToString: lambda n: c.replaced(n, D),
+    exp.LowerHex: lambda n: f"LOWER({text})" if (text := _bytes("HEX")(n)) else None,
+    exp.TimeToStr: _time_format,
+    exp.TimeTrunc: lambda n: (
+        f"CAST(DATE_TRUNC('{c.unit(n)}', {_on_a_day(n.this)}) AS TIME)" if c.unit(n) in c.CLOCK_UNITS else None
+    ),
+    exp.ToBase64: _bytes("TO_BASE64"),
     exp.Bracket: _bracket,
     exp.Date: _date,
     exp.DateAdd: _date_add,

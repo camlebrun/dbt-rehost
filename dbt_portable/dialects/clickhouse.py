@@ -97,6 +97,17 @@ def _json(n: exp.Expr) -> str | None:
     return f"if(toString(JSONType({text}, {path})) IN {kinds}, JSON_VALUE({text}, '$.{'.'.join(keys)}'), NULL)"
 
 
+def _json_array(n: exp.Expr) -> str | None:
+    keys = c.json_keys(n)
+    if keys is None:
+        return None
+    path = ", ".join(f"'{k}'" for k in keys)
+    items = f"JSONExtractArrayRaw(ifNull({n.this.sql(D)}, ''), {path})"
+    nested = f"arrayExists(x -> startsWith(x, '{{') OR startsWith(x, '['), {items})"  # BigQuery then gives nothing
+    value = "multiIf(x = 'null', NULL, startsWith(x, '\"'), JSONExtractString(x), x)"
+    return f"if({nested}, [], arrayMap(x -> {value}, {items}))"
+
+
 def _regexp_extract(n: exp.Expr) -> str | None:
     if n.args.get("position") or n.args.get("occurrence"):
         return None
@@ -199,7 +210,43 @@ _CONDITIONS = (
     exp.And, exp.Between, exp.EQ, exp.GT, exp.GTE, exp.In, exp.Is, exp.LT, exp.LTE, exp.Like, exp.NEQ, exp.Not, exp.Or,
 )  # fmt: skip
 
+def _bytes(function: str) -> c.Rule:
+    return lambda n: f"{function}({text.sql(D)})" if (text := c.encoded(n)) is not None else None
+
+
+def _of_a_timestamp(time: exp.Expr | None) -> str | None:
+    """`t` in `CAST(t AS TIME)`. There is no TIME to create there: the clock is read in the timestamp."""
+    if isinstance(time, exp.Cast) and time.args["to"].this == exp.DataType.Type.TIME and isinstance(time.this, exp.Column):
+        return time.this.sql(D)
+    return None
+
+
+def _time_format(n: exp.Expr) -> str | None:
+    value, pattern = _of_a_timestamp(c.formatted_time(n)), c.clock(n, _FORMAT)
+    return f"formatDateTime({value}, {pattern})" if value and pattern else None
+
+
+def _time_diff(n: exp.Expr) -> str | None:
+    """The boundaries crossed, whatever the days are."""
+    values = [_of_a_timestamp(v) for v in (n.this, n.expression)]
+    parts = {"HOUR": ("toHour",), "MINUTE": ("toHour", "toMinute")}.get(c.unit(n) or "")
+    if parts is None or None in values:
+        return None
+    end, start = (" * 60 + ".join(f"{part}({value})" for part in parts) for value in values)
+    return f"(({end}) - ({start}))"
+
+
 RULES: c.Rules = {
+    exp.ArrayToString: lambda n: c.replaced(n, D),
+    exp.Cast: lambda n: (
+        f"CAST({n.this.sql(D)} AS Nullable(Decimal(76, 38)))"
+        if n.args["to"].this == exp.DataType.Type.BIGDECIMAL and not n.args["to"].expressions
+        else None
+    ),
+    exp.LowerHex: lambda n: f"lower({text})" if (text := _bytes("hex")(n)) else None,
+    exp.TimeDiff: _time_diff,
+    exp.TimeToStr: _time_format,
+    exp.ToBase64: _bytes("base64Encode"),
     **{condition: lambda n: f"toBool({n.sql(D)})" for condition in _CONDITIONS},
     exp.ArraySize: _array_length,
     exp.Bracket: _bracket,
@@ -225,6 +272,7 @@ RULES: c.Rules = {
     exp.Initcap: _initcap,
     exp.IgnoreNulls: _array_agg,
     exp.JSONExtractScalar: _json,
+    exp.JSONValueArray: _json_array,
     exp.Left: _call2("leftUTF8"),
     exp.Length: _call("lengthUTF8"),
     exp.LogicalAnd: lambda n: f"toBool(minOrNull({n.this.sql(D)}))",

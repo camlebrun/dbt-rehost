@@ -36,37 +36,10 @@
     "step": "native"
    },
    "ArrayToString expression": {
-    "failures": {
-     "macro": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `ARRAY_TO_STRING` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id,",
-       "ok": false,
-       "sql": "ARRAY_TO_STRING(if(isNull(p), [], splitByString(',', assumeNotNull(p))), '|')"
-      }
-     },
-     "native": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `array_to_string` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id,",
-       "ok": false,
-       "sql": "array_to_string(if(isNull(p), [], splitByString(',', assumeNotNull(p))), '|')"
-      }
-     },
-     "sqlglot": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `ARRAY_TO_STRING` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id,",
-       "ok": false,
-       "sql": "ARRAY_TO_STRING(if(isNull(p), [], splitByString(',', assumeNotNull(p))), '|')"
-      }
-     },
-     "unchanged": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `split` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST('1',",
-       "ok": false,
-       "sql": "array_to_string(split(p, ','), '|')"
-      }
-     }
+    "cases": {
+     "array_to_string(split(p, ','), '|')": "REPLACE(p, ',', '|')"
     },
-    "step": null
+    "step": "native"
    },
    "Avg": {
     "cases": {
@@ -115,16 +88,10 @@
     "step": "native"
    },
    "Cast BIGNUMERIC": {
-    "failures": {
-     "unchanged": {
-      "cast(n as bignumeric)": {
-       "got": "error: Received ClickHouse exception, code: 50, server response: Code: 50. DB::Exception: Unknown data type family: bignumeric. Maybe you meant: ['NUMERIC']: In scope WITH src AS (SELECT CAST('1', 'Nullable(",
-       "ok": false,
-       "sql": "cast(n as bignumeric)"
-      }
-     }
+    "cases": {
+     "cast(n as bignumeric)": "CAST(n AS Nullable(Decimal(76, 38)))"
     },
-    "step": null
+    "step": "native"
    },
    "Cast DATE": {
     "cases": {
@@ -575,6 +542,30 @@
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
       },
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5"
+       ],
+       "ok": false,
+       "sql": "JSONExtractRaw('{\"a\": 1.50}', 'a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null"
+       ],
+       "ok": false,
+       "sql": "JSONExtractRaw('{\"a\": null}', 'a')"
+      },
       "json_query(j, '$.a')": {
        "got": [
         "{\"b\":1}",
@@ -601,6 +592,30 @@
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
       },
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5"
+       ],
+       "ok": false,
+       "sql": "JSONExtractRaw('{\"a\": 1.50}', 'a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null"
+       ],
+       "ok": false,
+       "sql": "JSONExtractRaw('{\"a\": null}', 'a')"
+      },
       "json_query(j, '$.a')": {
        "got": [
         "{\"b\":1}",
@@ -620,6 +635,16 @@
        "ok": false,
        "sql": "json_extract(j, '$.a')"
       },
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `json_query` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "json_query('{\"a\": 1.50}', '$.a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `json_query` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "json_query('{\"a\": null}', '$.a')"
+      },
       "json_query(j, '$.a')": {
        "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `json_query` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
        "ok": false,
@@ -636,6 +661,7 @@
      "json_value(j, '$.a.b')": "if(toString(JSONType(assumeNotNull(j), 'a', 'b')) IN ('String', 'Int64', 'UInt64', 'Double', 'Bool'), JSON_VALUE(assumeNotNull(j), '$.a.b'), NULL)",
      "json_value(j, '$.k')": "if(toString(JSONType(assumeNotNull(j), 'k')) IN ('String', 'Int64', 'UInt64', 'Double', 'Bool'), JSON_VALUE(assumeNotNull(j), '$.k'), NULL)"
     },
+    "caveat": "A number written 1.50 or 1e3 in the JSON comes out as 1.5 or 1000 on this target. The text differs, not the number.",
     "step": "native"
    },
    "JSONFormat": {
@@ -665,30 +691,11 @@
     "step": null
    },
    "JSONValueArray expression": {
-    "failures": {
-     "macro": {
-      "json_value_array(j, '$.a')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `J_S_O_N_VALUE_ARRAY` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS",
-       "ok": false,
-       "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
-      }
-     },
-     "sqlglot": {
-      "json_value_array(j, '$.a')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `J_S_O_N_VALUE_ARRAY` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS",
-       "ok": false,
-       "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
-      }
-     },
-     "unchanged": {
-      "json_value_array(j, '$.a')": {
-       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `json_value_array` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id",
-       "ok": false,
-       "sql": "json_value_array(j, '$.a')"
-      }
-     }
+    "cases": {
+     "json_value_array(j, '$.a')": "if(arrayExists(x -> startsWith(x, '{') OR startsWith(x, '['), JSONExtractArrayRaw(ifNull(j, ''), 'a')), [], arrayMap(x -> multiIf(x = 'null', NULL, startsWith(x, '\"'), JSONExtractString(x), x), JSONExtractArrayRaw(ifNull(j, ''), 'a')))"
     },
-    "step": null
+    "caveat": "A number written 1.50 or 1e3 in the JSON comes out as 1.5 or 1000 on this target. The text differs, not the number.",
+    "step": "native"
    },
    "LT expression": {
     "cases": {
@@ -775,37 +782,10 @@
     "step": "macro"
    },
    "LowerHex bytes": {
-    "failures": {
-     "macro": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
-       "ok": false,
-       "sql": "LOWER(HEX(CAST(s AS Nullable(BINARY))))"
-      }
-     },
-     "native": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
-       "ok": false,
-       "sql": "LOWER(HEX(CAST(s AS Nullable(BINARY))))"
-      }
-     },
-     "sqlglot": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
-       "ok": false,
-       "sql": "LOWER(HEX(CAST(s AS Nullable(BINARY))))"
-      }
-     },
-     "unchanged": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: Received ClickHouse exception, code: 50, server response: Code: 50. DB::Exception: Unknown data type family: bytes. Maybe you meant: ['BYTE','BYTEA']: In scope WITH src AS (SELECT CAST('1', 'Nullable(",
-       "ok": false,
-       "sql": "to_hex(cast(s as bytes))"
-      }
-     }
+    "cases": {
+     "to_hex(cast(s as bytes))": "lower(hex(s))"
     },
-    "step": null
+    "step": "native"
    },
    "MD5": {
     "cases": {
@@ -1052,16 +1032,10 @@
     "step": null
    },
    "TimeDiff MINUTE expression": {
-    "failures": {
-     "unchanged": {
-      "time_diff(cast(t as time), cast(u as time), minute)": {
-       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
-       "ok": false,
-       "sql": "time_diff(cast(t as time), cast(u as time), minute)"
-      }
-     }
+    "cases": {
+     "time_diff(cast(t as time), cast(u as time), minute)": "((toHour(t) * 60 + toMinute(t)) - (toHour(u) * 60 + toMinute(u)))"
     },
-    "step": null
+    "step": "native"
    },
    "TimeToStr %H%M": {
     "cases": {
@@ -1100,30 +1074,10 @@
     "step": "macro"
    },
    "TimeToStr time %H%M": {
-    "failures": {
-     "macro": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
-       "ok": false,
-       "sql": "formatDateTime(CAST(cast(t as time) AS Nullable(TIME)), '%H:%i')"
-      }
-     },
-     "sqlglot": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
-       "ok": false,
-       "sql": "formatDateTime(CAST(cast(t as time) AS Nullable(TIME)), '%H:%i')"
-      }
-     },
-     "unchanged": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
-       "ok": false,
-       "sql": "format_time('%H:%M', cast(t as time))"
-      }
-     }
+    "cases": {
+     "format_time('%H:%M', cast(t as time))": "formatDateTime(t, '%H:%i')"
     },
-    "step": null
+    "step": "native"
    },
    "TimeTrunc HOUR": {
     "failures": {
@@ -1204,37 +1158,10 @@
     "step": "native"
    },
    "ToBase64 bytes": {
-    "failures": {
-     "macro": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS Nullable(BINARY)))"
-      }
-     },
-     "native": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS Nullable(BINARY)))"
-      }
-     },
-     "sqlglot": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS Nullable(BINARY)))"
-      }
-     },
-     "unchanged": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: Received ClickHouse exception, code: 50, server response: Code: 50. DB::Exception: Unknown data type family: bytes. Maybe you meant: ['BYTE','BYTEA']: In scope WITH src AS (SELECT CAST('1', 'Nullable(",
-       "ok": false,
-       "sql": "to_base64(cast(s as bytes))"
-      }
-     }
+    "cases": {
+     "to_base64(cast(s as bytes))": "base64Encode(s)"
     },
-    "step": null
+    "step": "native"
    },
    "Trim": {
     "cases": {
@@ -1883,11 +1810,78 @@
     "step": "unchanged"
    },
    "JSONExtract expression": {
-    "cases": {
-     "json_extract(j, '$.a')": "(j -> '$.a')",
-     "json_query(j, '$.a')": "(j -> '$.a')"
+    "failures": {
+     "macro": {
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5"
+       ],
+       "ok": false,
+       "sql": "('{\"a\": 1.50}' -> '$.a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null"
+       ],
+       "ok": false,
+       "sql": "('{\"a\": null}' -> '$.a')"
+      }
+     },
+     "sqlglot": {
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5"
+       ],
+       "ok": false,
+       "sql": "('{\"a\": 1.50}' -> '$.a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null"
+       ],
+       "ok": false,
+       "sql": "('{\"a\": null}' -> '$.a')"
+      }
+     },
+     "unchanged": {
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 14: select id, json_query('{\"a\": 1.50}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "json_query('{\"a\": 1.50}', '$.a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 14: select id, json_query('{\"a\": null}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "json_query('{\"a\": null}', '$.a')"
+      },
+      "json_query(j, '$.a')": {
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 14: select id, json_query(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "json_query(j, '$.a')"
+      }
+     }
     },
-    "step": "macro"
+    "step": null
    },
    "JSONExtractScalar expression scalar_only": {
     "cases": {
@@ -1896,6 +1890,7 @@
      "json_value(j, '$.a.b')": "(JSON_VALUE(j, '$.a.b') ->> '$')",
      "json_value(j, '$.k')": "(JSON_VALUE(j, '$.k') ->> '$')"
     },
+    "caveat": "A number written 1.50 or 1e3 in the JSON comes out as 1.5 or 1000 on this target. The text differs, not the number.",
     "step": "sqlglot"
    },
    "JSONFormat": {
@@ -2043,37 +2038,10 @@
     "step": "macro"
    },
    "LowerHex bytes": {
-    "failures": {
-     "macro": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
-       "ok": false,
-       "sql": "LOWER(HEX(CAST(s AS BLOB)))"
-      }
-     },
-     "native": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
-       "ok": false,
-       "sql": "LOWER(HEX(CAST(s AS BLOB)))"
-      }
-     },
-     "sqlglot": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
-       "ok": false,
-       "sql": "LOWER(HEX(CAST(s AS BLOB)))"
-      }
-     },
-     "unchanged": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: Catalog Error: Type with name bytes does not exist! Did you mean \"bytea\"? LINE 14: select id, to_hex(cast(s as bytes)) as r from src order by id ^^^^^",
-       "ok": false,
-       "sql": "to_hex(cast(s as bytes))"
-      }
-     }
+    "cases": {
+     "to_hex(cast(s as bytes))": "LOWER(HEX(ENCODE(s)))"
     },
-    "step": null
+    "step": "native"
    },
    "MD5": {
     "cases": {
@@ -2343,42 +2311,16 @@
     "step": "macro"
    },
    "TimeToStr time %H%M": {
-    "failures": {
-     "macro": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: Binder Error: No function matches the given name and argument types 'strftime(TIME, STRING_LITERAL)'. You might need to add explicit type casts. Candidate functions: strftime(\"data\" DATE, format VARCH",
-       "ok": false,
-       "sql": "STRFTIME(CAST(cast(t as time) AS TIME), '%H:%M')"
-      }
-     },
-     "sqlglot": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: Binder Error: No function matches the given name and argument types 'strftime(TIME, STRING_LITERAL)'. You might need to add explicit type casts. Candidate functions: strftime(\"data\" DATE, format VARCH",
-       "ok": false,
-       "sql": "STRFTIME(CAST(cast(t as time) AS TIME), '%H:%M')"
-      }
-     },
-     "unchanged": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: Catalog Error: Scalar Function with name format_time does not exist! Did you mean \"format_type\"? LINE 14: select id, format_time('%H:%M', cast(t as time)) as r from src order... ^^^^^^^^^^^^^^^^^^^^^^",
-       "ok": false,
-       "sql": "format_time('%H:%M', cast(t as time))"
-      }
-     }
+    "cases": {
+     "format_time('%H:%M', cast(t as time))": "STRFTIME(DATE '2000-01-01' + cast(t as time), '%H:%M')"
     },
-    "step": null
+    "step": "native"
    },
    "TimeTrunc HOUR": {
-    "failures": {
-     "unchanged": {
-      "time_trunc(cast(t as time), hour)": {
-       "got": "error: Catalog Error: Scalar Function with name time_trunc does not exist! Did you mean \"time_bucket\"? LINE 14: select id, time_trunc(cast(t as time), hour) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^",
-       "ok": false,
-       "sql": "time_trunc(cast(t as time), hour)"
-      }
-     }
+    "cases": {
+     "time_trunc(cast(t as time), hour)": "CAST(DATE_TRUNC('HOUR', DATE '2000-01-01' + cast(t as time)) AS TIME)"
     },
-    "step": null
+    "step": "native"
    },
    "TimestampAdd DAY number": {
     "cases": {
@@ -2447,37 +2389,10 @@
     "step": "sqlglot"
    },
    "ToBase64 bytes": {
-    "failures": {
-     "macro": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BLOB))"
-      }
-     },
-     "native": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BLOB))"
-      }
-     },
-     "sqlglot": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BLOB))"
-      }
-     },
-     "unchanged": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: Catalog Error: Type with name bytes does not exist! Did you mean \"bytea\"? LINE 14: select id, to_base64(cast(s as bytes)) as r from src order by id ^^^^^",
-       "ok": false,
-       "sql": "to_base64(cast(s as bytes))"
-      }
-     }
+    "cases": {
+     "to_base64(cast(s as bytes))": "TO_BASE64(ENCODE(s))"
     },
-    "step": null
+    "step": "native"
    },
    "Trim": {
     "cases": {
@@ -2661,10 +2576,10 @@
    },
    "ArrayToString expression": {
     "cases": {
-     "array_to_string(split(p, ','), '|')": "ARRAY_TO_STRING(CASE WHEN p = '' THEN ARRAY[''] ELSE STRING_TO_ARRAY(p, ',') END, '|')"
+     "array_to_string(split(p, ','), '|')": "REPLACE(p, ',', '|')"
     },
     "portable": false,
-    "step": "macro"
+    "step": "native"
    },
    "Avg": {
     "cases": {
@@ -2712,16 +2627,10 @@
     "step": "native"
    },
    "Cast BIGNUMERIC": {
-    "failures": {
-     "unchanged": {
-      "cast(n as bignumeric)": {
-       "got": "error: type \"bignumeric\" does not exist LINE 14: select id, cast(n as bignumeric) as r from src order by id ^",
-       "ok": false,
-       "sql": "cast(n as bignumeric)"
-      }
-     }
+    "cases": {
+     "cast(n as bignumeric)": "CAST(n AS NUMERIC)"
     },
-    "step": null
+    "step": "native"
    },
    "Cast DATE": {
     "cases": {
@@ -3165,6 +3074,18 @@
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       },
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5
+       ],
+       "ok": false,
+       "sql": "JSON_EXTRACT_PATH('{\"a\": 1.50}', 'a')"
+      },
       "json_query(j, '$.a')": {
        "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
@@ -3177,6 +3098,18 @@
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       },
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5
+       ],
+       "ok": false,
+       "sql": "JSON_EXTRACT_PATH('{\"a\": 1.50}', 'a')"
+      },
       "json_query(j, '$.a')": {
        "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
@@ -3188,6 +3121,18 @@
        "got": "error: function json_extract(text, unknown) does not exist LINE 14: select id, json_extract(j, '$.a') as r from src order by id ^ HINT: No function matches the given name and argument types. You might need t",
        "ok": false,
        "sql": "json_extract(j, '$.a')"
+      },
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5
+       ],
+       "ok": false,
+       "sql": "json_query('{\"a\": 1.50}', '$.a')"
       },
       "json_query(j, '$.a')": {
        "got": [
@@ -3355,37 +3300,10 @@
     "step": "native"
    },
    "LowerHex bytes": {
-    "failures": {
-     "macro": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: function to_hex(bytea) does not exist LINE 14: select id, to_hex(CAST(s AS BYTEA)) as r from src order by i... ^ HINT: No function matches the given name and argument types. You might need to add expl",
-       "ok": false,
-       "sql": "to_hex(CAST(s AS BYTEA))"
-      }
-     },
-     "native": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: function to_hex(bytea) does not exist LINE 14: select id, to_hex(CAST(s AS BYTEA)) as r from src order by i... ^ HINT: No function matches the given name and argument types. You might need to add expl",
-       "ok": false,
-       "sql": "to_hex(CAST(s AS BYTEA))"
-      }
-     },
-     "sqlglot": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: function to_hex(bytea) does not exist LINE 14: select id, to_hex(CAST(s AS BYTEA)) as r from src order by i... ^ HINT: No function matches the given name and argument types. You might need to add expl",
-       "ok": false,
-       "sql": "to_hex(CAST(s AS BYTEA))"
-      }
-     },
-     "unchanged": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: type \"bytes\" does not exist LINE 14: select id, to_hex(cast(s as bytes)) as r from src order by i... ^",
-       "ok": false,
-       "sql": "to_hex(cast(s as bytes))"
-      }
-     }
+    "cases": {
+     "to_hex(cast(s as bytes))": "ENCODE(CONVERT_TO(s, 'UTF8'), 'hex')"
     },
-    "step": null
+    "step": "native"
    },
    "MD5": {
     "cases": {
@@ -3454,37 +3372,10 @@
     "step": "native"
    },
    "ParseTime %H%M%S": {
-    "failures": {
-     "macro": {
-      "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: function parse_time(unknown, text) does not exist LINE 14: select id, parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))... ^ HINT: No function matches the given name and argument types. You might need",
-       "ok": false,
-       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))"
-      }
-     },
-     "native": {
-      "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: function parse_time(unknown, text) does not exist LINE 14: select id, parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))... ^ HINT: No function matches the given name and argument types. You might need",
-       "ok": false,
-       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))"
-      }
-     },
-     "sqlglot": {
-      "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: function parse_time(unknown, text) does not exist LINE 14: select id, parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))... ^ HINT: No function matches the given name and argument types. You might need",
-       "ok": false,
-       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))"
-      }
-     },
-     "unchanged": {
-      "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: function parse_time(unknown, text) does not exist LINE 14: select id, parse_time('%H:%M:%S', substr(moment, 12)) as r f... ^ HINT: No function matches the given name and argument types. You might need",
-       "ok": false,
-       "sql": "parse_time('%H:%M:%S', substr(moment, 12))"
-      }
-     }
+    "cases": {
+     "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(TO_TIMESTAMP(SUBSTRING(moment FROM 12), 'HH24:MI:SS') AS TIME)"
     },
-    "step": null
+    "step": "native"
    },
    "Rank over": {
     "cases": {
@@ -3636,28 +3527,16 @@
     "step": "unchanged"
    },
    "TimeAdd HOUR expression": {
-    "failures": {
-     "unchanged": {
-      "time_add(cast(t as time), interval 1 hour)": {
-       "got": "error: syntax error at or near \"1\" LINE 14: select id, time_add(cast(t as time), interval 1 hour) as r f... ^",
-       "ok": false,
-       "sql": "time_add(cast(t as time), interval 1 hour)"
-      }
-     }
+    "cases": {
+     "time_add(cast(t as time), interval 1 hour)": "(cast(t as time) + 1 * INTERVAL '1 HOUR')"
     },
-    "step": null
+    "step": "native"
    },
    "TimeDiff MINUTE expression": {
-    "failures": {
-     "unchanged": {
-      "time_diff(cast(t as time), cast(u as time), minute)": {
-       "got": "error: column \"minute\" does not exist LINE 14: ...t id, time_diff(cast(t as time), cast(u as time), minute) as... ^",
-       "ok": false,
-       "sql": "time_diff(cast(t as time), cast(u as time), minute)"
-      }
-     }
+    "cases": {
+     "time_diff(cast(t as time), cast(u as time), minute)": "CAST(EXTRACT(EPOCH FROM DATE_TRUNC('MINUTE', cast(t as time)) - DATE_TRUNC('MINUTE', cast(u as time))) / 60 AS BIGINT)"
     },
-    "step": null
+    "step": "native"
    },
    "TimeToStr %H%M": {
     "cases": {
@@ -3702,16 +3581,10 @@
     "step": "macro"
    },
    "TimeTrunc HOUR": {
-    "failures": {
-     "unchanged": {
-      "time_trunc(cast(t as time), hour)": {
-       "got": "error: column \"hour\" does not exist LINE 14: select id, time_trunc(cast(t as time), hour) as r from src o... ^",
-       "ok": false,
-       "sql": "time_trunc(cast(t as time), hour)"
-      }
-     }
+    "cases": {
+     "time_trunc(cast(t as time), hour)": "CAST(DATE_TRUNC('HOUR', cast(t as time)) AS TIME)"
     },
-    "step": null
+    "step": "native"
    },
    "TimestampAdd DAY number": {
     "cases": {
@@ -3780,37 +3653,10 @@
     "step": "sqlglot"
    },
    "ToBase64 bytes": {
-    "failures": {
-     "macro": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: function to_base64(bytea) does not exist LINE 14: select id, to_base64(CAST(s AS BYTEA)) as r from src order b... ^ HINT: No function matches the given name and argument types. You might need to add e",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BYTEA))"
-      }
-     },
-     "native": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: function to_base64(bytea) does not exist LINE 14: select id, to_base64(CAST(s AS BYTEA)) as r from src order b... ^ HINT: No function matches the given name and argument types. You might need to add e",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BYTEA))"
-      }
-     },
-     "sqlglot": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: function to_base64(bytea) does not exist LINE 14: select id, to_base64(CAST(s AS BYTEA)) as r from src order b... ^ HINT: No function matches the given name and argument types. You might need to add e",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BYTEA))"
-      }
-     },
-     "unchanged": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: type \"bytes\" does not exist LINE 14: select id, to_base64(cast(s as bytes)) as r from src order b... ^",
-       "ok": false,
-       "sql": "to_base64(cast(s as bytes))"
-      }
-     }
+    "cases": {
+     "to_base64(cast(s as bytes))": "REPLACE(ENCODE(CONVERT_TO(s, 'UTF8'), 'base64'), CHR(10), '')"
     },
-    "step": null
+    "step": "native"
    },
    "Trim": {
     "cases": {
@@ -3964,31 +3810,11 @@
     "step": "macro"
    },
    "ArrayToString expression": {
-    "failures": {
-     "macro": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: 002043 (02000): Binder Error: Invalid LIST argument during lambda function binding!",
-       "ok": false,
-       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
-      }
-     },
-     "sqlglot": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: 002043 (02000): Binder Error: Invalid LIST argument during lambda function binding!",
-       "ok": false,
-       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
-      }
-     },
-     "unchanged": {
-      "array_to_string(split(p, ','), '|')": {
-       "got": "error: 002043 (02000): Binder Error: Invalid LIST argument during lambda function binding!",
-       "ok": false,
-       "sql": "array_to_string(split(p, ','), '|')"
-      }
-     }
+    "cases": {
+     "array_to_string(split(p, ','), '|')": "REPLACE(p, ',', '|')"
     },
     "portable": false,
-    "step": null
+    "step": "native"
    },
    "Avg": {
     "cases": {
@@ -4453,11 +4279,61 @@
     "step": "unchanged"
    },
    "JSONExtract expression": {
-    "cases": {
-     "json_extract(j, '$.a')": "GET_PATH(PARSE_JSON(j), 'a')",
-     "json_query(j, '$.a')": "GET_PATH(PARSE_JSON(j), 'a')"
+    "failures": {
+     "macro": {
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5"
+       ],
+       "ok": false,
+       "sql": "GET_PATH(PARSE_JSON('{\"a\": 1.50}'), 'a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null"
+       ],
+       "ok": false,
+       "sql": "GET_PATH(PARSE_JSON('{\"a\": null}'), 'a')"
+      }
+     },
+     "sqlglot": {
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5"
+       ],
+       "ok": false,
+       "sql": "GET_PATH(PARSE_JSON('{\"a\": 1.50}'), 'a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null"
+       ],
+       "ok": false,
+       "sql": "GET_PATH(PARSE_JSON('{\"a\": null}'), 'a')"
+      }
+     }
     },
-    "step": "macro"
+    "step": null
    },
    "JSONExtractScalar expression scalar_only": {
     "cases": {
@@ -4466,6 +4342,7 @@
      "json_value(j, '$.a.b')": "IFF(LEFT(TO_JSON(GET_PATH(PARSE_JSON(j), 'a.b')), 1) IN ('{', '['), NULL, JSON_EXTRACT_PATH_TEXT(j, 'a.b'))",
      "json_value(j, '$.k')": "IFF(LEFT(TO_JSON(GET_PATH(PARSE_JSON(j), 'k')), 1) IN ('{', '['), NULL, JSON_EXTRACT_PATH_TEXT(j, 'k'))"
     },
+    "caveat": "A number written 1.50 or 1e3 in the JSON comes out as 1.5 or 1000 on this target. The text differs, not the number.",
     "step": "native"
    },
    "JSONFormat": {
@@ -4599,30 +4476,10 @@
     "step": "native"
    },
    "LowerHex bytes": {
-    "failures": {
-     "macro": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
-       "ok": false,
-       "sql": "to_hex(CAST(s AS BINARY))"
-      }
-     },
-     "native": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
-       "ok": false,
-       "sql": "to_hex(CAST(s AS BINARY))"
-      }
-     },
-     "sqlglot": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
-       "ok": false,
-       "sql": "to_hex(CAST(s AS BINARY))"
-      }
-     }
+    "cases": {
+     "to_hex(cast(s as bytes))": "LOWER(HEX_ENCODE(s))"
     },
-    "step": null
+    "step": "native"
    },
    "MD5": {
     "cases": {
@@ -4685,34 +4542,16 @@
     "step": "unchanged"
    },
    "ParseDatetime default_year %H%M%S%Y%d%m": {
-    "failures": {},
-    "step": null
+    "cases": {
+     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)": "TO_TIMESTAMP_NTZ(moment, 'YYYY-MM-DD HH24:MI:SS')"
+    },
+    "step": "native"
    },
    "ParseTime %H%M%S": {
-    "failures": {
-     "macro": {
-      "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: 002043 (02000): Binder Error: The \"format\" argument in function \"strptime\" must be a constant expression",
-       "ok": false,
-       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment, 12))"
-      }
-     },
-     "native": {
-      "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: 002043 (02000): Binder Error: The \"format\" argument in function \"strptime\" must be a constant expression",
-       "ok": false,
-       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment, 12))"
-      }
-     },
-     "sqlglot": {
-      "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: 002043 (02000): Binder Error: The \"format\" argument in function \"strptime\" must be a constant expression",
-       "ok": false,
-       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment, 12))"
-      }
-     }
+    "cases": {
+     "parse_time('%H:%M:%S', substr(moment, 12))": "TO_TIME(SUBSTRING(moment, 12), 'HH24:MI:SS')"
     },
-    "step": null
+    "step": "native"
    },
    "Rank over": {
     "cases": {
@@ -4910,27 +4749,16 @@
     "step": "macro"
    },
    "TimeToStr time %H%M": {
-    "failures": {
-     "macro": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: 002043 (02000): Binder Error: No function matches the given name and argument types 'strftime(TIME, STRING_LITERAL)'. You might need to add explicit type casts. Candidate functions: strftime(\"data\" DA",
-       "ok": false,
-       "sql": "TO_CHAR(TO_TIME(cast(t as time)), 'hh24:mi')"
-      }
-     },
-     "sqlglot": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: 002043 (02000): Binder Error: No function matches the given name and argument types 'strftime(TIME, STRING_LITERAL)'. You might need to add explicit type casts. Candidate functions: strftime(\"data\" DA",
-       "ok": false,
-       "sql": "TO_CHAR(TO_TIME(cast(t as time)), 'hh24:mi')"
-      }
-     }
+    "cases": {
+     "format_time('%H:%M', cast(t as time))": "TO_CHAR(TIMESTAMP_FROM_PARTS(TO_DATE('2000-01-01'), cast(t as time)), 'HH24:MI')"
     },
-    "step": null
+    "step": "native"
    },
    "TimeTrunc HOUR": {
-    "failures": {},
-    "step": null
+    "cases": {
+     "time_trunc(cast(t as time), hour)": "TIME_FROM_PARTS(HOUR(cast(t as time)), 0, 0)"
+    },
+    "step": "native"
    },
    "TimestampAdd DAY number": {
     "cases": {
@@ -4999,30 +4827,10 @@
     "step": "sqlglot"
    },
    "ToBase64 bytes": {
-    "failures": {
-     "macro": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BINARY))"
-      }
-     },
-     "native": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BINARY))"
-      }
-     },
-     "sqlglot": {
-      "to_base64(cast(s as bytes))": {
-       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
-       "ok": false,
-       "sql": "to_base64(CAST(s AS BINARY))"
-      }
-     }
+    "cases": {
+     "to_base64(cast(s as bytes))": "BASE64_ENCODE(TO_BINARY(s, 'UTF-8'))"
     },
-    "step": null
+    "step": "native"
    },
    "Trim": {
     "cases": {
@@ -5031,52 +4839,11 @@
     "step": "unchanged"
    },
    "Trim expression leading": {
-    "failures": {
-     "macro": {
-      "ltrim(s, 'H')": {
-       "got": [
-        "Hello World",
-        "Été no 12",
-        "",
-        null,
-        "a.b-c_d",
-        "O'Neil 7"
-       ],
-       "ok": false,
-       "sql": "LTRIM(s, 'H')"
-      }
-     },
-     "sqlglot": {
-      "ltrim(s, 'H')": {
-       "got": [
-        "Hello World",
-        "Été no 12",
-        "",
-        null,
-        "a.b-c_d",
-        "O'Neil 7"
-       ],
-       "ok": false,
-       "sql": "LTRIM(s, 'H')"
-      }
-     },
-     "unchanged": {
-      "ltrim(s, 'H')": {
-       "got": [
-        "Hello World",
-        "Été no 12",
-        "",
-        null,
-        "a.b-c_d",
-        "O'Neil 7"
-       ],
-       "ok": false,
-       "sql": "ltrim(s, 'H')"
-      }
-     }
+    "cases": {
+     "ltrim(s, 'H')": "REGEXP_REPLACE(s, '^[H]+', '')"
     },
     "portable": false,
-    "step": null
+    "step": "native"
    },
    "Trunc": {
     "cases": {
@@ -5101,7 +4868,7 @@
      },
      "sqlglot": {
       "safe_cast(q as datetime)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMP)"
       }
@@ -5132,7 +4899,7 @@
     "failures": {
      "sqlglot": {
       "safe_cast(q as time)": {
-       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"12\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"12abc\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIME)"
       }
@@ -5151,7 +4918,7 @@
      },
      "sqlglot": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \" 5 \", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMPTZ)"
       }
@@ -5202,8 +4969,10 @@
     "step": "unchanged"
    },
    "call repeat": {
-    "failures": {},
-    "step": null
+    "cases": {
+     "repeat(s, 2)": "repeat(s, 2)"
+    },
+    "step": "unchanged"
    }
   }
  },
@@ -5244,7 +5013,7 @@
    },
    "ArrayToString expression": {
     "cases": {
-     "array_to_string(split(p, ','), '|')": "ARRAY_JOIN(split(p, ','), '|')"
+     "array_to_string(split(p, ','), '|')": "ARRAY_JOIN(SPLIT(p, ','), '|')"
     },
     "step": "macro"
    },
@@ -5282,17 +5051,17 @@
      },
      "unchanged": {
       "approx_quantiles(id, 4)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_112347_05236_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_200734_01435_rxmmb)",
        "ok": false,
        "sql": "approx_quantiles(id, 4)[offset(1)]"
       },
       "approx_quantiles(n, 10)[offset(9)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_112347_05238_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_200734_01437_rxmmb)",
        "ok": false,
        "sql": "approx_quantiles(n, 10)[offset(9)]"
       },
       "approx_quantiles(n, 2)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_112347_05234_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_200734_01433_rxmmb)",
        "ok": false,
        "sql": "approx_quantiles(n, 2)[offset(1)]"
       }
@@ -5322,7 +5091,7 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:12: Unknown type: bignumeric\", query_id=20261224_112347_05247_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:12: Unknown type: bignumeric\", query_id=20261224_200734_01446_rxmmb)",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
@@ -5736,11 +5505,78 @@
     "step": "unchanged"
    },
    "JSONExtract expression": {
-    "cases": {
-     "json_extract(j, '$.a')": "JSON_EXTRACT(j, '$.a')",
-     "json_query(j, '$.a')": "JSON_EXTRACT(j, '$.a')"
+    "failures": {
+     "macro": {
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5"
+       ],
+       "ok": false,
+       "sql": "JSON_EXTRACT('{\"a\": 1.50}', '$.a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null"
+       ],
+       "ok": false,
+       "sql": "JSON_EXTRACT('{\"a\": null}', '$.a')"
+      }
+     },
+     "sqlglot": {
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5"
+       ],
+       "ok": false,
+       "sql": "JSON_EXTRACT('{\"a\": 1.50}', '$.a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null"
+       ],
+       "ok": false,
+       "sql": "JSON_EXTRACT('{\"a\": null}', '$.a')"
+      }
+     },
+     "unchanged": {
+      "json_query('{\"a\": 1.50}', '$.a')": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 14:39: missing {'lax', 'strict'} at '$'\", query_id=20261224_200740_01609_rxmmb)",
+       "ok": false,
+       "sql": "json_query('{\"a\": 1.50}', '$.a')"
+      },
+      "json_query('{\"a\": null}', '$.a')": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 14:39: missing {'lax', 'strict'} at '$'\", query_id=20261224_200740_01607_rxmmb)",
+       "ok": false,
+       "sql": "json_query('{\"a\": null}', '$.a')"
+      },
+      "json_query(j, '$.a')": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 14:27: missing {'lax', 'strict'} at '$'\", query_id=20261224_200740_01604_rxmmb)",
+       "ok": false,
+       "sql": "json_query(j, '$.a')"
+      }
+     }
     },
-    "step": "macro"
+    "step": null
    },
    "JSONExtractScalar expression scalar_only": {
     "cases": {
@@ -5769,7 +5605,7 @@
      },
      "native": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'to_json_string' not registered\", query_id=20261224_112400_05407_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'to_json_string' not registered\", query_id=20261224_200743_01619_rxmmb)",
        "ok": false,
        "sql": "to_json_string(JSON_PARSE(j))"
       }
@@ -5790,7 +5626,7 @@
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:27: Function 'parse_json' not registered\", query_id=20261224_112400_05409_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:27: Function 'parse_json' not registered\", query_id=20261224_200743_01621_rxmmb)",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -5802,21 +5638,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_112400_05411_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_200743_01623_rxmmb)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_112400_05413_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_200743_01625_rxmmb)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'json_value_array' not registered\", query_id=20261224_112400_05415_xxpam)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'json_value_array' not registered\", query_id=20261224_200743_01627_rxmmb)",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -5903,58 +5739,10 @@
     "step": "native"
    },
    "LowerHex bytes": {
-    "failures": {
-     "macro": {
-      "to_hex(cast(s as bytes))": {
-       "got": [
-        "48656C6C6F20576F726C64",
-        "C38974C3A9206E6F203132",
-        "",
-        null,
-        "612E622D635F64",
-        "4F274E65696C2037"
-       ],
-       "ok": false,
-       "sql": "to_hex(CAST(s AS VARBINARY))"
-      }
-     },
-     "native": {
-      "to_hex(cast(s as bytes))": {
-       "got": [
-        "48656C6C6F20576F726C64",
-        "C38974C3A9206E6F203132",
-        "",
-        null,
-        "612E622D635F64",
-        "4F274E65696C2037"
-       ],
-       "ok": false,
-       "sql": "to_hex(CAST(s AS VARBINARY))"
-      }
-     },
-     "sqlglot": {
-      "to_hex(cast(s as bytes))": {
-       "got": [
-        "48656C6C6F20576F726C64",
-        "C38974C3A9206E6F203132",
-        "",
-        null,
-        "612E622D635F64",
-        "4F274E65696C2037"
-       ],
-       "ok": false,
-       "sql": "to_hex(CAST(s AS VARBINARY))"
-      }
-     },
-     "unchanged": {
-      "to_hex(cast(s as bytes))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:19: Unknown type: bytes\", query_id=20261224_112405_05444_xxpam)",
-       "ok": false,
-       "sql": "to_hex(cast(s as bytes))"
-      }
-     }
+    "cases": {
+     "to_hex(cast(s as bytes))": "LOWER(TO_HEX(CAST(s AS VARBINARY)))"
     },
-    "step": null
+    "step": "macro"
    },
    "MD5": {
     "cases": {
@@ -6023,16 +5811,10 @@
     "step": "native"
    },
    "ParseTime %H%M%S": {
-    "failures": {
-     "unchanged": {
-      "parse_time('%H:%M:%S', substr(moment, 12))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'parse_time' not registered\", query_id=20261224_112406_05474_xxpam)",
-       "ok": false,
-       "sql": "parse_time('%H:%M:%S', substr(moment, 12))"
-      }
-     }
+    "cases": {
+     "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(DATE_PARSE(substr(moment, 12), '%H:%i:%s') AS TIME)"
     },
-    "step": null
+    "step": "native"
    },
    "Rank over": {
     "cases": {
@@ -6182,28 +5964,16 @@
     "step": "unchanged"
    },
    "TimeAdd HOUR expression": {
-    "failures": {
-     "unchanged": {
-      "time_add(cast(t as time), interval 1 hour)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 14:47: mismatched input '1'. Expecting: '%', '(', ')', '*', '+', ',', '-', '->', '.', '/', '::', '=>', 'AND', 'AT', 'OR', 'ORDER', 'OVE",
-       "ok": false,
-       "sql": "time_add(cast(t as time), interval 1 hour)"
-      }
-     }
+    "cases": {
+     "time_add(cast(t as time), interval 1 hour)": "DATE_ADD('HOUR', 1, cast(t as time))"
     },
-    "step": null
+    "step": "native"
    },
    "TimeDiff MINUTE expression": {
-    "failures": {
-     "unchanged": {
-      "time_diff(cast(t as time), cast(u as time), minute)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:56: Column 'minute' cannot be resolved\", query_id=20261224_112407_05528_xxpam)",
-       "ok": false,
-       "sql": "time_diff(cast(t as time), cast(u as time), minute)"
-      }
-     }
+    "cases": {
+     "time_diff(cast(t as time), cast(u as time), minute)": "DATE_DIFF('MINUTE', DATE_TRUNC('MINUTE', cast(u as time)), DATE_TRUNC('MINUTE', cast(t as time)))"
     },
-    "step": null
+    "step": "native"
    },
    "TimeToStr %H%M": {
     "cases": {
@@ -6242,42 +6012,16 @@
     "step": "macro"
    },
    "TimeToStr time %H%M": {
-    "failures": {
-     "macro": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Unexpected parameters (time(3), varchar(5)) for function date_format. Expected: date_format(timestamp(p) with time zone, v",
-       "ok": false,
-       "sql": "DATE_FORMAT(CAST(cast(t as time) AS TIME), '%H:%i')"
-      }
-     },
-     "sqlglot": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Unexpected parameters (time(3), varchar(5)) for function date_format. Expected: date_format(timestamp(p) with time zone, v",
-       "ok": false,
-       "sql": "DATE_FORMAT(CAST(cast(t as time) AS TIME), '%H:%i')"
-      }
-     },
-     "unchanged": {
-      "format_time('%H:%M', cast(t as time))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'format_time' not registered\", query_id=20261224_112407_05540_xxpam)",
-       "ok": false,
-       "sql": "format_time('%H:%M', cast(t as time))"
-      }
-     }
+    "cases": {
+     "format_time('%H:%M', cast(t as time))": "DATE_FORMAT(CAST(cast(t as time) AS TIMESTAMP), '%H:%i')"
     },
-    "step": null
+    "step": "native"
    },
    "TimeTrunc HOUR": {
-    "failures": {
-     "unchanged": {
-      "time_trunc(cast(t as time), hour)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:40: Column 'hour' cannot be resolved\", query_id=20261224_112407_05542_xxpam)",
-       "ok": false,
-       "sql": "time_trunc(cast(t as time), hour)"
-      }
-     }
+    "cases": {
+     "time_trunc(cast(t as time), hour)": "DATE_TRUNC('HOUR', cast(t as time))"
     },
-    "step": null
+    "step": "native"
    },
    "TimestampAdd DAY number": {
     "cases": {
@@ -6347,7 +6091,7 @@
    },
    "ToBase64 bytes": {
     "cases": {
-     "to_base64(cast(s as bytes))": "to_base64(CAST(s AS VARBINARY))"
+     "to_base64(cast(s as bytes))": "TO_BASE64(CAST(s AS VARBINARY))"
     },
     "step": "macro"
    },

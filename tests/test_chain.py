@@ -178,9 +178,8 @@ def test_the_last_row_may_be_one_without_a_key(target):
         # The case itself, with known types: a vaguer one that also matches doesn't matter.
         ("snowflake", "clickhouse", "CAST(SPLIT(name, ',')[0] AS VARCHAR)", "arrayElementOrNull"),
         ("duckdb", "trino", "CAST(CAST(at AS TIMESTAMPTZ) AT TIME ZONE 'Europe/Paris' AS TIMESTAMP)", "WITH_TIMEZONE"),
-        # An arrow is only reported when nothing is proven for it.
-        ("duckdb", "trino", "(name -> '$.a')", "JSON_EXTRACT(name, '$.a')"),
-        ("duckdb", "trino", "(name -> '$.other')", "JSON_EXTRACT(name, '$.other')"),  # any plain key
+        # `JSON_EXTRACT` doesn't give what BigQuery does for a JSON null: nothing is proven through it.
+        ("duckdb", "trino", "(name -> '$.a')", "manual"),
         ("duckdb", "trino", "(name -> '$.a[0]')", "manual"),
         ("trino", "snowflake", "json_extract_scalar(name, '$.Other')", "JSON_EXTRACT_PATH_TEXT(name, 'Other')"),
         ("trino", "postgres", "json_extract_scalar(name, '$.my-key')", "manual"),
