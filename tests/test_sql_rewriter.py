@@ -300,3 +300,20 @@ def test_a_column_or_an_unknown_type_is_still_reported(sql):
     """FLOAT has 4 bytes or 8, and `my_type` may be an array, which can't be Nullable."""
     found = _null_tool("duckdb", "clickhouse").find(f"select {sql} as a from t")
     assert found and all("manual" in m.support for m in found)
+
+
+@pytest.mark.parametrize("sql", ["cast(a as {{ dbt.type_float() }})", "a::{{ dbt.type_float() }}"])
+@pytest.mark.parametrize(("source", "target"), [("duckdb", "postgres"), ("postgres", "duckdb"), ("duckdb", "trino")])
+def test_a_float_from_dbt_that_changes_size_is_reported(source, target, sql):
+    """16777217 becomes 16777216 with 4 bytes: executed on DuckDB, ClickHouse, Postgres and Trino."""
+    query = f"select {sql} as r from t"
+    tool = _null_tool(source, target)
+    (found,) = tool.find(query)
+    assert "manual" in found.support
+    assert "4 bytes" in found.macro and "8" in found.macro
+    assert tool.fix(query) == query
+
+
+@pytest.mark.parametrize("dbt_type", ["type_int", "type_string"])
+def test_the_other_types_from_dbt_are_the_same_on_duckdb_and_postgres(dbt_type):
+    assert _null_tool("duckdb", "postgres").find(f"select cast(a as {{{{ dbt.{dbt_type}() }}}}) as r from t") == []

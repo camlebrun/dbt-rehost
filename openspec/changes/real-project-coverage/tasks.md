@@ -5,6 +5,7 @@ bring Trino from 92.9 % above 95 %.
 
 - [x] 1.1 Find why `cast(null as {{ dbt.type_string() }})` is still reported. Red: nothing by hand on any target
   (ClickHouse refuses it as it is: rewritten with `Nullable`)
+- [x] 1.3 A column cast to `dbt.type_float()` is reported when its size changes (4 bytes or 8)
 - [ ] 1.2 `date(a)` to Snowflake: a case with a DATE, one with a TIMESTAMP, one without a type
 
 ## 2. QUALIFY

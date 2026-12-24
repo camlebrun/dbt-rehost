@@ -10,3 +10,7 @@ A NULL cast to a type written by a `dbt.type_*()` macro SHALL NOT be left to a h
 #### Scenario: ClickHouse, where a type is not Nullable by default
 - **WHEN** the same model goes to ClickHouse, which answers "Cannot convert NULL to a non-nullable type"
 - **THEN** it becomes `CAST(NULL AS Nullable({{ dbt.type_string() }}))`, without a human
+
+#### Scenario: A column cast to dbt.type_float()
+- **WHEN** a DuckDB model contains `cast(a as {{ dbt.type_float() }})` and goes to Postgres
+- **THEN** it is reported, with the two sizes, and left as it is

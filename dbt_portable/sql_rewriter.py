@@ -90,6 +90,11 @@ _OVER = re.compile(r"\s*over\b", re.IGNORECASE)
 #: `cast(null as {{ dbt.type_string() }})` or `null::{{ dbt.type_string() }}`, once masked.
 _TYPED_NULL = re.compile(r"cast\s*\(\s*null\s+as\s+(__jinja_\d+__)\s*\)|null\s*::\s*(__jinja_\d+__)", re.IGNORECASE)
 _DBT_TYPE = re.compile(r"\{\{\s*dbt\.type_\w+\(\s*\)\s*\}\}")
+#: The type at the end of `cast(a as {{ dbt.type_float() }})` or `a::{{ dbt.type_float() }}`, once masked.
+_CAST_TYPE = re.compile(r"(?:\bas\s+(__jinja_\d+__)\s*\)|::\s*(__jinja_\d+__))$", re.IGNORECASE)
+_DBT_FLOAT = re.compile(r"\{\{\s*dbt\.type_float\(\s*\)\s*\}\}")
+#: `dbt.type_float()` has 4 bytes there, 8 on the others: 16777217 becomes 16777216.
+_SHORT_FLOAT = frozenset({"clickhouse", "duckdb"})
 _PLAIN_NAME = re.compile(r"[A-Za-z_]\w*")
 #: Can't be a name without quotes on at least one dialect, though sqlglot reads them as one.
 _RESERVED = frozenset(
@@ -525,6 +530,14 @@ class SqlRewriter(Rule):
         typed_null = _TYPED_NULL.fullmatch(fragment)
         if typed_null and _DBT_TYPE.fullmatch(rendering.restore(typed_null[1] or typed_null[2])):
             return self._check_typed_null(fragment, name, typed_null[1] or typed_null[2])
+        written = _CAST_TYPE.search(fragment) if name.lower() in ("::", "cast", "safe_cast", "try_cast") else None
+        if written and _DBT_FLOAT.fullmatch(rendering.restore(written[1] or written[2])):
+            resized = tuple(t for t in self.targets if (t in _SHORT_FLOAT) != (self.source in _SHORT_FLOAT))
+            if resized:
+                sizes = "4 bytes on {}, 8 on {}" if self.source in _SHORT_FLOAT else "8 bytes on {}, 4 bytes on {}"
+                sizes = sizes.format(self.source, ", ".join(resized))
+                advice = f"dbt.type_float() has {sizes}: the value may change, check it by hand"
+                return "cast to dbt.type_float()", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, resized
         verdicts = self._verdicts(fragment, windowed)
         problems: dict[str, Problem] = {}
         differences: dict[str, Difference] = {}
