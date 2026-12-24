@@ -29,7 +29,10 @@ manual. Following each scope would type the last 4 %: not worth its complexity n
 ### A command of its own, and a file
 `dbt-portable types` connects to the source and writes `.dbt_portable/types.json`, which `analyze` and
 `migrate` read. They stay offline, repeatable, and usable in CI. The file holds names and types, never
-data. It keeps a hash of each compiled model: a model changed since is unknown, not stale.
+data. `analyze` doesn't compile, so it keeps a hash of what decides the compiled SQL: the file of the model and
+the project's macros it calls. A model changed since is unknown, not stale.
+
+Nobody describes a subquery, a lambda or the field of a struct: a name given again there is unknown too.
 
 Order when several exist: this file, the `data_type` of the YAML, the catalog.
 
@@ -47,7 +50,7 @@ the 110 columns of the models compared with the types of their tables.
 
 - **Postgres**: `pg_typeof` on the same empty subquery gives 110 of 110.
 - **Snowflake**: `FIXED` is unknown, never an integer: a wrong type gives a wrong value in silence. To get the
-  number of decimals, look at `describe result`, then try it. Not tried yet.
+  number of decimals, `describe result` should do. The emulator refuses it: to try on a real account.
 
 ## Risks / Trade-offs
 

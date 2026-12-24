@@ -10,6 +10,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from sqlglot import exp
@@ -36,6 +37,9 @@ class Rule(ABC):
 
     def _skipped_spans(self, text: str) -> list[tuple[int, int]]:
         return comment_spans(text) + ([] if self.inside_guard else target_guarded_spans(text))
+
+    def reading(self, path: Path) -> None:  # noqa: B027 - most rules don't need it
+        """The file that the next text comes from."""
 
     @abstractmethod
     def find(self, text: str) -> list[Match]: ...
