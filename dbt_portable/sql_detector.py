@@ -78,7 +78,7 @@ _BIGQUERY_NAMES = frozenset(
 _BIGQUERY_ONLY_PREFIXES = ("AEAD.", "HLL_COUNT.", "KEYS.", "ML.", "NET.")
 
 # Dialects accepting the `expr::type` shorthand.
-_DOUBLE_COLON_DIALECTS = {"clickhouse", "databricks", "duckdb", "postgres", "redshift", "snowflake"}
+DOUBLE_COLON_DIALECTS = {"clickhouse", "databricks", "duckdb", "postgres", "redshift", "snowflake"}
 
 # Keywords that can precede `(` without being a function call.
 _NOT_FUNCTIONS = {"ALL", "ANY", "EXISTS", "FILTER", "GROUP", "PRIMARY", "ROW", "SOME", "TABLE", "WINDOW"}
@@ -170,7 +170,7 @@ class SqlDetector:
         return isinstance(node, exp.GenerateDateArray) and self.target == "snowflake"
 
     def _reads_the_same(self, fragment: str, name: str, translated: str) -> bool:
-        if name == "::" and self.target not in _DOUBLE_COLON_DIALECTS:
+        if name == "::" and self.target not in DOUBLE_COLON_DIALECTS:
             return False
         if fragment.endswith("()") and "(" not in translated:
             return False  # `current_date()`: parentheses the target may reject

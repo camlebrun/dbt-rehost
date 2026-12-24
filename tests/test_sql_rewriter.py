@@ -258,3 +258,62 @@ def test_what_is_inside_is_converted_even_if_the_call_around_it_is_not():
     fixed = fix("round(safe_divide(a, b), 2)", targets=["duckdb", "clickhouse"])
     assert "{% if target.type == 'bigquery' %}round(safe_divide(a, b), 2)" in fixed
     assert "target.type == 'duckdb' %}round(CASE WHEN" in fixed and fixed.count("safe_divide") == 1
+
+
+_ENGINES = ["bigquery", "clickhouse", "duckdb", "postgres", "snowflake", "trino"]
+_PAIRS = [(source, target) for source in _ENGINES for target in _ENGINES if source != target]
+
+
+def _null_tool(source, *targets, coexist=False):
+    works = Macro(True, "compile-verified")
+    return SqlRewriter(source, targets, lambda name: works, coexist, lambda rewrites: [True] * len(rewrites))
+
+
+@pytest.mark.parametrize(("source", "target"), _PAIRS)
+@pytest.mark.parametrize("dbt_type", ["{{ dbt.type_string() }}", "{{dbt.type_float()}}", "{{ dbt.type_timestamp() }}"])
+def test_a_null_with_a_type_from_dbt(source, target, dbt_type):
+    """NULL whatever the type is. ClickHouse refuses it when the type isn't Nullable."""
+    query = f"select cast(null as {dbt_type}) as a, coalesce(b, cast(null as {dbt_type})) as b from t"
+    tool = _null_tool(source, target)
+    if target == "clickhouse":
+        assert not [m for m in tool.find(query) if "manual" in m.support]
+        assert tool.fix(query).count(f"CAST(NULL AS Nullable({dbt_type}))") == 2
+    else:
+        assert tool.find(query) == []
+
+
+@pytest.mark.parametrize("target", ["bigquery", "trino"])
+def test_a_null_with_a_double_colon_becomes_a_cast(target):
+    fixed = _null_tool("duckdb", target).fix("select null::{{ dbt.type_string() }} as a from t")
+    assert fixed == "select CAST(NULL AS {{ dbt.type_string() }}) as a from t"
+
+
+def test_a_null_only_changes_for_clickhouse_when_both_must_work():
+    tool = _null_tool("duckdb", "postgres", "clickhouse", coexist=True)
+    fixed = tool.fix("select cast(null as {{ dbt.type_string() }}) as a from t")
+    assert "target.type in ['duckdb', 'postgres'] %}cast(null as {{ dbt.type_string() }})" in fixed
+    assert "{% else %}CAST(NULL AS Nullable({{ dbt.type_string() }})){% endif %}" in fixed
+
+
+@pytest.mark.parametrize("sql", ["cast(a as {{ dbt.type_float() }})", "cast(null as {{ my_type }})"])
+def test_a_column_or_an_unknown_type_is_still_reported(sql):
+    """FLOAT has 4 bytes or 8, and `my_type` may be an array, which can't be Nullable."""
+    found = _null_tool("duckdb", "clickhouse").find(f"select {sql} as a from t")
+    assert found and all("manual" in m.support for m in found)
+
+
+@pytest.mark.parametrize("sql", ["cast(a as {{ dbt.type_float() }})", "a::{{ dbt.type_float() }}"])
+@pytest.mark.parametrize(("source", "target"), [("duckdb", "postgres"), ("postgres", "duckdb"), ("duckdb", "trino")])
+def test_a_float_from_dbt_that_changes_size_is_reported(source, target, sql):
+    """16777217 becomes 16777216 with 4 bytes: executed on DuckDB, ClickHouse, Postgres and Trino."""
+    query = f"select {sql} as r from t"
+    tool = _null_tool(source, target)
+    (found,) = tool.find(query)
+    assert "manual" in found.support
+    assert "4 bytes" in found.macro and "8" in found.macro
+    assert tool.fix(query) == query
+
+
+@pytest.mark.parametrize("dbt_type", ["type_int", "type_string"])
+def test_the_other_types_from_dbt_are_the_same_on_duckdb_and_postgres(dbt_type):
+    assert _null_tool("duckdb", "postgres").find(f"select cast(a as {{{{ dbt.{dbt_type}() }}}}) as r from t") == []
