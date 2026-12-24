@@ -212,7 +212,8 @@ def to_markdown(report: dict[str, Any]) -> str:
             if e["caveat"]:
                 caveats.setdefault((i["kind"], e["dialect"], e["caveat"]), []).append(f"`{i['file']}:{i['line']}`")
     if caveats:
-        lines += ["", "## Rewritten, but to check", "", "It depends on the type of a column, which the SQL doesn't show.", ""]
+        why = "It depends on something the SQL doesn't show: the type of a column, or equal rows."
+        lines += ["", "## Rewritten, but to check", "", why, ""]
         lines += ["| Issue | On | What can differ | Where |", "|---|---|---|---|"]
         for (kind, dialect, caveat), places in caveats.items():
             lines.append(f"| {_cell(kind)} | {dialect} | {_cell(caveat)} | {', '.join(dict.fromkeys(places))} |")

@@ -185,7 +185,7 @@ class SqlDetector:
 
 def window_spans(tokens: list[Token], calls: Iterable[tuple[int, int, str]]) -> Iterator[tuple[int, int]]:
     """`f(x) over (...)` as a whole, for each of these calls."""
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     starts = {end: start for start, end, _ in calls}
     for i, token in enumerate(tokens[:-1]):
         if i == 0 or token.text.upper() != "OVER" or tokens[i - 1].end + 1 not in starts:
@@ -196,7 +196,7 @@ def window_spans(tokens: list[Token], calls: Iterable[tuple[int, int, str]]) -> 
 def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tuple[int, int, str]]:
     """(start, end, function name) of every call and `::` cast."""
     function_tokens = Dialect.get_or_raise(source).parser_class.FUNC_TOKENS
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     stars = {star.start for star, _ in star_spans(tokens)}
     for i, token in enumerate(tokens):
         previous = tokens[i - 1].token_type if i else None
@@ -237,7 +237,7 @@ def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tu
 
 def division_spans(tokens: list[Token], windows: Iterable[tuple[int, int]]) -> Iterator[tuple[int, int, str]]:
     """Every `a / b`. Of `a / b / c`, only the first: what follows divides its result."""
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     window_starts = {end: start for start, end in windows}
     starts = {token.start: i for i, token in enumerate(tokens)}
     for i, token in enumerate(tokens):
@@ -263,7 +263,7 @@ def division_spans(tokens: list[Token], windows: Iterable[tuple[int, int]]) -> I
 
 def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tuple[int, int, str]]:
     """The columns of a SELECT that are a condition: `a = b as same`, without the alias."""
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     tests: tuple[type[exp.Expr], ...] = (exp.Predicate, exp.Connector, exp.Not)
     if source == "clickhouse":  # 0 or 1 there too
         tests += (exp.StartsWith, exp.EndsWith)
@@ -291,7 +291,7 @@ def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tup
 
 def minus_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
     """Every `a - b` between two columns, calls or casts."""
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     names = (TokenType.VAR, TokenType.IDENTIFIER)
     for i, token in enumerate(tokens[1:-1], 1):
         after = tokens[i + 1]
@@ -313,7 +313,7 @@ def minus_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
 
 def interval_spans(tokens: list[Token]) -> Iterator[tuple[int, int, str]]:
     """`a + interval 1 day`, for each interval added or taken away."""
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     for i, token in enumerate(tokens):
         if token.token_type is not TokenType.INTERVAL or i < 2 or i + 1 >= len(tokens):
             continue
@@ -332,7 +332,7 @@ def interval_spans(tokens: list[Token]) -> Iterator[tuple[int, int, str]]:
 def order_spans(tokens: list[Token]) -> Iterator[tuple[int, int, bool]]:
     """(start, end, descending) of what a window, or a query with a LIMIT, is ordered by, when it
     doesn't say where NULLs go. Not the ORDER BY of an aggregate."""
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     opening: dict[int, int] = {}
     for start, end in sorted(closing.items()):  # the innermost comes last
         opening.update(dict.fromkeys(range(start + 1, end), start))
@@ -365,7 +365,7 @@ def order_spans(tokens: list[Token]) -> Iterator[tuple[int, int, bool]]:
 def shape_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
     """What may be the SQL of a case without being a call: a column of a SELECT, what is between
     parentheses, a CASE."""
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     cases: list[int] = []
     for i, token in enumerate(tokens):
         if token.token_type is TokenType.L_PAREN and i in closing and closing[i] > i + 1:
@@ -402,7 +402,7 @@ def today_spans(tokens: list[Token]) -> Iterator[tuple[int, int]]:
 
 def star_spans(tokens: list[Token]) -> Iterator[tuple[Token, str]]:
     """The EXCEPT and REPLACE of `* except (a) replace (b as c)`."""
-    closing = _matching_tokens(tokens)
+    closing = matching_tokens(tokens)
     for i, token in enumerate(tokens):
         j = i + 1
         while token.token_type is TokenType.STAR and j + 1 in closing and tokens[j].text.upper() in ("EXCEPT", "REPLACE"):
@@ -414,7 +414,7 @@ def _quotes(quotes: list) -> set[str]:
     return {q if isinstance(q, str) else q[0] for q in quotes if len(q if isinstance(q, str) else q[0]) == 1}
 
 
-def _matching_tokens(tokens: list[Token]) -> dict[int, int]:
+def matching_tokens(tokens: list[Token]) -> dict[int, int]:
     """Index of each opening paren/bracket -> index of the one closing it. An
     unbalanced one (split across Jinja branches) is left out."""
     closing: dict[int, int] = {}
