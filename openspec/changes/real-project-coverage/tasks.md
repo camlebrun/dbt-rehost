@@ -9,12 +9,12 @@ Each task is red, green, then the whole suite. Section 2, `QUALIFY`, moved to `r
 
 ## 3. A real project
 
-- [ ] 3.1 Add to `examples/fuel` the shapes found, without the names or the data, in BigQuery SQL.
+- [x] 3.1 Add to `examples/fuel` the shapes found, without the names or the data, in BigQuery SQL.
   Ask, then build the expected tables again (`project.py --bigquery`)
-- [ ] 3.2 Count by expression, per target, with `migrate`: the same way as the cases
-- [ ] 3.3 Red: `test_at_least_95_percent_on_a_real_project[target]`, for the five targets other than BigQuery
-- [ ] 3.4 The rate in the README, checked by a test, and next to it what isn't an expression
-- [ ] 3.5 `analyze` gives both rates, so that 65.6 % isn't read as the 95 % of the cases
+- [x] 3.2 Count by expression, per target, with `migrate`: the same way as the cases
+- [x] 3.3 Red: `test_at_least_95_percent_on_a_real_project[target]`, for the five targets other than BigQuery
+- [x] 3.4 The rate in the README, checked by a test, and next to it what isn't an expression
+- [x] 3.5 `analyze` gives both rates, so that 65.6 % isn't read as the 95 % of the cases
 
 ## 4. Towards BigQuery
 
@@ -24,5 +24,5 @@ Each task is red, green, then the whole suite. Section 2, `QUALIFY`, moved to `r
 
 ## 5. The promise
 
-- [ ] 5.1 README: the promise, `migrate` only, the directions it covers and what proves each, and what it doesn't (Snowflake is an emulator)
-- [ ] 5.2 Red: a listed direction under 95 % fails the suite
+- [x] 5.1 README: the promise, `migrate` only, the directions it covers and what proves each, and what it doesn't (Snowflake is an emulator)
+- [x] 5.2 Red: a listed direction under 95 % fails the suite

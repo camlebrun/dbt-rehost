@@ -24,5 +24,5 @@ Each task is red, green, then the whole suite.
 
 ## 4. The PR
 
-- [ ] 4.1 One subject, one commit per concern, no merge commit: rebase on `main` before the first push if it moved
-- [ ] 4.2 The description lists the tests, how to run them, and what wasn't tested. Opened once 3 is done
+- [x] 4.1 One subject, one commit per concern, no merge commit: rebase on `main` before the first push if it moved
+- [x] 4.2 The description lists the tests, how to run them, and what wasn't tested. Opened once 3 is done

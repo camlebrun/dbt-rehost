@@ -38,10 +38,10 @@ Everything in the table above is to be automatic, plus `cast(... as bignumeric)`
 |---|---|---|
 | `to_json_string(parse_json(j))` | all | the order of the keys changes |
 | `cast(... as bignumeric)` | DuckDB, Snowflake, Trino | 38 digits at most |
-| `json_query`, `json_extract` | Postgres | the spacing of the JSON text differs |
+| `json_query`, `json_extract` | all | executed on 2026-12-24: `null` comes out as a text, and `1.50` as `1.5` |
 | `last_value(... ignore nulls)` | Postgres | refused there |
 | `cast(t as time)`, `time(t)`, `parse_time`, `safe_cast(... as time)`, `time_add`, `time_trunc` | ClickHouse | they return a TIME |
-| `ltrim(s, 'H')`, `repeat`, `parse_datetime`, `safe_cast` to DATETIME and TIMESTAMP | Snowflake | refused by the emulator |
+| `safe_cast` to DATETIME and TIMESTAMP | Snowflake | refused by the emulator |
 
 Highest rate if every rule passes: DuckDB and Trino 168 of 170, Postgres 167, ClickHouse and
 Snowflake 163. The last two can only miss one more function.

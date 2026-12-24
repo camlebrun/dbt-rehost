@@ -46,7 +46,7 @@ the 110 columns of the models compared with the types of their tables.
 | DuckDB, ClickHouse, Trino | 110 of 110 | nothing |
 | Postgres | 84 | 26 unknown: psycopg2 says `LONGINTEGER` for `bigint` |
 | Snowflake (emulator) | 102 | **7 wrong**: `FIXED` for any number, so decimals were taken for integers. One more is an integer whose real type, `UBIGINT`, the tool doesn't know |
-| BigQuery | not tried | a dry run, to ask for |
+| BigQuery | 109 of 115, 6 unknown | nothing: 48 queries, 0 byte billed (2026-12-24, by the command itself) |
 
 - **Postgres**: `pg_typeof` on the same empty subquery gives 110 of 110.
 - **Snowflake**: `FIXED` is unknown, never an integer: a wrong type gives a wrong value in silence. To get the
