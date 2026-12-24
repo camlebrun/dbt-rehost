@@ -12,11 +12,10 @@ from sqlglot.errors import SqlglotError
 
 from dbt_portable.constants import CONFIDENCE_SQLGLOT, SUPPORT_NO_MACRO
 from dbt_portable.findings import Match
-from dbt_portable.jinja_mask import inside_spans
+from dbt_portable.jinja_mask import JINJA_PATTERN, inside_spans
 from dbt_portable.rules_base import Rule
 from dbt_portable.sql_detector import SqlDetector, expression_spans
 
-_JINJA = re.compile(r"\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)
 _STRING = re.compile(r"'((?:[^'\\]|\\.)*)'|\"((?:[^\"\\]|\\.)*)\"", re.DOTALL)
 #: Already chosen per dialect, or a message for a human.
 _NOT_SQL = re.compile(r"target\.type|raise_compiler_error|\blog\(|\bwarn\(")
@@ -34,7 +33,7 @@ class JinjaStringRule(Rule):
     def find(self, text: str) -> list[Match]:
         skipped = self._skipped_spans(text)
         matches = []
-        for jinja in _JINJA.finditer(text):
+        for jinja in JINJA_PATTERN.finditer(text):
             if inside_spans(jinja.start(), skipped) or _NOT_SQL.search(jinja.group(0)):
                 continue
             for string in _STRING.finditer(jinja.group(0)):

@@ -10,6 +10,7 @@ Subcommands:
   migrate         Rewrite for one target dialect only, dropping the source.
   diff            Write what coexist or migrate would change to a Markdown file.
   verify          Fail if any dialect's compiled SQL changed since the last check.
+  types           Read the types of the columns in the source database.
   probe-types     Force-refresh the probed type-map cache for a dialect.
   probe-functions Force-refresh the probed function-map cache for a dialect.
   doctor          Validate the project's environment (adapters installed, profiles resolvable).
@@ -21,6 +22,7 @@ No command writes macro files into the project's macros/ (see registry.py).
 
 Examples:
   dbt-portable analyze
+  dbt-portable types --dialect-input bigquery
   dbt-portable coexist --dry-run
   dbt-portable coexist --target duckdb --target clickhouse --yes
   dbt-portable migrate --dialect-input bigquery --target snowflake --yes
@@ -40,7 +42,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
-from dbt_portable import audit, contract_consistency, verify
+from dbt_portable import audit, contract_consistency, verify, warehouse_types
 from dbt_portable.builtin_rules import BUILTIN_RULES
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
@@ -215,6 +217,46 @@ def cmd_verify(config: ProjectConfig, dialects: list[str] | None, update: bool) 
         else:
             console.print(f"[green]✔[/green] {dialect}: no change")
     return 1 if failed else 0
+
+
+def cmd_types(config: ProjectConfig, source: str, models: list[str] | None) -> int:
+    console = Console()
+    outcome = warehouse_types.read(config, source, models)
+    if not outcome.models:
+        for path, reason in sorted(outcome.failures.items()):
+            console.print(f"[yellow]![/yellow] {escape(path)}: {escape(reason)}")
+        console.print(
+            f"[red]No type was read[/red], and nothing was written. Check that:\n"
+            f"  - the project is written in {source}: --dialect-input is the dialect of its SQL today, not the one you go to;\n"
+            f"  - its models are built there: dbt build --target {config.resolve_target_name(source)}"
+        )
+        return 1
+    table = Table(title=f"Types read in {source}", show_lines=bool(models))
+    table.add_column("Model", style="cyan", overflow="fold")
+    if models:
+        table.add_column("Column")
+        table.add_column(f"Type in {source}", style="yellow", overflow="fold")
+    table.add_column("Used as" if models else "Columns known", style="green")
+    for path, entry in sorted(outcome.models.items()):
+        known = warehouse_types.kinds(entry, source)
+        if not models:
+            table.add_row(escape(path), f"{len(known)} of {len(entry['columns'])}")
+        for name, types in entry["columns"].items() if models else ():
+            table.add_row(escape(path), escape(name), escape(" or ".join(types)), known.get(name, "[yellow]unknown[/yellow]"))
+    console.print(table)
+    for path, reason in sorted(outcome.failures.items()):
+        console.print(f"[yellow]![/yellow] {escape(path)}: types unknown, {escape(reason)}")
+    console.print(f"[bold]Written to:[/bold] {warehouse_types.TYPES_FILE}. No row was read.")
+    return 0
+
+
+def _warn_about_types(config: ProjectConfig, source: str) -> None:
+    changed = warehouse_types.load(config.project_dir, source).changed
+    if changed:
+        Console(stderr=True).print(
+            f"[yellow]Types not used for {len(changed)} model(s) changed since `dbt-portable types`:[/yellow] "
+            + escape(", ".join(changed))
+        )
 
 
 def cmd_probe_types(config: ProjectConfig, target: str, dialect_input: str) -> int:
@@ -446,7 +488,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(
         dest="command",
         required=True,
-        metavar="{analyze,coexist,migrate,diff,verify,probe-types,probe-functions,doctor,init,dialects,rules}",
+        metavar="{analyze,coexist,migrate,diff,verify,types,probe-types,probe-functions,doctor,init,dialects,rules}",
     )
 
     analyze_parser = subparsers.add_parser(
@@ -516,6 +558,26 @@ def build_parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--update", action="store_true", help="Save the current compiled SQL as the verified state.")
     verify_parser.add_argument(
         "--dialect", action="append", dest="dialects", help="Only this dialect; repeatable (default: all of profiles.yml)"
+    )
+
+    types_parser = subparsers.add_parser(
+        "types",
+        help="Read the types of the columns in the source database, for analyze and migrate",
+        description=(
+            "Ask the source database for the types of the inputs, CTEs and result of each model, and keep them in "
+            f"{warehouse_types.TYPES_FILE}. The models must be built there. No row is read."
+        ),
+        formatter_class=HelpFormatter,
+        parents=[project_dir_parser],
+    )
+    _add_dialect_input_argument(types_parser)
+    types_parser.add_argument(
+        "-m",
+        "--model",
+        action="append",
+        dest="models",
+        metavar="NAME",
+        help="Only this model, and show each of its columns. Repeat it for several",
     )
 
     probe_types_parser = subparsers.add_parser(
@@ -610,6 +672,7 @@ def main(argv: list[str] | None = None) -> int:
             paths = [*args.paths, *model_paths(config, args.models or [])] or None
             requested = [args.target] if args.command == "migrate" else args.targets
             targets = resolve_targets(config, source, requested)
+            _warn_about_types(config, source)
             if args.command == "analyze":
                 out = args.out or config.project_dir / "docs" / "cross_database_portability.md"
                 return cmd_analyze(config, out, paths, source, targets)
@@ -618,6 +681,10 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_rewrite(config, source, targets, args.command == "coexist", args.yes, paths, args.report)
         if args.command == "verify":
             return cmd_verify(config, args.dialects, args.update)
+        if args.command == "types":
+            names = [n.removesuffix(".sql") for n in args.models or []]
+            model_paths(config, names)  # an unknown name is an error, with the close ones
+            return cmd_types(config, args.dialect_input, names or None)
         if args.command == "probe-types":
             return cmd_probe_types(config, args.target, args.dialect_input)
         if args.command == "probe-functions":

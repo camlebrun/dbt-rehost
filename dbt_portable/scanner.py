@@ -151,6 +151,8 @@ class Scanner:
     @staticmethod
     def _find(path: Path, group: FileGroup) -> list[Finding]:
         text = path.read_text(encoding="utf-8")
+        for rule in group.rules:
+            rule.reading(path)
         matches = [(rule.name, match) for rule in group.rules for match in rule.find(text)]
         return [
             Finding(
@@ -192,9 +194,11 @@ class Scanner:
             files = self._iter_group_files(group, paths)
             for rule in group.rules:
                 if isinstance(rule, SqlRewriter):
-                    rule.prepare(path.read_text(encoding="utf-8") for path in files)
+                    rule.prepare_files(files)
             for path in files:
                 original = path.read_text(encoding="utf-8")
+                for rule in group.rules:
+                    rule.reading(path)
                 updated = self._fix_text(original, group.rules)
                 if updated != original:
                     changed.append((path, original, updated))

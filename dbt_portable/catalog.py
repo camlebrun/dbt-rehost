@@ -20,6 +20,8 @@ _KINDS: tuple[tuple[str, set[exp.DType]], ...] = (
 
 def kind(type_name: str, dialect: str) -> str | None:
     """`int64`, `numeric`, `date`..., or None for what the cases don't cover."""
+    if type_name.upper() == "FIXED":  # Snowflake's connector, for any NUMBER: the decimals are lost
+        return None
     try:
         found = exp.DataType.build(type_name, dialect=dialect)
     except (SqlglotError, ValueError):

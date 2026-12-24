@@ -1,0 +1,97 @@
+# What was tested before each merge
+
+What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
+[README](../README.md#from-another-source-than-bigquery).
+
+## 2026-12-24: types read in the source database
+
+OpenSpec change: `types-from-the-source`, tasks 2.1b to 2.3. `examples/fuel` built on each engine, then
+`dbt-portable types`. The 110 columns of the models are compared with the types of their tables:
+
+| Source | Same | Unknown | Wrong |
+|---|---|---|---|
+| DuckDB, Postgres, Trino | 104 | 6 | **0** |
+| ClickHouse | 103 | 7 | **0** |
+| Snowflake (emulator) | 70 | 40 | **0** |
+
+Unknown: a name with two types in one model, and on Snowflake every number. What is left by hand, `analyze`,
+without any type then with this file:
+
+| From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|
+| ClickHouse | – | 23 → 16 | 24 → 16 | 27 → 16 | 29 → 17 |
+| DuckDB | 11 → 5 | – | 13 → 8 | 14 → 8 | 20 → 9 |
+| Postgres | 25 → 11 | 21 → 10 | – | 24 → 11 | 27 → 12 |
+| Snowflake | 19 → 12 | 16 → 10 | 16 → 9 | – | 22 → 14 |
+| Trino | 21 → 10 | 24 → 11 | 22 → 10 | 19 → 11 | – |
+
+**Values.** From DuckDB to Postgres, ClickHouse and Trino, converted with these types and built: the 11 models
+hold DuckDB's values. The models with a line left by hand (3 or 5), and `stg_fuel__stations`, were replaced by
+their version converted from BigQuery, so their own conversion from DuckDB is **not** proven by this.
+
+**From BigQuery**, `conformance/project.py`: same values on the five engines, 100 % automatic, as before.
+
+Not tested, and known:
+
+- BigQuery as the source: nothing was run there.
+- A real Snowflake account. `describe result` would give the decimals, but the emulator refuses it.
+- `regexp_replace(a, b, c, 'g')` from DuckDB to ClickHouse is not reported, and ClickHouse refuses it: the build
+  fails, no value is wrong. It was there before, with or without types.
+
+## 2026-12-24: files with Jinja in a string, and numbers read as timestamps
+
+OpenSpec change: `types-from-the-source`, section 1.
+
+| Check | Result |
+|---|---|
+| Test suite | 719 pass, 1 skipped |
+| `ruff`, `mypy`, `bandit`, `openspec validate --all --strict` | no error |
+| The 20 pairs, `conformance/pairs.py` | no wrong value; 95 % or more everywhere with the types |
+
+`examples/fuel`, converted with `migrate`, built twice, each table compared with BigQuery's:
+
+| Target | Findings | Automatic | Tables |
+|---|---|---|---|
+| DuckDB | 88 | 100 % | same values |
+| Postgres | 97 | 100 % | same values |
+| ClickHouse | 99 | 100 % | same values |
+| Trino (Iceberg) | 89 | 100 % | same values |
+| Snowflake (emulator) | 90 | 100 % | same values |
+
+A few averages differ by 0.0001, from rounding: at most 3 of 1,173 rows in a column.
+
+### Files that couldn't be read
+
+`{{ config(post_hook="... '{{ x }}' ...") }}` was cut at the first `}}`, and the file wasn't checked. Two
+models of a real project, `dbt_results.sql` and `schema_history.sql`, are now read whole. With
+`migrate --dry-run`, from DuckDB:
+
+| Target | Rewritten | Left to a human |
+|---|---|---|
+| Postgres | 0 | 0 |
+| ClickHouse | 0 | 47 |
+| Snowflake | 0 | 47 |
+| Trino | 2 | 47 |
+
+The 47 are all `cast(null as {{ dbt.type_*() }})`. The rule for them is in another branch,
+`feat/real-project-coverage`.
+
+### An unknown type that gives a wrong value in silence
+
+The SQL of the cases was run on the source, then on the target after conversion, with a text (a date, then
+a date and a time) and a number in place of the date. One case returned another value where the tool would have
+reported it with the type: `toUnixTimestamp64Milli(toDateTime64(n, 3, 'UTC'))` from ClickHouse, to DuckDB
+and to Snowflake. It is now reported on every target when the type is unknown, so the rate from ClickHouse
+without types goes down by 0.5 or 0.6 point.
+
+One other value differs, and is **not** reported, with or without the type: `date_part(epoch_millisecond, n)` on a
+number, from Snowflake to ClickHouse. The emulator accepts a number there; a real account wasn't tried.
+
+Otherwise the value was the same, or the target refused the SQL, which the build shows.
+
+### Not tested
+
+- Nothing was run on BigQuery: its tables are the ones already stored.
+- Snowflake is an emulator (fakesnow), never a real account.
+- The two models were converted, not built on the targets.
+- Aggregates and window functions were left out of the search for unknown types.

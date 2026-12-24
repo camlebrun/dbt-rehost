@@ -174,12 +174,19 @@ def _fits(template: _Template, bindings: Bindings, source: str, types: Types) ->
         if not (numbers or wanted in ("date", "timestamp")):
             continue
         if found is None:
-            unknown = unknown or ranked or (divided and (rounded or source in ("postgres", "trino"))) or (dates and not numbers)
+            decides = ranked or _reads_a_number(template.node, name) or (dates and not numbers)
+            unknown = unknown or decides or (divided and (rounded or source in ("postgres", "trino")))
         elif {found, wanted} <= {"numeric", "float64"} or ({found, wanted} <= {"date", "timestamp"} and not dates):
             continue
         elif found != wanted:
             return False
     return None if unknown else True
+
+
+def _reads_a_number(node: exp.Expr, name: str) -> bool:
+    """`toDateTime64(n, 3)` on ClickHouse: a number is read too, as seconds."""
+    calls = (call for call in node.find_all(exp.Anonymous) if call.name.lower() == "todatetime64")
+    return any(isinstance(first := call.expressions[0], exp.Column) and first.name == name for call in calls)
 
 
 def _divides(node: exp.Expr, name: str) -> bool:
