@@ -7,6 +7,7 @@ from sqlglot import exp
 from dbt_portable.dialects import common as c
 
 D = "trino"
+_CLOCK = {"%H": "%H", "%M": "%i", "%S": "%s"}
 
 
 def _date_trunc(n: exp.Expr) -> str | None:
@@ -57,7 +58,28 @@ def _date(n: exp.Expr) -> str | None:
     return f"CAST(WITH_TIMEZONE({n.this.sql(D)}, 'UTC') AT TIME ZONE {zone.sql(D)} AS DATE)"
 
 
-def _sha256(n: exp.Expr) -> str | None:
+def _time_diff(n: exp.Expr) -> str | None:
+    # DATE_DIFF counts whole units, BigQuery the boundaries crossed.
+    unit = c.unit(n)
+    if unit not in c.CLOCK_UNITS:
+        return None
+    start, end = (f"DATE_TRUNC('{unit}', {v.sql(D)})" for v in (n.expression, n.this))
+    return f"DATE_DIFF('{unit}', {start}, {end})"
+
+
+def _time_format(n: exp.Expr) -> str | None:
+    time, pattern = c.formatted_time(n), c.clock(n, _CLOCK)
+    return f"DATE_FORMAT(CAST({time.sql(D)} AS TIMESTAMP), {pattern})" if time is not None and pattern else None
+
+
+def _parse_time(n: exp.Expr) -> str | None:
+    pattern = c.clock(n, _CLOCK)
+    return f"CAST(DATE_PARSE({n.this.sql(D)}, {pattern}) AS TIME)" if pattern else None
+
+
+def _to_hex(n: exp.Expr) -> str | None:
+    if (plain := c.encoded(n)) is not None:
+        return f"LOWER(TO_HEX(TO_UTF8({plain.sql(D)})))"
     text = c.hashed(n)
     return f"LOWER(TO_HEX(SHA256(TO_UTF8({text.sql(D)}))))" if text is not None else None
 
@@ -77,6 +99,12 @@ def _safe_cast(n: exp.Expr) -> str | None:
 
 
 RULES: c.Rules = {
+    exp.ArrayToString: lambda n: c.replaced(n, D),
+    exp.ParseTime: _parse_time,
+    exp.TimeAdd: lambda n: f"DATE_ADD('{c.unit(n)}', {c.amount(n, D)}, {n.this.sql(D)})" if c.unit(n) in c.CLOCK_UNITS else None,
+    exp.TimeDiff: _time_diff,
+    exp.TimeToStr: _time_format,
+    exp.TimeTrunc: lambda n: f"DATE_TRUNC('{c.unit(n)}', {n.this.sql(D)})" if c.unit(n) in c.CLOCK_UNITS else None,
     exp.Bracket: _bracket,
     exp.Contains: lambda n: f"(STRPOS({n.this.sql(D)}, {n.expression.sql(D)}) > 0)",
     exp.Date: _date,
@@ -101,7 +129,7 @@ RULES: c.Rules = {
     exp.GroupConcat: _string_agg,
     exp.Initcap: _initcap,
     exp.IgnoreNulls: lambda n: c.filtered_array(n, D),
-    exp.LowerHex: _sha256,
+    exp.LowerHex: _to_hex,
     exp.ParseDatetime: lambda n: (
         c.to_timestamp_node(n).sql(D) if isinstance(n.args.get("format"), exp.Literal) else None
     ),

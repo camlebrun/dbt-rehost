@@ -14,10 +14,10 @@ Each task is red, green, then the whole suite. Section 1 comes first: it is abou
 - [x] 2.2 `dbt-portable types`: inputs, CTEs, result, per model, in `.dbt_portable/types.json`, with a hash
 - [x] 2.3 `SqlRewriter` takes the map of the model; the alias exclusion stays for the catalog and the YAML only
 - [ ] 2.4 Without the file: the YAML, then the catalog
-- [ ] 2.5 BigQuery by dry run. Ask before running it
+- [x] 2.5 BigQuery by dry run. Ask before running it
 
 ## 3. Proof
 
-- [ ] 3.1 `examples/fuel`, `migrate`: same values on the engines, and the table of `proposal.md` measured by the tool
+- [x] 3.1 `examples/fuel`, `migrate`: same values on the engines, and the table of `proposal.md` measured by the tool
 - [ ] 3.2 The share of known types in the report and in the README
-- [ ] 3.3 Then go back to `real-project-coverage`, 3.1
+- [x] 3.3 Then go back to `real-project-coverage`, 3.1

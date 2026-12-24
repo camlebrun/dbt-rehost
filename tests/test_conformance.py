@@ -3,6 +3,7 @@ BigQuery's values. The other engines run with `python conformance/run.py`."""
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -24,64 +25,49 @@ QUERIES = run.statements()
 #: What a human has to do, for each target. A change here is a decision, not an accident.
 BY_HAND = {
     "clickhouse": {
-        "array_to_string(split(p, ','), '|')",
-        "cast(n as bignumeric)",
         "cast(t as time)",
-        "format_time('%H:%M', cast(t as time))",
         "json_extract(j, '$.a')",
+        "json_query('{\"a\": 1.50}', '$.a')",
+        "json_query('{\"a\": null}', '$.a')",
         "json_query(j, '$.a')",
-        "json_value_array(j, '$.a')",
         "parse_time('%H:%M:%S', substr(moment, 12))",
         "safe_cast(q as time)",
         "time(t)",
         "time_add(cast(t as time), interval 1 hour)",
-        "time_diff(cast(t as time), cast(u as time), minute)",
         "time_trunc(cast(t as time), hour)",
-        "to_base64(cast(s as bytes))",
-        "to_hex(cast(s as bytes))",
         "to_json_string(parse_json(j))",
     },
     "duckdb": {
         "cast(n as bignumeric)",
-        "format_time('%H:%M', cast(t as time))",
+        "json_extract(j, '$.a')",
+        "json_query('{\"a\": 1.50}', '$.a')",
+        "json_query('{\"a\": null}', '$.a')",
+        "json_query(j, '$.a')",
         "json_value_array(j, '$.a')",
         "safe_cast(q as time)",
-        "time_trunc(cast(t as time), hour)",
-        "to_base64(cast(s as bytes))",
-        "to_hex(cast(s as bytes))",
         "to_json_string(parse_json(j))",
     },
     "postgres": {
-        "cast(n as bignumeric)",
         "json_extract(j, '$.a')",
+        "json_query('{\"a\": 1.50}', '$.a')",
+        "json_query('{\"a\": null}', '$.a')",
         "json_query(j, '$.a')",
         "json_value_array(j, '$.a')",
         "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
-        "parse_time('%H:%M:%S', substr(moment, 12))",
         "safe_cast(q as time)",
-        "time_add(cast(t as time), interval 1 hour)",
-        "time_diff(cast(t as time), cast(u as time), minute)",
-        "time_trunc(cast(t as time), hour)",
-        "to_base64(cast(s as bytes))",
-        "to_hex(cast(s as bytes))",
         "to_json_string(parse_json(j))",
     },
     "snowflake": {
         "array_agg(s ignore nulls order by id)",
-        "array_to_string(split(p, ','), '|')",
         "cast(n as bignumeric)",
-        "format_time('%H:%M', cast(t as time))",
+        "json_extract(j, '$.a')",
+        "json_query('{\"a\": 1.50}', '$.a')",
+        "json_query('{\"a\": null}', '$.a')",
+        "json_query(j, '$.a')",
         "json_value_array(j, '$.a')",
-        "ltrim(s, 'H')",
-        "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
-        "parse_time('%H:%M:%S', substr(moment, 12))",
-        "repeat(s, 2)",
         "safe_cast(q as datetime)",
         "safe_cast(q as time)",
         "safe_cast(q as timestamp)",
-        "time_trunc(cast(t as time), hour)",
-        "to_base64(cast(s as bytes))",
-        "to_hex(cast(s as bytes))",
         "to_json_string(parse_json(j))",
     },
     "trino": {
@@ -89,14 +75,12 @@ BY_HAND = {
         "approx_quantiles(n, 10)[offset(9)]",
         "approx_quantiles(n, 2)[offset(1)]",
         "cast(n as bignumeric)",
-        "format_time('%H:%M', cast(t as time))",
+        "json_extract(j, '$.a')",
+        "json_query('{\"a\": 1.50}', '$.a')",
+        "json_query('{\"a\": null}', '$.a')",
+        "json_query(j, '$.a')",
         "json_value_array(j, '$.a')",
-        "parse_time('%H:%M:%S', substr(moment, 12))",
         "repeat(s, 2)",
-        "time_add(cast(t as time), interval 1 hour)",
-        "time_diff(cast(t as time), cast(u as time), minute)",
-        "time_trunc(cast(t as time), hour)",
-        "to_hex(cast(s as bytes))",
         "to_json_string(parse_json(j))",
     },
 }
@@ -114,6 +98,25 @@ def test_every_case_was_executed_everywhere():
         assert {run.key_of(case) for case in checked} == set(STORED[target]["functions"])
         proven = {case for f in STORED[target]["functions"].values() if f["step"] for case in f["cases"]}
         assert checked - proven == BY_HAND[target]
+
+
+def _rate(target: str) -> tuple[int, int]:
+    functions = STORED[target]["functions"].values()
+    return sum(bool(f["step"]) for f in functions), len(functions)
+
+
+@pytest.mark.parametrize("target", run.ENGINES)
+def test_at_least_95_percent_is_automatic(target):
+    proven, functions = _rate(target)
+    assert functions >= 171, "a function left the list"
+    assert proven / functions >= 0.95
+
+
+def test_the_readme_gives_the_rates_of_the_evidence():
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    for target in run.ENGINES:
+        proven, functions = _rate(target)
+        assert f"| {STORED[target]['engine']}" in readme and f"| {proven} of {functions} |" in readme, target
 
 
 @pytest.mark.parametrize("target", run.ENGINES)
@@ -256,3 +259,44 @@ def test_the_report_names_the_engine_the_caveat_and_the_failure(tmp_path):
         report = _report(target, QUERIES[case])
         assert report["findings"][0]["evidence"][0]["caveat"]
         assert "## Rewritten, but to check" in audit.to_markdown(report)
+
+
+@pytest.mark.parametrize("target", run.ENGINES)
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "format_time('%I:%M %p', cast(t as time))",  # another shape than the one executed
+        "time_trunc(cast(t as time), millisecond)",
+        "array_to_string(split(p, sep), '|')",
+        "array_to_string(split(p, ','), '|', 'none')",
+        "ltrim(s, '^-')",
+    ],
+)
+def test_a_shape_that_was_not_executed_gets_none_of_the_new_rules(target, sql):
+    written = tool(target).fix(f"select {sql} as r from t").lower()
+    assert not re.search(r"replace\(|'2000-01-01'|time_from_parts|timestamp\), ", written), written
+
+
+def test_a_time_that_comes_out_stays_manual_on_clickhouse():
+    found = tool("clickhouse").find("select format_time('%H:%M', a) as r, cast(t as time) as c from t")
+    assert len(found) == 2 and all("manual" in m.support for m in found)
+
+
+FUEL = sorted((Path(__file__).parents[1] / "examples" / "fuel").glob("[mt]*/**/*.sql"))
+
+
+@pytest.mark.parametrize("target", run.ENGINES)
+def test_at_least_95_percent_on_a_whole_project(target):
+    """`examples/fuel`, written in BigQuery, with `migrate`: what the README promises."""
+    rewriter, total, by_hand = tool(target), 0, 0
+    for path in FUEL:
+        text = path.read_text(encoding="utf-8")
+        total += rewriter.expressions(text)
+        by_hand += sum("manual" in m.support for m in rewriter.find(text))
+    assert total > 100 and (total - by_hand) / total >= 0.95, (by_hand, total)
+
+
+def test_what_needs_nothing_is_an_expression_too():
+    query = "select sum(a) as s, to_json_string(b) as j, c from t group by c"
+    assert tool("postgres").expressions(query) == 2
+    assert tool("postgres").expressions("select a from t") == 0

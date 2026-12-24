@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import re
+
 from sqlglot import exp
 
 from dbt_portable.dialects import common as c
 from dbt_portable.sql_detector import generate
 
 D = "snowflake"
+_CLOCK = {"%H": "HH24", "%M": "MI", "%S": "SS"}
+_DATETIME = {**_CLOCK, "%Y": "YYYY", "%m": "MM", "%d": "DD"}
+_DATETIME_FORMAT = re.compile(r"(?:%[YmdHMS]|[:. /-])+")
 
 
 def _date_trunc(n: exp.Expr) -> str | None:
@@ -97,7 +102,48 @@ def _parse_date(n: exp.Expr) -> str | None:
     return f"TO_{call}" if call.startswith("DATE(") and isinstance(n.args.get("format"), exp.Literal) else None
 
 
-def _sha256(n: exp.Expr) -> str | None:
+def _time_trunc(n: exp.Expr) -> str | None:
+    units = ["HOUR", "MINUTE", "SECOND"]
+    if c.unit(n) not in units:
+        return None
+    kept = units[: units.index(c.unit(n) or "") + 1]
+    return f"TIME_FROM_PARTS({', '.join(f'{u}({n.this.sql(D)})' if u in kept else '0' for u in units)})"
+
+
+def _time_format(n: exp.Expr) -> str | None:
+    time, pattern = c.formatted_time(n), c.clock(n, _CLOCK)
+    if time is None or not pattern:
+        return None
+    return f"TO_CHAR(TIMESTAMP_FROM_PARTS(TO_DATE('2000-01-01'), {time.sql(D)}), {pattern})"
+
+
+def _parse_time(n: exp.Expr) -> str | None:
+    pattern = c.clock(n, _CLOCK)
+    return f"TO_TIME({n.this.sql(D)}, {pattern})" if pattern else None
+
+
+def _parse_datetime(n: exp.Expr) -> str | None:
+    text = n.args.get("format")
+    if not isinstance(text, exp.Literal) or not _DATETIME_FORMAT.fullmatch(text.name):
+        return None
+    pattern = re.sub("%[A-Za-z]", lambda m: _DATETIME[m.group(0)], text.name)
+    return f"TO_TIMESTAMP_NTZ({n.this.sql(D)}, '{pattern}')"
+
+
+def _ltrim(n: exp.Expr) -> str | None:
+    found = c.leading(n)
+    # LTRIM(s, 'H') exists there, but the emulator ignores its second argument: this one was executed.
+    return f"REGEXP_REPLACE({found[0].sql(D)}, '^[{found[1]}]+', '')" if found else None
+
+
+def _to_base64(n: exp.Expr) -> str | None:
+    text = c.encoded(n)
+    return f"BASE64_ENCODE(TO_BINARY({text.sql(D)}, 'UTF-8'))" if text is not None else None
+
+
+def _to_hex(n: exp.Expr) -> str | None:
+    if (plain := c.encoded(n)) is not None:
+        return f"LOWER(HEX_ENCODE({plain.sql(D)}))"
     text = c.hashed(n)
     return f"SHA2({text.sql(D)}, 256)" if text is not None else None
 
@@ -107,6 +153,13 @@ def _safe_cast(n: exp.Expr) -> str | None:
 
 
 RULES: c.Rules = {
+    exp.ArrayToString: lambda n: c.replaced(n, D),
+    exp.ParseDatetime: _parse_datetime,
+    exp.ParseTime: _parse_time,
+    exp.TimeToStr: _time_format,
+    exp.TimeTrunc: _time_trunc,
+    exp.ToBase64: _to_base64,
+    exp.Trim: _ltrim,
     exp.Bracket: _bracket,
     # TIMESTAMP depends on the account's TIMESTAMP_TYPE_MAPPING.
     exp.Cast: lambda n: (
@@ -124,7 +177,7 @@ RULES: c.Rules = {
     exp.GroupConcat: _string_agg,
     exp.IgnoreNulls: _array_agg,
     exp.JSONExtractScalar: _json,
-    exp.LowerHex: _sha256,
+    exp.LowerHex: _to_hex,
     exp.MD5: lambda n: f"MD5({n.this.sql(D)})",
     # REGEXP_LIKE must match the whole text there.
     exp.RegexpLike: lambda n: f"(REGEXP_INSTR({n.this.sql(D)}, {n.expression.sql(D)}) > 0)",

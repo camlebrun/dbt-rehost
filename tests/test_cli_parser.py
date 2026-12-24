@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.cli import build_parser
+from dbt_portable.cli import build_parser, main
 
 
 @pytest.mark.parametrize(
@@ -50,3 +50,8 @@ def test_dialects_list_subcommand():
     args = build_parser().parse_args(["dialects", "list"])
     assert args.command == "dialects"
     assert args.dialects_command == "list"
+
+
+def test_the_old_command_says_what_replaced_it(capsys):
+    assert main(["--project-dir", "fix", "fix", "--hybrid"]) == 2
+    assert "migrate --target" in " ".join(capsys.readouterr().err.split())

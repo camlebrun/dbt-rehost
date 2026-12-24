@@ -332,7 +332,7 @@ def assess(target: str, wanted: dict[str, list]) -> dict:
         portable = len(read_the_same) == len(cases)
         # What reads as BigQuery's own SQL is converted first, even if the engine takes it too.
         steps = ev.STEPS if portable else (*ev.STEPS[1:], ev.UNCHANGED)
-        if emulator and not portable:
+        if emulator and not portable and not all(case in CASES["documented_on_snowflake"] for case in cases):
             steps = ev.STEPS[1:]  # it also reads BigQuery's SQL: that proves nothing
         for step in steps:
             results = attempts[step] = {case: _try(step, case) for case in cases}

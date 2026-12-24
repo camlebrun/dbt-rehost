@@ -3,6 +3,43 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-24: 95 % in 25 directions, QUALIFY, and types on BigQuery
+
+OpenSpec changes: `rewrite-qualify`, `raise-automatic-rate`, `real-project-coverage`, `types-from-the-source`.
+
+| Check | Result |
+|---|---|
+| Test suite | 941 pass, 1 skipped |
+| The cases, `conformance/run.py --bigquery` | BigQuery gave the values already stored; the rates are below |
+| Whole queries with `QUALIFY`, `conformance/queries.py` | 14 queries, the same rows in the 8 directions |
+| The 20 pairs, `conformance/pairs.py` | no wrong value, 95 % or more everywhere with the types |
+| `examples/fuel`, with a `QUALIFY` model, built on BigQuery then converted | same values on the five engines, 100 % automatic |
+
+| From BigQuery to | Before | Now |
+|---|---|---|
+| ClickHouse | 156 of 171 | 163 (95.3 %) |
+| DuckDB | 163 | 166 (97.1 %) |
+| Postgres | 158 | 166 (97.1 %) |
+| Snowflake (emulator) | 155 | 163 (95.3 %) |
+| Trino | 160 | 165 (96.5 %) |
+
+**A wrong value found and removed.** `json_query` and `json_extract` were written for DuckDB, Snowflake and Trino, and gave the
+text `null` where BigQuery gives NULL. They are reported now. `json_value` gives `1.5` for a number written `1.50` on
+ClickHouse, DuckDB and Snowflake: it is in "Rewritten, but to check".
+
+**Types on BigQuery.** `dbt-portable types` on `examples/fuel`: 109 of 115 columns as in the tables, 6 unknown, **0 wrong**, 48
+queries, 0 byte processed and 0 billed.
+
+**A real project** of 68 files, `migrate --dry-run` from BigQuery on copies: none of its 151 to 159 SQL expressions is left by
+hand, to any of the five. Left: 2 to 7 settings or pieces of SQL in a Jinja string. Two of its three `QUALIFY` are ordered by
+a column of their own group, so the report says that the row kept is any of them, on BigQuery too.
+
+Not tested, and known:
+
+- The real project was converted, not built on the targets.
+- Snowflake is an emulator.
+- `{% if x %}qualify`, without a space, isn't seen: the target refuses it, so the build fails.
+
 ## 2026-12-24: a project that dbt refuses on the target
 
 OpenSpec change: `probe-outside-project`.

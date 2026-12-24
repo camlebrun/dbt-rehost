@@ -31,6 +31,7 @@ TABLES = {
     "fct_app_sessions": "session_id",
     "mart_weekly_fuel_prices": "weekly_id",
     "mart_monthly_station_ranking": "ranking_id",
+    "mart_latest_prices": "price_id",
 }
 
 

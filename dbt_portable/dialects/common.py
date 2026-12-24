@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -158,6 +159,48 @@ def default_initcap(node: exp.Expr) -> bool:
 #: What INITCAP takes for a word on BigQuery: an apostrophe doesn't end it. For a SQL literal.
 WORD = r"[\p{L}\p{N}'']"
 NOT_WORD = r"[^\p{L}\p{N}'']"
+
+
+CLOCK_UNITS = {"HOUR", "MINUTE", "SECOND"}
+_CLOCK_FORMAT = re.compile(r"(?:%[HMS]|[:. -])+")
+_PLAIN = re.compile(r"[A-Za-z0-9 ]+")
+
+
+def encoded(node: exp.Expr) -> exp.Expr | None:
+    """The text inside `TO_HEX(CAST(text AS BYTES))`."""
+    cast = node.this
+    return cast.this if isinstance(cast, exp.Cast) and cast.args["to"].this == exp.DataType.Type.BINARY else None
+
+
+def replaced(node: exp.Expr, dialect: str) -> str | None:
+    """`ARRAY_TO_STRING(SPLIT(text, ','), '|')`, with two separators that are written there: no array is needed."""
+    split, joined = node.this, node.expression
+    if not isinstance(split, exp.Split) or node.args.get("null"):
+        return None
+    if not all(isinstance(v, exp.Literal) and v.is_string for v in (split.expression, joined)) or not split.expression.name:
+        return None
+    return f"REPLACE({split.this.sql(dialect)}, {split.expression.sql(dialect)}, {joined.sql(dialect)})"
+
+
+def clock(node: exp.Expr, written: dict[str, str]) -> str | None:
+    """The format of a TIME as a SQL text, when it only holds hours, minutes, seconds and separators."""
+    text = node.args.get("format")
+    if not isinstance(text, exp.Literal) or not _CLOCK_FORMAT.fullmatch(text.name):
+        return None
+    return "'" + re.sub("%[HMS]", lambda m: written[m.group(0)], text.name) + "'"
+
+
+def formatted_time(node: exp.Expr) -> exp.Expr | None:
+    """The TIME inside `FORMAT_TIME(format, time)`. None for a date or a timestamp."""
+    return node.this.this if isinstance(node.this, exp.TsOrDsToTime) else None
+
+
+def leading(node: exp.Expr) -> tuple[exp.Expr, str] | None:
+    """`LTRIM(text, 'H')` -> (text, 'H'), for characters that mean nothing in a pattern."""
+    removed = node.args.get("expression")
+    if node.args.get("position") != "LEADING" or not isinstance(removed, exp.Literal) or not _PLAIN.fullmatch(removed.name):
+        return None
+    return node.this, removed.name
 
 
 def hashed(node: exp.Expr) -> exp.Expr | None:

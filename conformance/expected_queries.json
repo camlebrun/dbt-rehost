@@ -1,0 +1,211 @@
+{
+ "engine": "BigQuery",
+ "date": "2026-12-24",
+ "queries": {
+  "select id, s from src qualify row_number() over (partition by g order by m desc, id) = 1": [
+   [
+    4,
+    null
+   ],
+   [
+    5,
+    "a.b-c_d"
+   ],
+   [
+    6,
+    "O'Neil 7"
+   ]
+  ],
+  "select id, n from src where n > 0 qualify row_number() over (partition by g order by m desc, id) = 1": [
+   [
+    5,
+    3
+   ],
+   [
+    6,
+    10
+   ]
+  ],
+  "select s from src qualify row_number() over (partition by g order by id desc) = 1": [
+   [
+    "O'Neil 7"
+   ],
+   [
+    "a.b-c_d"
+   ],
+   [
+    null
+   ]
+  ],
+  "select src.id, src.s as label_of_s from src qualify row_number() over (partition by src.g order by src.id) <= 2": [
+   [
+    1,
+    "Hello World"
+   ],
+   [
+    2,
+    "Été no 12"
+   ],
+   [
+    3,
+    ""
+   ],
+   [
+    4,
+    null
+   ],
+   [
+    6,
+    "O'Neil 7"
+   ]
+  ],
+  "select id, row_number() over (partition by g order by id) as rank_in_g from src qualify rank_in_g <= 2": [
+   [
+    1,
+    1
+   ],
+   [
+    2,
+    2
+   ],
+   [
+    3,
+    1
+   ],
+   [
+    4,
+    1
+   ],
+   [
+    6,
+    2
+   ]
+  ],
+  "select g, count(*) as lines from src group by g qualify rank() over (order by count(*) desc) = 1": [
+   [
+    1,
+    3
+   ]
+  ],
+  "select id, m from src qualify rank() over (order by m) <= 3": [
+   [
+    1,
+    2
+   ],
+   [
+    2,
+    2
+   ],
+   [
+    3,
+    0
+   ],
+   [
+    4,
+    null
+   ]
+  ],
+  "select id, m from src qualify row_number() over (partition by g order by id) = 1 or count(*) over (partition by m) = 1": [
+   [
+    1,
+    2
+   ],
+   [
+    3,
+    0
+   ],
+   [
+    4,
+    null
+   ],
+   [
+    5,
+    5
+   ],
+   [
+    6,
+    4
+   ]
+  ],
+  "select id, n from src qualify lag(n) over (order by id) > 0": [
+   [
+    2,
+    -7
+   ],
+   [
+    6,
+    10
+   ]
+  ],
+  "select id, n from src qualify row_number() over (partition by n order by id) = 1": [
+   [
+    1,
+    7
+   ],
+   [
+    2,
+    -7
+   ],
+   [
+    3,
+    0
+   ],
+   [
+    4,
+    null
+   ],
+   [
+    5,
+    3
+   ],
+   [
+    6,
+    10
+   ]
+  ],
+  "select id, n * 2 as twice from src qualify row_number() over (partition by g order by n * 2 desc, id) = 1": [
+   [
+    1,
+    14
+   ],
+   [
+    4,
+    null
+   ],
+   [
+    6,
+    20
+   ]
+  ],
+  "with last as (select id, g from src qualify row_number() over (partition by g order by id desc) = 1) select id from last": [
+   [
+    4
+   ],
+   [
+    5
+   ],
+   [
+    6
+   ]
+  ],
+  "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2": [
+   [
+    1
+   ],
+   [
+    3
+   ],
+   [
+    6
+   ]
+  ],
+  "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3": [
+   [
+    1
+   ],
+   [
+    3
+   ]
+  ]
+ }
+}

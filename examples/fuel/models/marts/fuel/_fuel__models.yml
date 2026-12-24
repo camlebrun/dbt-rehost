@@ -53,3 +53,8 @@ models:
     columns:
       - name: ranking_id
         data_tests: [unique, not_null]
+  - name: mart_latest_prices
+    description: The last price of each fuel in each station.
+    columns:
+      - name: price_id
+        data_tests: [unique, not_null]

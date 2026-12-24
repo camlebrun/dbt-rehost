@@ -18,8 +18,15 @@ rows:
 caveats:
   cast(f as int64): BigQuery rounds a FLOAT64 half away from zero, this target doesn't.
   safe_cast(concat(cast(id as string), '.5') as int64): BigQuery returns NULL for text such as '1.5', this target rounds it.
+  "json_value('{\"a\": 1.50}', '$.a')": A number written 1.50 or 1e3 in the JSON comes out as 1.5 or 1000 on this target. The text differs, not the number.
+  "json_value_array('{\"a\": [1.50]}', '$.a')": A number written 1.50 or 1e3 in the JSON comes out as 1.5 or 1000 on this target. The text differs, not the number.
   cast(x as int64): BigQuery rounds a NUMERIC half away from zero, this target doesn't.
   cast(timestamp '1969-12-28 00:00:00' as date): A date before 1970 is out of range for this target's DATE.
+
+# What the emulator runs as BigQuery writes it, and Snowflake documents with the same arguments and result.
+# Elsewhere, the emulator accepting BigQuery's own SQL proves nothing.
+documented_on_snowflake:
+  repeat(s, 2): https://docs.snowflake.com/en/sql-reference/functions/repeat
 
 # Cases about a function inside another: what its result can be used for.
 counts_for:
@@ -130,6 +137,8 @@ scalar:
   - json_extract_scalar(j, '$.k')
   - json_query(j, '$.a')
   - json_extract(j, '$.a')
+  - "json_query('{\"a\": null}', '$.a')"
+  - "json_query('{\"a\": 1.50}', '$.a')"
   - to_json_string(parse_json(j))
   - json_value_array(j, '$.a')
   - split(p, ',')

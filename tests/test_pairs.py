@@ -75,7 +75,6 @@ def test_a_division_that_does_the_same_is_left_alone(source, target):
         ("snowflake", "postgres", "date_trunc('month', d)"),
         ("trino", "duckdb", "date_add('day', 1, d)"),
         ("trino", "postgres", "date_add('month', -1, d)"),
-        ("duckdb", "snowflake", "ltrim(s, 'H')"),
         ("duckdb", "trino", "repeat(s, 2)"),
         ("trino", "duckdb", "date_trunc('quarter', d)"),
         ("trino", "postgres", "date_trunc('week', d)"),
@@ -96,6 +95,11 @@ def test_a_division_that_does_the_same_is_left_alone(source, target):
 )
 def test_what_is_known_to_differ_is_reported(source, target, sql):
     assert outcome(source, target, sql) == "manual"
+
+
+def test_the_emulator_ignores_what_ltrim_removes():
+    """So another way of writing it was executed there."""
+    assert outcome("duckdb", "snowflake", "ltrim(s, 'H')") == "REGEXP_REPLACE(s, '^[H]+', '')"
 
 
 @pytest.mark.parametrize("source", ["duckdb", "snowflake", "clickhouse", "trino"])
@@ -263,3 +267,10 @@ def test_a_number_of_seconds_is_not_taken_for_a_timestamp(target):
         return any("manual" in match.support for match in typed.find(f"select {sql} as r from x"))
 
     assert by_hand({}) and by_hand({"t": "int64"}) and not by_hand({"t": "timestamp"})
+
+
+def test_the_readme_promises_what_is_proven():
+    """The 20 pairs above, and the five targets of `test_at_least_95_percent_is_automatic`."""
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    pairs_measured = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"]
+    assert len(pairs_measured) + len(run.ENGINES) == 25 and "In 25 directions, at least 95 %" in readme

@@ -1,6 +1,6 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-707%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-941%20passing-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-93%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
@@ -121,7 +121,8 @@ rules:
 
 There are two files with the same content: `.md` to read, `.json` for scripts. Both list what is
 left to do by hand first, with the reason, then each rewrite before and after. It lists the
-models with the lines to do by hand, and gives the share of findings rewritten automatically.
+models with the lines to do by hand, and gives two shares: the findings rewritten automatically, and the SQL
+expressions with nothing to do by hand, those that needed nothing included.
 
 In the JSON, each entry of `findings` has a `status`: `automatic`, `if_it_compiles` (from
 `analyze`, which compiles nothing) or `manual`. For example, to make a script fail while work
@@ -147,8 +148,8 @@ then run `migrate` again to see the next one. It isn't counted in the share rewr
 | `compile-verified` | dbt compiles it. The value was not checked |
 | `sqlglot-unverified` | Only sqlglot's word for it, or a pattern match |
 
-A rewrite can be right and still depend on the type of a column, which the SQL doesn't show: the
-section "Rewritten, but to check" lists them. In the JSON, `evidence` names the engine that
+A rewrite can be right and still depend on what the SQL doesn't show, such as the type of a column, or the row that
+`QUALIFY row_number() ... = 1` keeps when several are equal: the section "Rewritten, but to check" lists them. In the JSON, `evidence` names the engine that
 executed each function, and its version.
 
 [Why wasn't this fixed?](docs/arbitration.md) explains how a rewrite is chosen, and what
@@ -206,11 +207,11 @@ are compared. A function counts once every one of its cases gives the same value
 
 | Target | Executed on | Functions proven |
 |---|---|---|
-| DuckDB | DuckDB 2.0.1 | 162 of 170 |
-| Trino (Iceberg) | Trino 484 (Iceberg) | 159 of 170 |
-| Postgres | PostgreSQL 17.12 | 157 of 170 |
-| ClickHouse | ClickHouse 25.8.33.6 | 155 of 170 |
-| Snowflake | fakesnow 0.14.2 (emulator) | 154 of 170 |
+| DuckDB | DuckDB 2.0.1 | 166 of 171 |
+| Trino (Iceberg) | Trino 484 (Iceberg) | 165 of 171 |
+| Postgres | PostgreSQL 17.12 | 166 of 171 |
+| ClickHouse | ClickHouse 25.8.33.6 | 163 of 171 |
+| Snowflake | fakesnow 0.14.2 (emulator) | 163 of 171 |
 
 `examples/fuel` goes further: a whole project (contract, incremental model, tests) converted with
 `migrate`, then with `coexist`, and built on each engine, with the same tables as on BigQuery. The rest stays with
@@ -218,6 +219,24 @@ you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUM
 
 [What was tested before each merge](docs/verification.md), and what wasn't.
 [How the tool works](docs/architecture.md), as C4 diagrams.
+
+## What `migrate` promises
+
+In 25 directions, at least 95 % of the SQL expressions need nothing by hand, and the rest is reported with the reason:
+
+| From | To | Proven on | Needs |
+|---|---|---|---|
+| BigQuery | ClickHouse, DuckDB, Postgres, Snowflake, Trino | the functions above, and a whole project, `examples/fuel` | nothing |
+| ClickHouse, DuckDB, Postgres, Snowflake, Trino | each other | the cases below | [the types of the columns](#types-of-the-columns) |
+
+A test fails when one of them goes under 95 %. What the promise doesn't cover:
+
+- `coexist`, and anything **towards BigQuery**: nothing was executed there.
+- **Snowflake is an emulator** (fakesnow), never a real account.
+- Settings and SQL in a Jinja string, such as an incremental strategy: they are listed apart, and yours to decide.
+- Your data. The tool never compares it: run your dbt tests on both sides.
+
+For your own project, `analyze` and `migrate --report` give the share of SQL expressions with nothing to do by hand.
 
 ## From another source than BigQuery
 
@@ -229,21 +248,24 @@ With the [types of the columns](#types-of-the-columns):
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 98.9 / 95.7 | 98.4 / 95.7 | 96.8 / 95.7 | 96.8 / 95.7 |
-| DuckDB | 95.9 / 97.4 | – | 97.9 / 98.3 | 97.4 / 100.0 | 97.4 / 98.3 |
-| Postgres | 97.3 / 95.6 | 98.4 / 97.3 | – | 95.8 / 96.4 | 96.3 / 98.2 |
-| Snowflake | 96.2 / 96.5 | 100.0 / 99.1 | 97.3 / 97.4 | – | 97.3 / 96.5 |
-| Trino | 97.3 / 96.6 | 98.9 / 98.3 | 97.3 / 96.6 | 96.8 / 97.4 | – |
+| ClickHouse | – | 97.9 / 95.7 | 97.9 / 95.7 | 97.4 / 95.7 | 95.8 / 95.7 |
+| DuckDB | 96.9 / 97.4 | – | 99.4 / 98.3 | 98.4 / 100.0 | 97.4 / 98.3 |
+| Postgres | 97.4 / 95.6 | 98.4 / 97.3 | – | 96.9 / 96.4 | 96.4 / 98.2 |
+| Snowflake | 96.9 / 96.5 | 100.0 / 99.1 | 99.4 / 97.4 | – | 97.4 / 96.5 |
+| Trino | 96.9 / 96.6 | 99.4 / 98.3 | 98.9 / 96.6 | 97.9 / 97.4 | – |
 
 Without them, more is left to you:
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 86.1 / 88.9 | 84.5 / 88.9 | 82.9 / 88.1 | 85.6 / 90.6 |
-| DuckDB | 82.6 / 89.8 | – | 85.7 / 94.9 | 86.2 / 93.2 | 83.1 / 91.5 |
-| Postgres | 78.0 / 87.7 | 86.3 / 91.2 | – | 83.2 / 87.7 | 78.5 / 91.2 |
-| Snowflake | 80.8 / 94.0 | 88.8 / 96.5 | 85.6 / 94.0 | – | 85.1 / 95.7 |
-| Trino | 81.6 / 85.7 | 84.8 / 85.7 | 83.2 / 87.3 | 86.9 / 87.3 | – |
+| ClickHouse | – | 85.1 / 88.9 | 84.1 / 88.9 | 83.0 / 88.1 | 84.6 / 90.6 |
+| DuckDB | 83.3 / 89.8 | – | 87.3 / 94.9 | 86.8 / 93.2 | 82.8 / 91.5 |
+| Postgres | 78.2 / 87.7 | 86.3 / 91.2 | – | 84.3 / 87.7 | 78.7 / 91.2 |
+| Snowflake | 81.5 / 94.0 | 88.7 / 96.5 | 87.6 / 94.0 | – | 85.1 / 95.7 |
+| Trino | 81.0 / 85.7 | 85.1 / 85.7 | 84.6 / 87.3 | 87.6 / 87.3 | – |
+
+`migrate` also writes `QUALIFY` as a subquery for Postgres and Trino, from BigQuery, ClickHouse, DuckDB and Snowflake: 14 whole
+queries give the same rows in each direction. The shapes it can't prove are reported, with the reason.
 
 No case returned another value without being reported. That is about the cases measured, with a
 tolerance of one millionth: `n / 3.0` has 6 decimals on Trino and 16 on Postgres.
@@ -274,7 +296,7 @@ A type is **unknown** rather than guessed, and the line is left to you, when:
 - the model or one of its macros changed since: run `types` again;
 - the source is Snowflake and the column is a number: the connector doesn't say if it has decimals.
 
-Tried on DuckDB, Postgres, ClickHouse, Trino and a Snowflake emulator, **not on BigQuery yet**. Without this file,
+Tried on BigQuery, where it billed 0 byte, DuckDB, Postgres, ClickHouse, Trino and a Snowflake emulator. Without this file,
 `target/catalog.json` is used, if `dbt docs generate` wrote one.
 
 What stays with you, even with the types:

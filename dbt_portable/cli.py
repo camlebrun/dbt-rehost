@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -121,7 +122,13 @@ def cmd_analyze(config: ProjectConfig, out: Path, paths: list[Path] | None, sour
         reporter.console.print("[green]No non-portable SQL found.[/green]")
 
     report = audit.build(
-        command="analyze", project_dir=config.project_dir, source=source, targets=targets, files=files, findings=findings
+        command="analyze",
+        project_dir=config.project_dir,
+        source=source,
+        targets=targets,
+        files=files,
+        findings=findings,
+        expressions=scanner.expressions(paths),
     )
     markdown, _ = audit.write(out, report)
     reporter.analyze_summary(markdown, files, findings)
@@ -163,6 +170,9 @@ def cmd_rewrite(
 ) -> int:
     reporter = Reporter(config.project_dir)
     changed, files, findings = compute_changes(config, source, targets, coexist, paths)
+    # Before anything is written: it is about the SQL of the source.
+    groups = build_file_groups(config, targets, coexist, source) if report_path else []
+    expressions = Scanner(groups, config.project_dir).expressions(paths)
     for path, original, updated in changed:
         reporter.render_diff(path, original, updated)
         if apply:
@@ -183,6 +193,7 @@ def cmd_rewrite(
             changes=changed,
             applied=apply,
             on_target=on_target,
+            expressions=expressions,
         )
         markdown, data = audit.write(report_path, report)
         reporter.console.print(f"[bold]Report written to:[/bold] {escape(str(markdown))} and {escape(data.name)}")
@@ -663,6 +674,15 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    arguments = sys.argv[1:] if argv is None else argv
+    after = zip(["", *arguments], arguments, strict=False)
+    words = [word for before, word in after if not word.startswith("-") and before != "--project-dir"]
+    if words[:1] == ["fix"]:
+        Console(stderr=True).print(
+            "[bold red]✘[/bold red] `fix` was replaced in 0.3.0: use `migrate --target X` to leave a warehouse, or `coexist` "
+            "(it was `fix --hybrid`) to run on both."
+        )
+        return 2
     parser = build_parser()
     args = parser.parse_args(argv)
 

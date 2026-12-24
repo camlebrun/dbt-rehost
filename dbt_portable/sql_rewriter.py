@@ -45,6 +45,7 @@ from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, V
 from dbt_portable.findings import Match
 from dbt_portable.jinja_mask import MaskedSql, inside_spans, target_guarded_spans
 from dbt_portable.proposal import proposal
+from dbt_portable.qualify import Qualify, executed_queries, qualifies
 from dbt_portable.reading import Difference, difference, never_executed
 from dbt_portable.rules_base import Rule, Strategy
 from dbt_portable.sql_detector import (
@@ -117,6 +118,9 @@ _HAS_QUALIFY = frozenset({"bigquery", "clickhouse", "databricks", "duckdb", "red
 #: How each writes BigQuery's `* except (a)`. `* replace (...)` has the same name on all of them.
 _STAR_EXCEPT = {"clickhouse": "except", "duckdb": "exclude", "snowflake": "exclude"}
 _ORDER = "order by"
+_QUALIFY = "qualify"
+#: Not reserved everywhere, but alone they are a value, not a column.
+_WITHOUT_PARENTHESES = frozenset({"current_catalog", "current_role", "current_schema", "system_user"})
 #: Written only after `compile_check` accepted them.
 _COMPILED_FIRST = (SUPPORT_SQLGLOT_FALLBACK, SUPPORT_HARDCODED, SUPPORT_REGISTERED)
 
@@ -182,7 +186,10 @@ class SqlRewriter(Rule):
         types: dict[str, str] | None = None,
         model_types: Callable[[Path], dict[str, str] | None] = lambda path: None,
         only_executed: bool = True,
+        queries: Callable[[str, str], Verdict | None] = executed_queries,
     ) -> None:
+        #: What was executed for a whole query, from a source to a target: see qualify.py.
+        self._queries = queries
         #: Report the functions that were never executed for this pair. Off to measure them.
         self._only_executed = only_executed
         #: Column -> `date`, `int64`...: see catalog.py.
@@ -233,6 +240,20 @@ class SqlRewriter(Rule):
         rendering = _Rendering(text, self)
         self._scan(rendering)
         return rendering.result()
+
+    def expressions(self, text: str) -> int:
+        """How many expressions of this file were looked at: the calls, casts, divisions, conditions and QUALIFY,
+        and whatever else was reported. What needs nothing counts too, as in the cases of `conformance/`."""
+        masked = MaskedSql(text)
+        try:
+            tokens = sqlglot.tokenize(masked.text, read=self.source)
+        except SqlglotError:
+            return len(self.find(text))
+        calls = list(expression_spans(tokens, masked.text, self.source))
+        windows = [(start, end) for start, end in window_spans(tokens, calls)]
+        spans = [*calls, *division_spans(tokens, windows), *condition_spans(tokens, masked.text, self.source)]
+        seen = {(masked.original_offset(s[0]), masked.original_offset(s[1] - 1) + 1) for s in spans}
+        return len(seen | {(match.start, match.end) for match in self.find(text)})
 
     def prepare(self, texts: Iterable[str]) -> None:
         """Compile every sqlglot or registered translation these files need, all in one go.
@@ -298,9 +319,17 @@ class SqlRewriter(Rule):
             rendering.add(rendering.masked.masked_offset(start), rendering.masked.masked_offset(end), None, None)
         found: list[_Found] = []
 
-        def _register(start: int, end: int, result: _Result | None, verdicts: dict[str, Verdict] | None = None) -> None:
-            original_start = rendering.masked.original_offset(start)
-            original_end = rendering.masked.original_offset(end - 1) + 1
+        def _register(
+            start: int,
+            end: int,
+            result: _Result | None,
+            verdicts: dict[str, Verdict] | None = None,
+            shown: tuple[int, int] | None = None,
+        ) -> None:
+            """`shown`: what the report points at, when it isn't all that is written again."""
+            first, last = shown or (start, end)
+            original_start = rendering.masked.original_offset(first)
+            original_end = rendering.masked.original_offset(last - 1) + 1
             item = _Found(original_start, original_end, *result) if result else None
             if item and item.support in _COMPILED_FIRST and self._compile_failed(item.piece):
                 author = "sqlglot's" if item.support == SUPPORT_SQLGLOT_FALLBACK else "the registered"
@@ -317,9 +346,6 @@ class SqlRewriter(Rule):
             quoted = self._check_quotes(token, text, rendering)
             if quoted:
                 _register(token.start, token.end + 1, quoted)
-            elif token.token_type is TokenType.QUALIFY and (without := tuple(t for t in self.targets if t not in _HAS_QUALIFY)):
-                advice = f"{', '.join(without)} has no QUALIFY: filter on the window function in an outer SELECT"
-                _register(token.start, token.end + 1, ("QUALIFY", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, without))
         today: dict[tuple[int, int], str] = {}
         for start, end in today_spans(tokens) if "clickhouse" in self.targets else ():
             _register(start, end, self._check_today(text[start:end]))
@@ -345,7 +371,7 @@ class SqlRewriter(Rule):
             columns += interval_spans(tokens)
             columns += [(a, b, SUBTRACTION) for a, b in minus if self._between_dates(text[a:b], types)]
         spans = sorted([*calls, *windows, *columns], key=lambda s: s[1] - s[0])
-        fused = _fused(spans, text)
+        fused = _fused(spans, text, self.source, self.targets)
         orders = {(start, end): descending for start, end, descending in order_spans(tokens)}
         chained: set[tuple[int, int]] = set()
         if self.source != "bigquery":
@@ -361,6 +387,14 @@ class SqlRewriter(Rule):
             spans = [s for s in spans if s[2] or s[:2] not in chained]
             spans += [(*s, "expression") for s in chained if s not in known]
             found += self._arrows(tokens, [*calls, *((*s, "") for s in chained)], rendering)
+        without = tuple(t for t in self.targets if t not in _HAS_QUALIFY)
+        queries = (
+            qualifies(tokens, text, self.source, without[0], rendering.masked.restore, _RESERVED | _WITHOUT_PARENTHESES)
+            if without
+            else []
+        )
+        subqueries = {(q.start, q.end): q for q in queries}
+        spans += [(*span, _QUALIFY) for span in subqueries]
         spans = sorted([*spans, *((start, end, _ORDER) for start, end in orders)], key=lambda s: s[1] - s[0])
         kinds: dict[str, str] = types | dict.fromkeys(today.values(), "date")
         for start, end, name in spans:
@@ -368,6 +402,10 @@ class SqlRewriter(Rule):
                 continue
             if not name:  # one value for the call around it, such as `round(sum(x) over (...), 2)`
                 rendering.add(start, end, None, None)
+                continue
+            if name == _QUALIFY:
+                query = subqueries[start, end]
+                _register(start, end, *self._check_qualify(query, rendering, without), (query.clause, end))
                 continue
             windowed = bool(_OVER.match(text, end))
             fragment = rendering.fragment(start, end)
@@ -382,6 +420,22 @@ class SqlRewriter(Rule):
             if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
                 kinds[rendering.last_placeholder] = kind
         return sorted(found, key=lambda f: (f.start, f.end))
+
+    def _check_qualify(
+        self, query: Qualify, rendering: _Rendering, without: tuple[str, ...]
+    ) -> tuple[_Result, dict[str, Verdict] | None]:
+        verdict = None if self.coexist else self._queries(self.source, without[0])
+        advice = query.advice or "filter on the window function in an outer SELECT"
+        if self.coexist and not query.advice and all(self._queries(self.source, t) for t in without):
+            advice += ". `migrate` writes it"
+        elif verdict is None and not query.advice:
+            advice = f"never executed from {self.source} to {', '.join(without)}: {advice}"
+        if verdict is None or query.advice:
+            advice = f"{', '.join(without)} has no QUALIFY: {advice}"
+            return ("QUALIFY", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, without), None
+        piece = Piece(query.write(rendering.fragment))
+        verdicts = {without[0]: replace(verdict, caveat=query.caveat)}
+        return ("QUALIFY", "", SUPPORT_HARDCODED, verdict.confidence, piece, without), verdicts
 
     def _between_dates(self, sql: str, types: dict[str, str]) -> bool:
         """Whether `a - b` may be a number of days: Trino gives an interval."""
@@ -805,9 +859,10 @@ class _Rendering:
         self._spans.append((start, end, placeholder))
         self.last_placeholder = placeholder
 
-    def fragment(self, start: int, end: int) -> str:
-        """`text[start:end]` with what was already handled replaced by placeholders."""
-        inner = [s for s in self._spans if start <= s[0] and s[1] <= end and (s[0], s[1]) != (start, end)]
+    def fragment(self, start: int, end: int, itself: bool = False) -> str:
+        """`text[start:end]` with what was already handled replaced by placeholders. With `itself`, also when
+        that is all of it: a SELECT can be the whole file."""
+        inner = [s for s in self._spans if start <= s[0] and s[1] <= end and (itself or (s[0], s[1]) != (start, end))]
         parts, cursor = [], start
         # Outermost first at each position; whatever it covers is skipped.
         for inner_start, inner_end, placeholder in sorted(inner, key=lambda s: (s[0], -s[1])):
@@ -818,7 +873,7 @@ class _Rendering:
         return "".join([*parts, self.masked.text[cursor:end]])
 
     def result(self) -> str:
-        text = self.fragment(0, len(self.masked.text))
+        text = self.fragment(0, len(self.masked.text), itself=True)
         dialect = None if self._rewriter.coexist else self._rewriter.targets[0] if self._rewriter.targets else None
         return self.masked.restore_comments(self.as_sql(text, dialect))
 
@@ -916,11 +971,17 @@ class _Rendering:
         return chunks
 
 
-def _fused(spans: list[tuple[int, int, str]], text: str) -> set[tuple[int, int]]:
+_ONE_SEPARATOR = re.compile(r"""\s*,\s*(?:'[^'\\]*'|"[^"\\]*")\s*\)\s*""")
+_AS_TIME = re.compile(r"\bas\s+time\s*\)$", re.IGNORECASE)
+
+
+def _fused(spans: list[tuple[int, int, str]], text: str, source: str, targets: list[str]) -> set[tuple[int, int]]:
     """Calls read together with the one around them: `md5` in `to_hex(md5(x))`."""
     inner = {("to_hex", "md5"), ("to_hex", "sha256")}
     lengths, splits = ("array_length", "array_size", "cardinality", "len", "length"), ("split", "str_split", "string_split")
     inner |= {(a, b) for a in lengths for b in splits}
+    if source == "bigquery":
+        inner |= {("to_hex", "cast"), ("to_base64", "cast")}
     names = {(start, end): name.lower() for start, end, name in spans}
     fused = set()
     for (start, end), name in names.items():
@@ -928,6 +989,17 @@ def _fused(spans: list[tuple[int, int, str]], text: str) -> set[tuple[int, int]]
             before, after = text[start + len(name) : inner_start], text[inner_end:end]
             item = name == "element_at" and inner_name == "split" and after.lstrip().startswith(",")
             whole = (name, inner_name) in inner and after.strip() == ")"
+            if source == "bigquery" and start < inner_start and inner_end < end:
+                # The two separators are written there: `replace` does it.
+                item = item or (
+                    (name, inner_name) == ("array_to_string", "split")
+                    and bool(_ONE_SEPARATOR.fullmatch(after))
+                    and bool(re.search(r",\s*(?:'[^'\\]+'|\"[^\"\\]+\")\s*\)$", text[inner_start:inner_end]))
+                )
+                # ClickHouse has no TIME to give to these two.
+                timed = name in ("format_time", "time_diff") and inner_name == "cast" and targets == ["clickhouse"]
+                if timed and _AS_TIME.search(text[inner_start:inner_end]):
+                    fused.add((inner_start, inner_end))
             if start < inner_start and before.strip() == "(" and (whole or item):
                 fused.add((inner_start, inner_end))
     return fused

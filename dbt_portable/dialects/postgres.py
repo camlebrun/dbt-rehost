@@ -89,7 +89,27 @@ def _safe_cast(n: exp.Expr) -> str | None:
     return f"CASE WHEN PG_INPUT_IS_VALID(CAST({value} AS TEXT), '{kind}') THEN CAST({value} AS {kind}) END" if kind else None
 
 
-def _sha256(n: exp.Expr) -> str | None:
+def _time_diff(n: exp.Expr) -> str | None:
+    unit = c.unit(n)
+    if unit not in c.CLOCK_UNITS:
+        return None
+    end, start = (f"DATE_TRUNC('{unit}', {v.sql(D)})" for v in (n.this, n.expression))  # the boundaries crossed
+    return f"CAST(EXTRACT(EPOCH FROM {end} - {start}) / {c.SECONDS[unit]} AS BIGINT)"
+
+
+def _parse_time(n: exp.Expr) -> str | None:
+    pattern = c.clock(n, {"%H": "HH24", "%M": "MI", "%S": "SS"})
+    return f"CAST(TO_TIMESTAMP({n.this.sql(D)}, {pattern}) AS TIME)" if pattern else None
+
+
+def _to_base64(n: exp.Expr) -> str | None:
+    text = c.encoded(n)  # a line break every 76 characters there
+    return f"REPLACE(ENCODE(CONVERT_TO({text.sql(D)}, 'UTF8'), 'base64'), CHR(10), '')" if text is not None else None
+
+
+def _to_hex(n: exp.Expr) -> str | None:
+    if (plain := c.encoded(n)) is not None:
+        return f"ENCODE(CONVERT_TO({plain.sql(D)}, 'UTF8'), 'hex')"
     text = c.hashed(n)
     return f"ENCODE(SHA256(CONVERT_TO({text.sql(D)}, 'UTF8')), 'hex')" if text is not None else None
 
@@ -117,6 +137,22 @@ def _parse_timestamp(n: exp.Expr) -> str | None:
 
 
 RULES: c.Rules = {
+    exp.ArrayToString: lambda n: c.replaced(n, D),
+    # NUMERIC has no limit there.
+    exp.Cast: lambda n: (
+        f"CAST({n.this.sql(D)} AS NUMERIC)"
+        if n.args["to"].this == exp.DataType.Type.BIGDECIMAL and not n.args["to"].expressions
+        else None
+    ),
+    exp.ParseTime: _parse_time,
+    exp.TimeAdd: lambda n: (
+        f"({n.this.sql(D)} + {c.amount(n, D)} * INTERVAL '1 {c.unit(n)}')" if c.unit(n) in c.CLOCK_UNITS else None
+    ),
+    exp.TimeDiff: _time_diff,
+    exp.TimeTrunc: lambda n: (
+        f"CAST(DATE_TRUNC('{c.unit(n)}', {n.this.sql(D)}) AS TIME)" if c.unit(n) in c.CLOCK_UNITS else None
+    ),
+    exp.ToBase64: _to_base64,
     exp.ApproxDistinct: lambda n: f"COUNT(DISTINCT {n.this.sql(D)})",
     exp.ArraySize: _array_length,
     exp.Bracket: _bracket,
@@ -143,7 +179,7 @@ RULES: c.Rules = {
     exp.Initcap: _initcap,
     exp.IgnoreNulls: lambda n: c.filtered_array(n, D),
     exp.JSONExtractScalar: _json,
-    exp.LowerHex: _sha256,
+    exp.LowerHex: _to_hex,
     exp.MD5: lambda n: f"MD5({n.this.sql(D)})",
     exp.RegexpExtract: lambda n: (
         None
