@@ -3,6 +3,32 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-24: NULL and columns cast to a type of dbt
+
+OpenSpec change: `real-project-coverage`, tasks 1.1 and 1.3.
+
+| Check | Result |
+|---|---|
+| Test suite | 843 pass, 1 skipped |
+| The 20 pairs, `conformance/pairs.py` | no wrong value, same rates as before |
+| `examples/fuel` from BigQuery, `conformance/project.py` | same values on the five engines, 100 % automatic |
+
+`migrate --dry-run` from DuckDB, on copies of a real project of 68 files. The 47 `cast(null as {{ dbt.type_*() }})`
+that were left by hand are settled. What is still left:
+
+| Target | By hand | `QUALIFY` | Incremental strategy | SQL in a Jinja string |
+|---|---|---|---|---|
+| Snowflake | 5 | 0 | 2 | 3 |
+| Postgres | 8 | 3 | 2 | 3 |
+| Trino | 10 | 3 | 4 | 3 |
+
+Not tested, and known:
+
+- **A project that dbt can't read on the target stops `migrate`, with no report**, `--dry-run` included. Here a macro
+  refuses on purpose the engines it doesn't know: it was changed in the copies to Postgres and Snowflake.
+- ClickHouse wasn't measured on this project: a source has a `database` that is undefined there, so dbt refuses it.
+- This project was converted, not built on the targets.
+
 ## 2026-12-24: types read in the source database
 
 OpenSpec change: `types-from-the-source`, tasks 2.1b to 2.3. `examples/fuel` built on each engine, then
