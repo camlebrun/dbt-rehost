@@ -10,7 +10,17 @@ import re
 from bisect import bisect_right
 
 JINJA_COMMENT_PATTERN = re.compile(r"\{#.*?#\}", re.DOTALL)
-_BLOCK_PATTERN = re.compile(r"\{#.*?#\}|\{\{.*?\}\}|\{%.*?%\}", re.DOTALL)
+JINJA_STRING = r"""'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*\""""
+_DICT = rf"\{{(?:{JINJA_STRING}|\{{(?:{JINJA_STRING}|[^'\"{{}}])*\}}|[^'\"{{}}])*\}}"
+#: `{{ ... }}` or `{% ... %}`. A string or a dict in it can hold `}}`: `config(post_hook="... {{ this }} ...")`.
+#: The last two are for a quote that is never closed.
+JINJA_PATTERN = re.compile(
+    rf"\{{\{{(?:{JINJA_STRING}|{_DICT}|[^'\"{{}}])*\}}\}}"
+    rf"|\{{%(?:{JINJA_STRING}|{_DICT}|[^'\"{{}}%]|%(?!\}}))*%\}}"
+    r"|\{\{.*?\}\}|\{%.*?%\}",
+    re.DOTALL,
+)
+_BLOCK_PATTERN = re.compile(rf"\{{#.*?#\}}|{JINJA_PATTERN.pattern}", re.DOTALL)
 _CONTROL_PATTERN = re.compile(r"\{%-?\s*(?P<word>if|endif)\b(?P<rest>.*?)%\}", re.DOTALL)
 _TARGET_CHECK = re.compile(r"\btarget\s*\.\s*(?:type|name)\b")
 _PLACEHOLDER_PATTERN = re.compile(r"__jinja_(\d+)__")
