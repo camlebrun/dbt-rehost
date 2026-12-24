@@ -210,6 +210,22 @@ def test_an_outage_is_not_evidence():
         run.execute(_down, "select 1")
 
 
+def test_a_lack_of_memory_is_not_evidence(monkeypatch):
+    """ClickHouse refuses a query, then takes it a second later."""
+    monkeypatch.setattr(run.time, "sleep", lambda seconds: None)
+    refusals = ["Code: 241. DB::Exception: (total) memory limit exceeded"] * 2
+
+    def _short(sql):
+        if refusals and sql != "select 1 as one":
+            raise RuntimeError(refusals.pop())
+        return [(1,)]
+
+    assert run.execute(_short, "select sum(n)") == [1]
+    refusals.extend(["memory limit exceeded"] * 99)
+    with pytest.raises(RuntimeError, match="memory"):
+        run.execute(_short, "select sum(n)")
+
+
 def test_the_report_names_the_engine_the_caveat_and_the_failure(tmp_path):
     from dbt_portable import audit
     from dbt_portable.findings import Finding

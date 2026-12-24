@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from decimal import Decimal
@@ -217,10 +218,15 @@ def same(a: Any, b: Any) -> bool:
     return type(a) is type(b) and a == b
 
 
-def execute(run: Run, sql: str) -> list | str:
+def execute(run: Run, sql: str, tries: int = 8) -> list | str:
     try:
         return [plain(r[-1]) for r in run(sql)]
     except Exception as e:  # noqa: BLE001 - every driver has its own
+        if "memory limit exceeded" in str(e):  # ClickHouse: it says nothing of the SQL
+            if tries == 1:
+                raise RuntimeError("the engine has no memory left: restart it") from e
+            time.sleep(2)
+            return execute(run, sql, tries - 1)
         # The engine refused this SQL, or is it down? An outage must not be stored as evidence.
         if plain(run("select 1 as one")[0][-1]) != 1:
             raise RuntimeError("the engine no longer answers") from e
