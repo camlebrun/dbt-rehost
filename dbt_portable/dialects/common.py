@@ -1,0 +1,168 @@
+"""Reads the parts of a BigQuery function that every dialect needs."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import NamedTuple
+
+from sqlglot import exp
+
+from dbt_portable.sql_detector import parse
+
+Rule = Callable[[exp.Expr], "str | None"]
+Rules = dict[type[exp.Expr], Rule]
+
+DATE_UNITS = {"DAY", "WEEK", "MONTH", "QUARTER", "YEAR"}
+SECONDS = {"SECOND": 1, "MINUTE": 60, "HOUR": 3_600, "DAY": 86_400}
+
+
+def unit(node: exp.Expr) -> str | None:
+    """`DAY`, `MONTH`..., or `MONDAY`/`SUNDAY` for a week starting that day."""
+    value = node.args.get("unit")
+    if isinstance(value, exp.WeekStart):
+        name = value.name.upper()
+        return name if name in ("MONDAY", "SUNDAY") else None
+    if not isinstance(value, (exp.Var, exp.Literal)):
+        return None
+    name = value.name.upper()
+    return "MONDAY" if name == "ISOWEEK" else name
+
+
+def amount(node: exp.Expr, dialect: str) -> str:
+    """The number of units to add, negative for a subtraction."""
+    value = node.expression
+    subtract = isinstance(node, (exp.DateSub, exp.TimestampSub, exp.DatetimeSub))
+    if isinstance(value, exp.Literal):
+        return f"-{value.this}" if subtract else str(value.this)
+    return f"{'-' if subtract else ''}({value.sql(dialect)})"
+
+
+def json_keys(node: exp.Expr) -> list[str] | None:
+    """`$.a.b` -> ['a', 'b']. None for anything but plain keys."""
+    path = node.expression
+    if not isinstance(path, exp.JSONPath):
+        return None
+    keys = [p for p in path.expressions if not isinstance(p, exp.JSONPathRoot)]
+    if not keys or not all(isinstance(k, exp.JSONPathKey) and str(k.this).isidentifier() for k in keys):
+        return None
+    return [str(k.this) for k in keys]
+
+
+def quantile(node: exp.Expr) -> tuple[exp.Expr, float] | None:
+    """`APPROX_QUANTILES(x, n)[OFFSET(k)]` -> (x, k/n)"""
+    values = node.this
+    if not isinstance(values, exp.ApproxQuantiles) or node.args.get("offset") != 0 or len(node.expressions) != 1:
+        return None
+    n, k = values.expression, node.expressions[0]
+    if not (isinstance(n, exp.Literal) and isinstance(k, exp.Literal)) or isinstance(values.this, exp.Distinct):
+        return None
+    return values.this, int(k.this) / int(n.this)
+
+
+def split_item(node: exp.Expr) -> tuple[exp.Expr, exp.Expr, int] | None:
+    """`SPLIT(text, sep)[OFFSET(k)]` -> (text, sep, k)"""
+    split = node.this
+    if not isinstance(split, exp.Split) or node.args.get("offset") != 0 or len(node.expressions) != 1:
+        return None
+    k = node.expressions[0]
+    if not isinstance(k, exp.Literal) or not isinstance(split.expression, exp.Literal):
+        return None
+    return split.this, split.expression, int(k.this)
+
+
+class First(NamedTuple):
+    value: exp.Expr
+    key: exp.Expr
+    descending: bool
+
+
+def first_not_null(node: exp.Expr) -> First | None:
+    """`ARRAY_AGG(x IGNORE NULLS ORDER BY k LIMIT 1)[OFFSET(0)]`, with one sort key."""
+    inner = node.this
+    if not isinstance(inner, exp.IgnoreNulls) or not isinstance(inner.this, exp.ArrayAgg):
+        return None
+    if node.args.get("offset") != 0 or [e.name for e in node.expressions] != ["0"]:
+        return None
+    order = inner.this.this
+    if isinstance(order, exp.Limit):
+        order = order.this
+    if not isinstance(order, exp.Order) or len(order.expressions) != 1 or isinstance(order.this, exp.Distinct):
+        return None
+    key = order.expressions[0]
+    return First(order.this, key.this, bool(key.args.get("desc")))
+
+
+def all_not_null(node: exp.Expr) -> First | None:
+    """`ARRAY_AGG(x IGNORE NULLS ORDER BY k)`, with one sort key and no LIMIT."""
+    order = node.this.this if isinstance(node.this, exp.ArrayAgg) else None
+    if not isinstance(order, exp.Order) or len(order.expressions) != 1 or isinstance(order.this, exp.Distinct):
+        return None
+    key = order.expressions[0]
+    return First(order.this, key.this, bool(key.args.get("desc")))
+
+
+def filtered_array(node: exp.Expr, dialect: str) -> str | None:
+    values = all_not_null(node)
+    if values is None:
+        return None
+    value = values.value.sql(dialect)
+    order = f"{values.key.sql(dialect)} {'DESC NULLS LAST' if values.descending else 'NULLS FIRST'}"
+    return f"ARRAY_AGG({value} ORDER BY {order}) FILTER (WHERE {value} IS NOT NULL)"
+
+
+def milliseconds(node: exp.Expr) -> bool:
+    """`TIMESTAMP_MILLIS(x)`"""
+    return isinstance(node.args.get("scale"), exp.Literal) and node.args["scale"].name == "3"
+
+
+def to_timestamp_node(node: exp.Expr) -> exp.Expr:
+    """`PARSE_DATETIME` as `PARSE_TIMESTAMP`: both become a type without time zone."""
+    return exp.StrToTime(this=node.this, format=node.args.get("format"))
+
+
+class TextList(NamedTuple):
+    value: exp.Expr
+    separator: str
+    key: exp.Expr | None
+    descending: bool
+
+
+def text_list(node: exp.Expr, dialect: str) -> TextList | None:
+    """`STRING_AGG(x, sep ORDER BY k)` with at most one sort key, no DISTINCT nor LIMIT."""
+    if node.find(exp.Limit, exp.Distinct):
+        return None
+    separator = node.args.get("separator")
+    text = separator.sql(dialect) if separator is not None else "','"  # BigQuery's default
+    if not isinstance(node.this, exp.Order):
+        return TextList(node.this, text, None, False)
+    if len(node.this.expressions) != 1:
+        return None
+    key = node.this.expressions[0]
+    return TextList(node.this.this, text, key.this, bool(key.args.get("desc")))
+
+
+def with_default_separator(node: exp.Expr) -> exp.Expr:
+    if node.args.get("separator") is not None:
+        return node
+    node = node.copy()
+    node.set("separator", exp.Literal.string(","))
+    return node
+
+
+def default_initcap(node: exp.Expr) -> bool:
+    """`INITCAP(x)` without its own list of delimiters."""
+    default = parse("initcap(x)", "bigquery")
+    return default is not None and node.expression == default.expression
+
+
+#: What INITCAP takes for a word on BigQuery: an apostrophe doesn't end it. For a SQL literal.
+WORD = r"[\p{L}\p{N}'']"
+NOT_WORD = r"[^\p{L}\p{N}'']"
+
+
+def hashed(node: exp.Expr) -> exp.Expr | None:
+    """The text inside `TO_HEX(SHA256(text))`."""
+    digest = node.this
+    if isinstance(digest, exp.SHA2Digest) and digest.args.get("length") and digest.args["length"].name == "256":
+        return digest.this
+    return None

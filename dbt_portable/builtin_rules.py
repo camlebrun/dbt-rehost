@@ -23,7 +23,8 @@ from dbt_portable.rules import (
     build_contract_data_type_rule,
     build_incremental_predicates_rule,
     build_jinja_rules,
-    build_seed_column_type_rule,
+    build_other_contract_types_rules,
+    build_seed_column_type_rules,
     build_seed_missing_column_types_rules,
     build_source_database_rule,
     build_source_external_location_rules,
@@ -65,8 +66,7 @@ def _sql_expressions(c: BuiltinContext) -> list[Rule]:
 
 
 def _seed_column_types(c: BuiltinContext) -> list[Rule]:
-    rule = build_seed_column_type_rule(c.source_types, c.target_types, c.coexist)
-    return [rule] if rule else []
+    return build_seed_column_type_rules(c.source_types, c.target_types, c.coexist)
 
 
 BUILTIN_RULES: tuple[RuleSpec, ...] = (
@@ -97,6 +97,13 @@ BUILTIN_RULES: tuple[RuleSpec, ...] = (
         SUPPORT_TARGET_TERNARY,
         CONFIDENCE_COMPILE,
         lambda c: [build_contract_data_type_rule(c.source_types, c.target_types, c.source, c.coexist)],
+    ),
+    RuleSpec(
+        "contract-other-types",
+        ("models_yml",),
+        "per finding: auto-fixed, or report only when sqlglot has no equivalent",
+        CONFIDENCE_SQLGLOT,
+        lambda c: build_other_contract_types_rules(c.source, list(c.targets), c.coexist) if c.source == "bigquery" else [],
     ),
     RuleSpec(
         "source-database",

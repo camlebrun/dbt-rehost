@@ -1,0 +1,242 @@
+"""The stored evidence still describes what the tool writes, and DuckDB still returns
+BigQuery's values. The other engines run with `python conformance/run.py`."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "conformance"))
+
+import run
+
+from dbt_portable import evidence
+from dbt_portable.constants import CONFIDENCE_EMULATOR, CONFIDENCE_RUN
+from dbt_portable.sql_rewriter import Macro, SqlRewriter
+
+WANTED = run.expected(refresh=False)
+STORED = evidence._bundled()
+QUERIES = run.statements()
+
+#: What a human has to do, for each target. A change here is a decision, not an accident.
+BY_HAND = {
+    "clickhouse": {
+        "array_to_string(split(p, ','), '|')",
+        "cast(n as bignumeric)",
+        "cast(t as time)",
+        "format_time('%H:%M', cast(t as time))",
+        "json_extract(j, '$.a')",
+        "json_query(j, '$.a')",
+        "json_value_array(j, '$.a')",
+        "parse_time('%H:%M:%S', substr(moment, 12))",
+        "safe_cast(q as time)",
+        "time(t)",
+        "time_add(cast(t as time), interval 1 hour)",
+        "time_diff(cast(t as time), cast(u as time), minute)",
+        "time_trunc(cast(t as time), hour)",
+        "to_base64(cast(s as bytes))",
+        "to_hex(cast(s as bytes))",
+        "to_json_string(parse_json(j))",
+    },
+    "duckdb": {
+        "cast(n as bignumeric)",
+        "format_time('%H:%M', cast(t as time))",
+        "json_value_array(j, '$.a')",
+        "safe_cast(q as time)",
+        "time_trunc(cast(t as time), hour)",
+        "to_base64(cast(s as bytes))",
+        "to_hex(cast(s as bytes))",
+        "to_json_string(parse_json(j))",
+    },
+    "postgres": {
+        "array_to_string(split(p, ','), '|')",
+        "cast(n as bignumeric)",
+        "json_extract(j, '$.a')",
+        "json_query(j, '$.a')",
+        "json_value_array(j, '$.a')",
+        "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
+        "parse_time('%H:%M:%S', substr(moment, 12))",
+        "safe_cast(q as time)",
+        "time_add(cast(t as time), interval 1 hour)",
+        "time_diff(cast(t as time), cast(u as time), minute)",
+        "time_trunc(cast(t as time), hour)",
+        "to_base64(cast(s as bytes))",
+        "to_hex(cast(s as bytes))",
+        "to_json_string(parse_json(j))",
+    },
+    "snowflake": {
+        "array_agg(s ignore nulls order by id)",
+        "array_to_string(split(p, ','), '|')",
+        "cast(n as bignumeric)",
+        "format_time('%H:%M', cast(t as time))",
+        "json_value_array(j, '$.a')",
+        "ltrim(s, 'H')",
+        "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
+        "parse_time('%H:%M:%S', substr(moment, 12))",
+        "repeat(s, 2)",
+        "safe_cast(q as datetime)",
+        "safe_cast(q as time)",
+        "safe_cast(q as timestamp)",
+        "time_trunc(cast(t as time), hour)",
+        "to_base64(cast(s as bytes))",
+        "to_hex(cast(s as bytes))",
+        "to_json_string(parse_json(j))",
+    },
+    "trino": {
+        "approx_quantiles(id, 4)[offset(1)]",
+        "approx_quantiles(n, 10)[offset(9)]",
+        "approx_quantiles(n, 2)[offset(1)]",
+        "cast(n as bignumeric)",
+        "format_time('%H:%M', cast(t as time))",
+        "json_value_array(j, '$.a')",
+        "parse_time('%H:%M:%S', substr(moment, 12))",
+        "repeat(s, 2)",
+        "time_add(cast(t as time), interval 1 hour)",
+        "time_diff(cast(t as time), cast(u as time), minute)",
+        "time_trunc(cast(t as time), hour)",
+        "to_hex(cast(s as bytes))",
+        "to_json_string(parse_json(j))",
+    },
+}
+
+
+def tool(target, coexist=False):
+    macro = Macro(True, "compile-verified")
+    return SqlRewriter("bigquery", [target], lambda name: macro, coexist, lambda rewrites: [True] * len(rewrites))
+
+
+def test_every_case_was_executed_everywhere():
+    assert set(WANTED) == set(QUERIES) and all(isinstance(result, list) for result in WANTED.values())
+    checked = set(QUERIES) - set(run.CASES["caveats"])
+    for target in run.ENGINES:
+        assert {run.key_of(case) for case in checked} == set(STORED[target]["functions"])
+        proven = {case for f in STORED[target]["functions"].values() if f["step"] for case in f["cases"]}
+        assert checked - proven == BY_HAND[target]
+
+
+@pytest.mark.parametrize("target", run.ENGINES)
+def test_evidence_is_about_the_sql_written_today(target):
+    """Fails when a rule changed since its cases were executed: run conformance/run.py."""
+    rewriter = tool(target)
+    for function in STORED[target]["functions"].values():
+        if function["step"] not in (evidence.SQLGLOT, evidence.NATIVE):
+            continue  # a macro takes dbt to be rendered
+        for case, executed in function["cases"].items():
+            written = rewriter.fix(QUERIES[case])
+            if "{{" not in written:  # a macro inside
+                assert written.split(" as r from src")[0].endswith(executed), case
+
+
+def test_duckdb_returns_the_values_of_bigquery():
+    pytest.importorskip("duckdb")
+    engine, _ = run.ENGINES["duckdb"]()
+    for function in STORED["duckdb"]["functions"].values():
+        for case, sql in function.get("cases", {}).items():
+            head = QUERIES[case].split(", ", 1)[0]
+            tail = QUERIES[case].split(" as r from src", 1)[1]
+            got = run.execute(engine, f"{run.table('duckdb')}{head}, {sql} as r from src{tail}")
+            assert isinstance(got, list) and all(map(run.same, got, WANTED[case])), (case, got)
+
+
+def test_what_differs_silently_is_reported():
+    """ClickHouse has `length`, but it counts bytes."""
+    (match,) = tool("clickhouse").find("select length(s) from t")
+    assert match.macro == "lengthUTF8(s)" and match.confidence == CONFIDENCE_RUN
+    assert tool("postgres").find("select length(s), coalesce(a, b) from t") == []
+
+
+def test_an_emulator_is_not_the_warehouse():
+    (match,) = tool("snowflake").find("select string_agg(s, '|' order by id) from t")
+    assert match.confidence == CONFIDENCE_EMULATOR
+
+
+@pytest.mark.parametrize("target", run.ENGINES)
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "string_agg(distinct a, ',' limit 2)",
+        "date_trunc(d, week(friday))",
+        "farm_fingerprint(a)",
+        "net.host(a)",
+        "my_udf(a)",
+    ],
+)
+def test_what_was_never_executed_stays_with_a_human(target, sql):
+    query = f"select {sql} from t"
+    assert tool(target).fix(query) == query
+    found = tool(target).find(query)
+    assert found and all("manual rewrite" in m.support and "dbt." not in m.macro for m in found)
+
+
+def test_one_macro_that_refuses_does_not_take_the_others_down(monkeypatch):
+    from dbt_portable import compile_check
+
+    def _compile(config, name, content, dialect, error_label):
+        if "bad" in content:
+            raise RuntimeError("Unsupported datepart")
+        return content.replace("{{ ", "").replace(" }}", "")
+
+    monkeypatch.setattr(compile_check, "compile_probe", _compile)
+    assert compile_check.render_calls(None, ["a()", "bad()", "c()"], "postgres") == ["a()", None, "c()"]
+
+
+@pytest.mark.parametrize("target", run.ENGINES)
+@pytest.mark.parametrize("name", ["datetime(a)", "unix_millis(a)", "time_trunc(a, hour)", "time_diff(a, b, minute)"])
+def test_a_name_only_bigquery_has_is_always_reported(target, name):
+    """Snowflake's emulator accepts them: having run there proves nothing."""
+    assert tool(target).find(f"select {name} from t")
+
+
+def test_a_condition_is_a_bool_on_clickhouse():
+    query = "select a = b as same, a in (1, 2) as listed, c, d as other from t where a = b"
+    assert tool("clickhouse").fix(query) == (
+        "select toBool(a = b) as same, toBool(a IN (1, 2)) as listed, c, d as other from t where a = b"
+    )
+    assert tool("postgres").find(query) == []
+
+
+def test_a_division_of_integers_keeps_its_decimals():
+    assert tool("trino").fix("select a / b / c as r from t") == "select (CAST(a AS DOUBLE) / b) / c as r from t"
+    assert tool("trino").fix("select sum(a) / count(*) as r from t") == "select (CAST(sum(a) AS DOUBLE) / count(*)) as r from t"
+    assert tool("duckdb").find("select a / b from t") == []
+
+
+def test_an_outage_is_not_evidence():
+    def _down(sql):
+        raise ConnectionError("gone")
+
+    with pytest.raises(ConnectionError):
+        run.execute(_down, "select 1")
+
+
+def test_the_report_names_the_engine_the_caveat_and_the_failure(tmp_path):
+    from dbt_portable import audit
+    from dbt_portable.findings import Finding
+
+    def _report(target, sql):
+        (m,) = tool(target).find(sql)
+        path = tmp_path / "models/a.sql"
+        finding = Finding(path, m.line, m.kind, m.snippet, m.macro, m.support, m.confidence, evidence=m.evidence)
+        return audit.build(
+            command="migrate", project_dir=tmp_path, source="bigquery", targets=[target], files=[], findings=[finding], changes=[]
+        )
+
+    report = _report("trino", "select approx_quantiles(n, 2)[offset(1)] from t")
+    assert "APPROX_PERCENTILE(n, 0.5)" in report["findings"][0]["why_manual"] and report["findings"][0]["evidence"] == []
+    report = _report("postgres", "select string_agg(s, '|' order by id) from t")
+    assert report["findings"][0]["evidence"][0]["engine"].startswith("PostgreSQL")
+    caveated = [
+        (target, case)
+        for target in run.ENGINES
+        for f in STORED[target]["functions"].values()
+        if "caveat" in f and f["step"] != evidence.UNCHANGED
+        for case in f["cases"]
+        if len(tool(target).find(QUERIES[case])) == 1
+    ]
+    assert caveated
+    for target, case in caveated:
+        report = _report(target, QUERIES[case])
+        assert report["findings"][0]["evidence"][0]["caveat"]
+        assert "## Rewritten, but to check" in audit.to_markdown(report)

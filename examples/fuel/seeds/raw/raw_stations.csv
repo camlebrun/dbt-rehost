@@ -1,0 +1,6 @@
+station_id,name,city,postcode,latitude,longitude,services
+1,station du Port,Marseille,13002,43.3055,5.3676,24h/24;Lavage;Gonflage
+2,Relais de l'Étang,Évry,91000,48.6290,2.4410,Lavage
+3,AIRE DES CHÊNES,Orléans,45000,47.9029,1.9093,
+4,garage martin,Brest,29200,48.3904,-4.4861,Gonflage;Boutique;Lavage
+5,Station  Sans-Nom,Lille,59000,not_a_number,3.0573,Boutique

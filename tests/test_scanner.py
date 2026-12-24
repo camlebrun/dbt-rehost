@@ -34,7 +34,7 @@ class _NoopRule(Rule):
 def test_build_file_groups_returns_one_group_per_file_category(tmp_path):
     groups = file_groups(tmp_path)
     assert len(groups) == 4
-    assert groups[0].roots == ["models", "macros"]
+    assert groups[0].roots == ["models", "macros", "tests", "snapshots"]
     assert groups[1].roots == ["models"]
     assert groups[2].roots == ["seeds"]
     assert groups[3].roots == ["dbt_project.yml"]

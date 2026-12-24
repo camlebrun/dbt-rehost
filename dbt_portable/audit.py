@@ -122,8 +122,18 @@ def _finding(f: Finding, project_dir: Path, targets: list[str], compiled: bool) 
         "snippet": f.snippet,
         "rewrite": None if status == MANUAL else f.macro,
         "advice": f.macro if status == MANUAL else None,
-        "why_manual": _WHY_MANUAL.get(f.support),
+        "why_manual": _why_manual(f) if status == MANUAL else None,
+        "evidence": [
+            {"dialect": d, "engine": v.engine, "date": v.date, "caveat": v.caveat or None}
+            for d, v in f.evidence.items()
+            if v.step and v.engine and status != MANUAL
+        ],
     }
+
+
+def _why_manual(f: Finding) -> str:
+    failures = [v.failure for v in f.evidence.values() if v.failure]
+    return " ".join(failures) or _WHY_MANUAL[f.support]
 
 
 def _model(path: str) -> str | None:
@@ -192,6 +202,17 @@ def to_markdown(report: dict[str, Any]) -> str:
         lines += _fence(i["snippet"], "sql")
         lines += ["", i["why_manual"], "", "Suggestion, not checked:", "", *_fence(i["advice"], "sql"), ""]
 
+    caveats: dict[tuple[str, str, str], list[str]] = {}
+    for i in items:
+        for e in i["evidence"]:
+            if e["caveat"]:
+                caveats.setdefault((i["kind"], e["dialect"], e["caveat"]), []).append(f"`{i['file']}:{i['line']}`")
+    if caveats:
+        lines += ["", "## Rewritten, but to check", "", "It depends on the type of a column, which the SQL doesn't show.", ""]
+        lines += ["| Issue | On | What can differ | Where |", "|---|---|---|---|"]
+        for (kind, dialect, caveat), places in caveats.items():
+            lines.append(f"| {_cell(kind)} | {dialect} | {_cell(caveat)} | {', '.join(dict.fromkeys(places))} |")
+
     lines += ["", "## Every finding, by file"]
     for f in report["files"]:
         found = [i for i in items if i["file"] == f["path"]]
@@ -217,6 +238,7 @@ def to_markdown(report: dict[str, Any]) -> str:
         "## How to read this",
         "",
         "- **run-verified**: executed, and the value was right.",
+        "- **emulator-verified**: the same, on an emulator of the warehouse, which can differ from it.",
         "- **compile-verified**: dbt compiles it. The value was not checked.",
         "- **sqlglot-unverified**: only sqlglot's word for it, or a pattern match.",
         "",

@@ -95,8 +95,9 @@ def model_paths(config: ProjectConfig, names: list[str]) -> list[Path]:
 
 
 def _checks_contracts(source: str, targets: list[str]) -> bool:
-    # Every check in contract_consistency.py was established on this pair.
-    return source == "bigquery" and "duckdb" in targets
+    # Every check in contract_consistency.py was established on this pair, and what it writes
+    # has no `target.type` condition: another target would lose the decimals of a `decimal`.
+    return source == "bigquery" and set(targets) - {source} == {"duckdb"}
 
 
 def _model_sql_files(config: ProjectConfig, files: list[Path]) -> list[Path]:
@@ -231,16 +232,8 @@ def cmd_probe_types(config: ProjectConfig, target: str, dialect_input: str) -> i
         table.add_row(name, input_types[name], target_types[name], f"{input_confidence[name]} / {target_confidence[name]}")
     reporter.console.print(table)
     reporter.console.print(
-        "[dim]Note: 'float64' isn't actually probed like the other rows above — "
-        "CAST_TYPE_CANDIDATES['float64'] is the static literal 'decimal', not a "
-        "dbt.type_*() macro call, so both columns just reflect that literal back. "
-        "dbt.type_float()/dbt.type_numeric() were measured (real execution, not "
-        "compile-only) to render a *different width* per adapter (DuckDB's "
-        "type_float() is a 4-byte FLOAT; other adapters' type_float()/type_numeric() "
-        "can render an 8-byte DOUBLE or a different fixed scale) — no single one of "
-        "those macros is a safe universal choice, so float64 is deliberately routed "
-        "around probing entirely. See "
-        "constants.py's CAST_TYPE_CANDIDATES comment for the full measurement.[/dim]"
+        "[dim]Note: 'float64' isn't probed. dbt.type_float() is a 4-byte FLOAT on DuckDB, and a bare "
+        "`decimal` drops decimals there and on Snowflake, Trino and ClickHouse: these get an 8-byte double.[/dim]"
     )
     reporter.console.print(f"[bold]Cache written to:[/bold] {TYPE_MAP_CACHE_PATH}")
     return 0

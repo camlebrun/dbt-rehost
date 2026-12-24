@@ -14,8 +14,8 @@ which DuckDB itself rejects. This errs on the side of reporting.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 import sqlglot
@@ -68,6 +68,13 @@ _UNRELIABLE_NODES_BY_DIALECT: dict[str, tuple[type[exp.Expr], ...]] = {"snowflak
 
 # Read the same everywhere by sqlglot, but BigQuery alone has them.
 _BIGQUERY_ONLY = {"ERROR", "FARM_FINGERPRINT", "RANGE_BUCKET", "ST_GEOGPOINT"}
+#: Same, but they have a translation. Snowflake's emulator accepts them, Snowflake doesn't.
+_BIGQUERY_NAMES = frozenset(
+    """
+    datetime datetime_add datetime_diff datetime_sub datetime_trunc format_datetime format_time parse_datetime
+    parse_time time_add time_diff time_sub time_trunc timestamp_micros timestamp_millis unix_micros unix_millis
+    """.upper().split()
+)
 _BIGQUERY_ONLY_PREFIXES = ("AEAD.", "HLL_COUNT.", "KEYS.", "ML.", "NET.")
 
 # Dialects accepting the `expr::type` shorthand.
@@ -76,7 +83,11 @@ _DOUBLE_COLON_DIALECTS = {"clickhouse", "databricks", "duckdb", "postgres", "red
 # Keywords that can precede `(` without being a function call.
 _NOT_FUNCTIONS = {"ALL", "ANY", "EXISTS", "FILTER", "GROUP", "PRIMARY", "ROW", "SOME", "TABLE", "WINDOW"}
 _SUBSCRIPTS = {"OFFSET", "ORDINAL", "SAFE_OFFSET", "SAFE_ORDINAL"}
+_AFTER_COLUMNS = {TokenType.FROM, TokenType.R_PAREN, TokenType.UNION, TokenType.WHERE, TokenType.SEMICOLON}
 _CLOSING = {TokenType.L_PAREN: TokenType.R_PAREN, TokenType.L_BRACKET: TokenType.R_BRACKET}
+
+DIVISION, CONDITION = "/", "condition"
+_KINDS = {"::": "expr::type", DIVISION: "a / b", CONDITION: "condition in a SELECT"}
 
 NO_EQUIVALENT = "no reliable automatic equivalent, rewrite by hand"
 
@@ -115,10 +126,19 @@ class SqlDetector:
         self.foreign_string_quotes = _quotes(source_tokenizer.QUOTES) - _quotes(target_tokenizer.QUOTES)
 
     def check(self, fragment: str, name: str) -> Problem | None:
+        problem = self.problem(fragment, name)
+        node, translated = problem.node, problem.translated
+        if node is None or translated is None or node.find(exp.Anonymous) or self._only_in_source(name, node):
+            return problem
+        if self.source == "bigquery" and name.upper() in _BIGQUERY_NAMES:
+            same = translated.upper().startswith(f"{name.upper()}(")
+            return replace(problem, translated=None) if same else problem
+        return None if self._reads_the_same(fragment, name, translated) else problem
+
+    def problem(self, fragment: str, name: str) -> Problem:
+        """What to know about `fragment` to rewrite it, whether or not it needs it."""
         node = parse(fragment, self.source)
-        if (self.source, self.target) == ("bigquery", "duckdb") and isinstance(node, exp.Length):
-            return None  # the same; sqlglot only adds a branch for BYTES
-        kind = "expr::type" if name == "::" else f"{name.upper()}(...)"
+        kind = _KINDS.get(name) or f"{name.upper()}(...)"
         if node is None:
             return Problem(kind, None, None)
         if isinstance(node, exp.Cast):
@@ -132,8 +152,6 @@ class SqlDetector:
         translated = None if unreliable else generate(node, self.target)
         if self._only_in_source(name, node):
             translated = None
-        elif translated is not None and not node.find(exp.Anonymous) and self._reads_the_same(fragment, name, translated):
-            return None
         return Problem(kind, node, translated)
 
     def _only_in_source(self, name: str, node: exp.Expr) -> bool:
@@ -144,6 +162,8 @@ class SqlDetector:
             return True
         if isinstance(node, exp.Date) and node.args.get("zone"):
             return True  # `date(t, 'Europe/Paris')`
+        if isinstance(node, exp.GroupConcat) and node.find(exp.Limit):
+            return True  # `string_agg(a, ',' limit 2)`
         return isinstance(node, exp.GenerateDateArray) and self.target == "snowflake"
 
     def _reads_the_same(self, fragment: str, name: str, translated: str) -> bool:
@@ -160,10 +180,21 @@ class SqlDetector:
         return _words(fragment, self.source) <= _words(translated, self.target)
 
 
+def window_spans(tokens: list[Token], calls: Iterable[tuple[int, int, str]]) -> Iterator[tuple[int, int]]:
+    """`f(x) over (...)` as a whole, for each of these calls."""
+    closing = _matching_tokens(tokens)
+    starts = {end: start for start, end, _ in calls}
+    for i, token in enumerate(tokens[:-1]):
+        if i == 0 or token.text.upper() != "OVER" or tokens[i - 1].end + 1 not in starts:
+            continue
+        yield starts[tokens[i - 1].end + 1], tokens[closing.get(i + 1, i + 1)].end + 1
+
+
 def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tuple[int, int, str]]:
     """(start, end, function name) of every call and `::` cast."""
     function_tokens = Dialect.get_or_raise(source).parser_class.FUNC_TOKENS
     closing = _matching_tokens(tokens)
+    stars = {star.start for star, _ in star_spans(tokens)}
     for i, token in enumerate(tokens):
         previous = tokens[i - 1].token_type if i else None
         if token.token_type is TokenType.DCOLON:
@@ -183,6 +214,8 @@ def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tu
             or name.startswith(PLACEHOLDER_PREFIX)
             # `date_trunc(d, week(monday))`: a date part.
             or (name.upper() == "WEEK" and tokens[i + 2].text.upper().endswith("DAY"))
+            # `* replace (a as b)`
+            or (name.upper() == "REPLACE" and token.start in stars)
             # `as numeric(18, 3)`, `::varchar(10)`: a type, not a call.
             or previous in (TokenType.ALIAS, TokenType.DCOLON)
             # `x[OFFSET(1)]`: part of the subscript.
@@ -196,6 +229,65 @@ def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tu
         if last + 1 in closing and tokens[last + 1].token_type is TokenType.L_BRACKET:
             last = closing[last + 1]
         yield tokens[first].start, tokens[last].end + 1, text[tokens[first].start : token.end + 1]
+
+
+def division_spans(tokens: list[Token], windows: Iterable[tuple[int, int]]) -> Iterator[tuple[int, int, str]]:
+    """Every `a / b`. Of `a / b / c`, only the first: what follows divides its result."""
+    closing = _matching_tokens(tokens)
+    window_starts = {end: start for start, end in windows}
+    starts = {token.start: i for i, token in enumerate(tokens)}
+    for i, token in enumerate(tokens):
+        if token.token_type is not TokenType.SLASH or i == 0 or i + 1 >= len(tokens):
+            continue
+        window = window_starts.get(tokens[i - 1].end + 1)
+        first = starts[window] if window is not None else _operand_start(tokens, i - 1, closing)
+        if first is None or (first and tokens[first - 1].token_type is TokenType.SLASH):
+            continue
+        last = i + 1
+        if tokens[last].token_type is TokenType.DASH and last + 1 < len(tokens):
+            last += 1
+        last = closing.get(last, last)
+        while last + 1 < len(tokens):
+            if tokens[last + 1].token_type is TokenType.DOT and last + 2 < len(tokens):
+                last += 2
+            elif last + 1 in closing and tokens[last].token_type is not TokenType.R_PAREN:
+                last = closing[last + 1]
+            else:
+                break
+        yield tokens[first].start, tokens[last].end + 1, DIVISION
+
+
+def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tuple[int, int, str]]:
+    """The columns of a SELECT that are a condition: `a = b as same`, without the alias."""
+    closing = _matching_tokens(tokens)
+    for i, token in enumerate(tokens):
+        if token.token_type is not TokenType.SELECT:
+            continue
+        first = j = i + 1
+        while True:
+            at_end = j >= len(tokens) or tokens[j].token_type in _AFTER_COLUMNS
+            if at_end or tokens[j].token_type is TokenType.COMMA:
+                last = j - 1
+                if last - 2 >= first and tokens[last - 1].token_type is TokenType.ALIAS:
+                    last -= 2
+                if last > first:
+                    start, end = tokens[first].start, tokens[last].end + 1
+                    if isinstance(parse(text[start:end], source), (exp.Predicate, exp.Connector, exp.Not)):
+                        yield start, end, CONDITION
+                if at_end:
+                    break
+                first = j + 1
+            j = closing.get(j, j) + 1
+
+
+def star_spans(tokens: list[Token]) -> Iterator[tuple[Token, str]]:
+    """The EXCEPT and REPLACE of `* except (a) replace (b as c)`."""
+    closing = _matching_tokens(tokens)
+    for i, token in enumerate(tokens):
+        j = i + 1
+        while token.token_type is TokenType.STAR and j + 1 in closing and tokens[j].text.upper() in ("EXCEPT", "REPLACE"):
+            yield tokens[j], tokens[j].text.upper()
+            j = closing[j + 1] + 1
 
 
 def _quotes(quotes: list) -> set[str]:
@@ -253,7 +345,7 @@ def generate(node: exp.Expr, dialect: str) -> str | None:
         node = node.copy().transform(_count_case)
     try:
         return node.sql(dialect, unsupported_level=ErrorLevel.RAISE)
-    except SqlglotError:
+    except (SqlglotError, AttributeError, TypeError):  # sqlglot fails on `datetime(a)` for DuckDB
         return None
     finally:
         logger.setLevel(level)

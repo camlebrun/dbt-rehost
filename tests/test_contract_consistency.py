@@ -113,3 +113,15 @@ def test_text_overrides_used_instead_of_disk_content(tmp_path):
     }
     findings = cc.collect([sql], tmp_path / "macros", text_overrides=overrides)
     assert any("bare passthrough" in f.kind for f in findings)
+
+
+def test_decimal_for_another_target_is_not_a_decimal_contract():
+    from dbt_portable.cli import _checks_contracts
+    from dbt_portable.contract_consistency import DECIMAL_TYPE_MENTIONED_PATTERN as bare
+
+    assert bare.search("data_type: decimal") and bare.search("data_type: numeric  # exact")
+    assert bare.search("data_type: \"{{ 'decimal' if target.type == 'duckdb' else 'numeric' }}\"")
+    postgres_only = "{{ 'DOUBLE' if target.type == 'duckdb' else 'decimal' if target.type == 'postgres' else 'float64' }}"
+    assert not bare.search(f'data_type: "{postgres_only}"')
+    # What the check writes has no `target.type` condition.
+    assert _checks_contracts("bigquery", ["duckdb"]) and not _checks_contracts("bigquery", ["duckdb", "trino"])

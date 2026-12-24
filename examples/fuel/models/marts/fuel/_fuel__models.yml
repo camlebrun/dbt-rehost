@@ -1,0 +1,55 @@
+version: 2
+
+models:
+  - name: dim_stations
+    description: One row per station. Its columns and types are a contract.
+    config:
+      # On ClickHouse a contract tells Nullable(String) from String: it can't be the same.
+      contract:
+        enforced: "{{ (target.type != 'clickhouse') | as_bool }}"
+    columns:
+      - name: station_id
+        data_type: int64
+        data_tests: [unique, not_null]
+      - name: station_name
+        data_type: string
+      - name: city
+        data_type: string
+      - name: department
+        data_type: string
+      - name: latitude
+        data_type: float64
+      - name: service_count
+        data_type: int64
+      - name: has_car_wash
+        data_type: bool
+      - name: fuels
+        data_type: string
+      - name: first_price_date
+        data_type: date
+      - name: last_updated_at
+        data_type: timestamp
+  - name: fct_daily_prices
+    description: One row per station, fuel and day. Incremental on the day.
+    columns:
+      - name: daily_price_id
+        data_tests: [unique, not_null]
+      - name: price_eur
+        data_tests:
+          - accepted_range:
+              arguments: {min_value: 0.5, max_value: 2.5}
+  - name: fct_app_sessions
+    description: One row per session, with its day in Paris.
+    columns:
+      - name: session_id
+        data_tests: [unique, not_null]
+  - name: mart_weekly_fuel_prices
+    description: Prices per fuel and week, weeks starting on Monday.
+    columns:
+      - name: weekly_id
+        data_tests: [unique, not_null]
+  - name: mart_monthly_station_ranking
+    description: Stations ranked by average price, per month and fuel.
+    columns:
+      - name: ranking_id
+        data_tests: [unique, not_null]

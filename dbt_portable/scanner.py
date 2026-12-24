@@ -163,6 +163,7 @@ class Scanner:
                 confidence=match.confidence,
                 rule=name,
                 dialects=match.dialects,
+                evidence=match.evidence,
                 column=match.start - (text.rfind("\n", 0, match.start) + 1) + 1 if match.start >= 0 else 0,
                 end_line=match.line + match.snippet.rstrip("\n").count("\n"),
             )

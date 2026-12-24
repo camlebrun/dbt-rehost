@@ -1,0 +1,1591 @@
+{
+ "engine": "BigQuery",
+ "date": "2026-12-24",
+ "cases": {
+  "round(safe_divide(x, m), 2)": [
+   5.13,
+   -1.57,
+   null,
+   null,
+   1.43,
+   0.13
+  ],
+  "round(safe_divide(n, m), 2)": [
+   3.5,
+   -3.5,
+   null,
+   null,
+   0.6,
+   2.5
+  ],
+  "safe_cast(q as int64)": [
+   12,
+   null,
+   null,
+   null,
+   5,
+   null
+  ],
+  "safe_cast(q as float64)": [
+   12,
+   null,
+   null,
+   null,
+   5,
+   null
+  ],
+  "safe_cast(q as date)": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   "date 2024-01-31"
+  ],
+  "safe_cast(q as numeric)": [
+   12,
+   null,
+   null,
+   null,
+   5,
+   null
+  ],
+  "cast(n as string)": [
+   "7",
+   "-7",
+   "0",
+   null,
+   "3",
+   "10"
+  ],
+  "cast(d as string)": [
+   "2024-02-29",
+   "2024-03-31",
+   "2024-12-30",
+   null,
+   "2024-12-31",
+   "2023-01-01"
+  ],
+  "cast(b as string)": [
+   "true",
+   "false",
+   null,
+   null,
+   "true",
+   "false"
+  ],
+  "cast(n as float64)": [
+   7,
+   -7,
+   0,
+   null,
+   3,
+   10
+  ],
+  "cast('43.30551' as float64)": [
+   43.30551,
+   43.30551,
+   43.30551,
+   43.30551,
+   43.30551,
+   43.30551
+  ],
+  "cast(n as numeric)": [
+   7,
+   -7,
+   0,
+   null,
+   3,
+   10
+  ],
+  "cast(ymd as int64)": [
+   20240229,
+   20240331,
+   20241230,
+   null,
+   19991231,
+   20000101
+  ],
+  "cast(t as date)": [
+   "date 2024-02-29",
+   "date 2024-03-31",
+   "date 2024-12-30",
+   null,
+   "date 2024-12-31",
+   "date 2023-01-01"
+  ],
+  "cast(d as timestamp)": [
+   "timestamp 2024-02-29T00:00:00",
+   "timestamp 2024-03-31T00:00:00",
+   "timestamp 2024-12-30T00:00:00",
+   null,
+   "timestamp 2024-12-31T00:00:00",
+   "timestamp 2023-01-01T00:00:00"
+  ],
+  "cast(n as bignumeric)": [
+   7,
+   -7,
+   0,
+   null,
+   3,
+   10
+  ],
+  "cast(t as datetime)": [
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-03-31T01:30:00",
+   "timestamp 2024-12-30T00:00:00",
+   null,
+   "timestamp 2024-12-31T12:59:59",
+   "timestamp 2023-01-01T00:00:00"
+  ],
+  "cast(moment as datetime)": [
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15",
+   null,
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15"
+  ],
+  "cast(t as time)": [
+   "time datetime.time(23, 30, 15)",
+   "time datetime.time(1, 30)",
+   "time datetime.time(0, 0)",
+   null,
+   "time datetime.time(12, 59, 59)",
+   "time datetime.time(0, 0)"
+  ],
+  "safe_cast(q as datetime)": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   "timestamp 2024-01-31T00:00:00"
+  ],
+  "safe_cast(q as time)": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "safe_cast(q as timestamp)": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   "timestamp 2024-01-31T00:00:00"
+  ],
+  "to_hex(cast(s as bytes))": [
+   "48656c6c6f20576f726c64",
+   "c38974c3a9206e6f203132",
+   "",
+   null,
+   "612e622d635f64",
+   "4f274e65696c2037"
+  ],
+  "to_base64(cast(s as bytes))": [
+   "SGVsbG8gV29ybGQ=",
+   "w4l0w6kgbm8gMTI=",
+   "",
+   null,
+   "YS5iLWNfZA==",
+   "TydOZWlsIDc="
+  ],
+  "n = 7": [
+   true,
+   false,
+   false,
+   null,
+   false,
+   false
+  ],
+  "n != 7": [
+   false,
+   true,
+   true,
+   null,
+   true,
+   true
+  ],
+  "n > m": [
+   true,
+   false,
+   false,
+   null,
+   false,
+   true
+  ],
+  "n >= m": [
+   true,
+   false,
+   true,
+   null,
+   false,
+   true
+  ],
+  "n < m": [
+   false,
+   true,
+   false,
+   null,
+   true,
+   false
+  ],
+  "n <= m": [
+   false,
+   true,
+   true,
+   null,
+   true,
+   false
+  ],
+  "n in (7, 10)": [
+   true,
+   false,
+   false,
+   null,
+   false,
+   true
+  ],
+  "n not in (7, 10)": [
+   false,
+   true,
+   true,
+   null,
+   true,
+   false
+  ],
+  "extract(dayofweek from d) in (1, 7)": [
+   false,
+   true,
+   false,
+   null,
+   false,
+   true
+  ],
+  "n between 1 and 8": [
+   true,
+   false,
+   false,
+   null,
+   true,
+   false
+  ],
+  "s is null": [
+   false,
+   false,
+   false,
+   true,
+   false,
+   false
+  ],
+  "s is not null": [
+   true,
+   true,
+   true,
+   false,
+   true,
+   true
+  ],
+  "s like 'H%'": [
+   true,
+   false,
+   false,
+   null,
+   false,
+   false
+  ],
+  "b and n > 1": [
+   true,
+   false,
+   false,
+   null,
+   true,
+   false
+  ],
+  "b or n > 1": [
+   true,
+   false,
+   null,
+   null,
+   true,
+   true
+  ],
+  "not b": [
+   false,
+   true,
+   null,
+   null,
+   false,
+   true
+  ],
+  "n / 2": [
+   3.5,
+   -3.5,
+   0,
+   null,
+   1.5,
+   5
+  ],
+  "n / (m + 1)": [
+   2.333333333,
+   -2.333333333,
+   0,
+   null,
+   0.5,
+   2
+  ],
+  "x / 4": [
+   2.5625,
+   -0.785,
+   0,
+   null,
+   1.78125,
+   0.125
+  ],
+  "n / 2 / 5": [
+   0.7,
+   -0.7,
+   0,
+   null,
+   0.3,
+   1
+  ],
+  "if(b, n, m)": [
+   7,
+   2,
+   0,
+   null,
+   3,
+   4
+  ],
+  "ifnull(n, 0)": [
+   7,
+   -7,
+   0,
+   0,
+   3,
+   10
+  ],
+  "nullif(n, 0)": [
+   7,
+   -7,
+   null,
+   null,
+   3,
+   10
+  ],
+  "coalesce(n, 0)": [
+   7,
+   -7,
+   0,
+   0,
+   3,
+   10
+  ],
+  "safe_divide(n, m)": [
+   3.5,
+   -3.5,
+   null,
+   null,
+   0.6,
+   2.5
+  ],
+  "safe_divide(x, f)": [
+   6.833333333,
+   6.28,
+   null,
+   null,
+   2.85,
+   -0.4
+  ],
+  "round(x, 1)": [
+   10.3,
+   -3.1,
+   0,
+   null,
+   7.1,
+   0.5
+  ],
+  "round(f, 1)": [
+   1.5,
+   -0.5,
+   0,
+   null,
+   2.5,
+   -1.3
+  ],
+  "mod(n, 2)": [
+   1,
+   -1,
+   0,
+   null,
+   1,
+   0
+  ],
+  "div(n, 2)": [
+   3,
+   -3,
+   0,
+   null,
+   1,
+   5
+  ],
+  "greatest(n, m)": [
+   7,
+   2,
+   0,
+   null,
+   5,
+   10
+  ],
+  "least(n, m)": [
+   2,
+   -7,
+   0,
+   null,
+   3,
+   4
+  ],
+  "sign(n)": [
+   1,
+   -1,
+   0,
+   null,
+   1,
+   1
+  ],
+  "ceil(x)": [
+   11,
+   -3,
+   0,
+   null,
+   8,
+   1
+  ],
+  "floor(x)": [
+   10,
+   -4,
+   0,
+   null,
+   7,
+   0
+  ],
+  "trunc(x)": [
+   10,
+   -3,
+   0,
+   null,
+   7,
+   0
+  ],
+  "abs(n)": [
+   7,
+   7,
+   0,
+   null,
+   3,
+   10
+  ],
+  "concat(s, '-', p)": [
+   "Hello World-a,b,c",
+   "Été no 12-x",
+   "-",
+   null,
+   "a.b-c_d-c,,d",
+   "O'Neil 7-a"
+  ],
+  "length(s)": [
+   11,
+   9,
+   0,
+   null,
+   7,
+   8
+  ],
+  "lower(s)": [
+   "hello world",
+   "été no 12",
+   "",
+   null,
+   "a.b-c_d",
+   "o'neil 7"
+  ],
+  "upper(s)": [
+   "HELLO WORLD",
+   "ÉTÉ NO 12",
+   "",
+   null,
+   "A.B-C_D",
+   "O'NEIL 7"
+  ],
+  "trim(s)": [
+   "Hello World",
+   "Été no 12",
+   "",
+   null,
+   "a.b-c_d",
+   "O'Neil 7"
+  ],
+  "ltrim(s, 'H')": [
+   "ello World",
+   "Été no 12",
+   "",
+   null,
+   "a.b-c_d",
+   "O'Neil 7"
+  ],
+  "replace(s, 'l', 'L')": [
+   "HeLLo WorLd",
+   "Été no 12",
+   "",
+   null,
+   "a.b-c_d",
+   "O'NeiL 7"
+  ],
+  "substr(s, 2, 3)": [
+   "ell",
+   "té ",
+   "",
+   null,
+   ".b-",
+   "'Ne"
+  ],
+  "substr(s, -2)": [
+   "ld",
+   "12",
+   "",
+   null,
+   "_d",
+   " 7"
+  ],
+  "left(s, 2)": [
+   "He",
+   "Ét",
+   "",
+   null,
+   "a.",
+   "O'"
+  ],
+  "right(s, 2)": [
+   "ld",
+   "12",
+   "",
+   null,
+   "_d",
+   " 7"
+  ],
+  "lpad(s, 3, '*')": [
+   "Hel",
+   "Été",
+   "***",
+   null,
+   "a.b",
+   "O'N"
+  ],
+  "reverse(s)": [
+   "dlroW olleH",
+   "21 on étÉ",
+   "",
+   null,
+   "d_c-b.a",
+   "7 lieN'O"
+  ],
+  "repeat(s, 2)": [
+   "Hello WorldHello World",
+   "Été no 12Été no 12",
+   "",
+   null,
+   "a.b-c_da.b-c_d",
+   "O'Neil 7O'Neil 7"
+  ],
+  "initcap(s)": [
+   "Hello World",
+   "Été No 12",
+   "",
+   null,
+   "A.B-C_D",
+   "O'neil 7"
+  ],
+  "strpos(s, 'o')": [
+   5,
+   6,
+   0,
+   null,
+   0,
+   0
+  ],
+  "strpos(s, '1')": [
+   0,
+   8,
+   0,
+   null,
+   0,
+   0
+  ],
+  "starts_with(s, 'H')": [
+   true,
+   false,
+   false,
+   null,
+   false,
+   false
+  ],
+  "ends_with(s, 'd')": [
+   true,
+   false,
+   false,
+   null,
+   true,
+   false
+  ],
+  "contains_substr(s, 'WORLD')": [
+   true,
+   false,
+   false,
+   null,
+   false,
+   false
+  ],
+  "split(p, ',')[offset(0)]": [
+   "a",
+   "x",
+   "",
+   null,
+   "c",
+   "a"
+  ],
+  "split(p, ',')[safe_offset(1)]": [
+   "b",
+   null,
+   null,
+   null,
+   "",
+   null
+  ],
+  "array_length(split(p, ','))": [
+   3,
+   1,
+   1,
+   null,
+   3,
+   1
+  ],
+  "regexp_contains(s, r'o')": [
+   true,
+   true,
+   false,
+   null,
+   false,
+   false
+  ],
+  "regexp_contains(s, r'^\\w+$')": [
+   false,
+   false,
+   false,
+   null,
+   false,
+   false
+  ],
+  "regexp_extract(s, r'o (\\w)')": [
+   "W",
+   "1",
+   null,
+   null,
+   null,
+   null
+  ],
+  "regexp_extract(s, r'\\d+')": [
+   null,
+   "12",
+   null,
+   null,
+   null,
+   "7"
+  ],
+  "regexp_replace(s, r'[aeo]', '_')": [
+   "H_ll_ W_rld",
+   "Été n_ 12",
+   "",
+   null,
+   "_.b-c_d",
+   "O'N_il 7"
+  ],
+  "to_hex(md5(s))": [
+   "b10a8db164e0754105b7a99be72e3fe5",
+   "096eed6af3dbd50c51784964ea4e9cc8",
+   "d41d8cd98f00b204e9800998ecf8427e",
+   null,
+   "5869c5698a49761782832a74d47893e6",
+   "5ea68c1bcb7e231da7ff0bd8bc3e879e"
+  ],
+  "to_hex(sha256(s))": [
+   "a591a6d40bf420404a011733cfb7b190d62c65bf0bcda32b57b277d9ad9f146e",
+   "3a62b31c2f1db072be9c8fb5ab6ad04f1ec1cd3a844ec446500c389ee3013588",
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   null,
+   "15e1c26994a90ddea80243a230f5a3dbd03db962dafaf571a255a94ac0ab42ff",
+   "b7ee7b1a9bc9ab99820e1dcb5445d134cbe4dd63ec1a48910899c74edce4f9e1"
+  ],
+  "json_value(j, '$.k')": [
+   "v",
+   null,
+   null,
+   null,
+   "3",
+   "true"
+  ],
+  "json_value(j, '$.a.b')": [
+   "1",
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "json_value(j, '$.a')": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   "z"
+  ],
+  "json_extract_scalar(j, '$.k')": [
+   "v",
+   null,
+   null,
+   null,
+   "3",
+   "true"
+  ],
+  "json_query(j, '$.a')": [
+   "{\"b\":1}",
+   null,
+   null,
+   null,
+   "[1,2]",
+   "\"z\""
+  ],
+  "json_extract(j, '$.a')": [
+   "{\"b\":1}",
+   null,
+   null,
+   null,
+   "[1,2]",
+   "\"z\""
+  ],
+  "to_json_string(parse_json(j))": [
+   "{\"a\":{\"b\":1},\"k\":\"v\"}",
+   "{\"k\":null}",
+   "{}",
+   "null",
+   "{\"a\":[1,2],\"k\":3}",
+   "{\"a\":\"z\",\"k\":true}"
+  ],
+  "json_value_array(j, '$.a')": [
+   [],
+   [],
+   [],
+   [],
+   [
+    "1",
+    "2"
+   ],
+   []
+  ],
+  "split(p, ',')": [
+   [
+    "a",
+    "b",
+    "c"
+   ],
+   [
+    "x"
+   ],
+   [
+    ""
+   ],
+   [],
+   [
+    "c",
+    "",
+    "d"
+   ],
+   [
+    "a"
+   ]
+  ],
+  "array_to_string(split(p, ','), '|')": [
+   "a|b|c",
+   "x",
+   "",
+   null,
+   "c||d",
+   "a"
+  ],
+  "date_trunc(d, month)": [
+   "date 2024-02-01",
+   "date 2024-03-01",
+   "date 2024-12-01",
+   null,
+   "date 2024-12-01",
+   "date 2023-01-01"
+  ],
+  "date_trunc(d, quarter)": [
+   "date 2024-01-01",
+   "date 2024-01-01",
+   "date 2024-10-01",
+   null,
+   "date 2024-10-01",
+   "date 2023-01-01"
+  ],
+  "date_trunc(d, year)": [
+   "date 2024-01-01",
+   "date 2024-01-01",
+   "date 2024-01-01",
+   null,
+   "date 2024-01-01",
+   "date 2023-01-01"
+  ],
+  "date_trunc(d, week)": [
+   "date 2024-02-25",
+   "date 2024-03-31",
+   "date 2024-12-29",
+   null,
+   "date 2024-12-29",
+   "date 2023-01-01"
+  ],
+  "date_trunc(d, week(monday))": [
+   "date 2024-02-26",
+   "date 2024-03-25",
+   "date 2024-12-30",
+   null,
+   "date 2024-12-30",
+   "date 2022-12-26"
+  ],
+  "date_trunc(d, isoweek)": [
+   "date 2024-02-26",
+   "date 2024-03-25",
+   "date 2024-12-30",
+   null,
+   "date 2024-12-30",
+   "date 2022-12-26"
+  ],
+  "timestamp_trunc(t, day)": [
+   "timestamp 2024-02-29T00:00:00",
+   "timestamp 2024-03-31T00:00:00",
+   "timestamp 2024-12-30T00:00:00",
+   null,
+   "timestamp 2024-12-31T00:00:00",
+   "timestamp 2023-01-01T00:00:00"
+  ],
+  "timestamp_trunc(t, hour)": [
+   "timestamp 2024-02-29T23:00:00",
+   "timestamp 2024-03-31T01:00:00",
+   "timestamp 2024-12-30T00:00:00",
+   null,
+   "timestamp 2024-12-31T12:00:00",
+   "timestamp 2023-01-01T00:00:00"
+  ],
+  "timestamp_trunc(t, month)": [
+   "timestamp 2024-02-01T00:00:00",
+   "timestamp 2024-03-01T00:00:00",
+   "timestamp 2024-12-01T00:00:00",
+   null,
+   "timestamp 2024-12-01T00:00:00",
+   "timestamp 2023-01-01T00:00:00"
+  ],
+  "date_add(d, interval 1 day)": [
+   "date 2024-03-01",
+   "date 2024-04-01",
+   "date 2024-12-31",
+   null,
+   "date 2025-01-01",
+   "date 2023-01-02"
+  ],
+  "date_add(d, interval n day)": [
+   "date 2024-03-07",
+   "date 2024-03-24",
+   "date 2024-12-30",
+   null,
+   "date 2025-01-03",
+   "date 2023-01-11"
+  ],
+  "date_add(d, interval 1 week)": [
+   "date 2024-03-07",
+   "date 2024-04-07",
+   "date 2025-01-06",
+   null,
+   "date 2025-01-07",
+   "date 2023-01-08"
+  ],
+  "date_add(d, interval 1 month)": [
+   "date 2024-03-29",
+   "date 2024-04-30",
+   "date 2025-01-30",
+   null,
+   "date 2025-01-31",
+   "date 2023-02-01"
+  ],
+  "date_sub(d, interval 1 month)": [
+   "date 2024-01-29",
+   "date 2024-02-29",
+   "date 2024-11-30",
+   null,
+   "date 2024-11-30",
+   "date 2022-12-01"
+  ],
+  "date_sub(d, interval n month)": [
+   "date 2023-07-29",
+   "date 2024-10-31",
+   "date 2024-12-30",
+   null,
+   "date 2024-09-30",
+   "date 2022-03-01"
+  ],
+  "date_diff(d, d2, day)": [
+   60,
+   -1,
+   -2,
+   null,
+   365,
+   1037
+  ],
+  "date_diff(d, d2, week)": [
+   8,
+   0,
+   0,
+   null,
+   52,
+   149
+  ],
+  "date_diff(d, d2, isoweek)": [
+   9,
+   -1,
+   0,
+   null,
+   52,
+   148
+  ],
+  "date_diff(d, d2, month)": [
+   2,
+   -1,
+   -1,
+   null,
+   11,
+   35
+  ],
+  "date_diff(d, d2, year)": [
+   1,
+   0,
+   -1,
+   null,
+   0,
+   3
+  ],
+  "timestamp_add(t, interval 1 hour)": [
+   "timestamp 2024-03-01T00:30:15",
+   "timestamp 2024-03-31T02:30:00",
+   "timestamp 2024-12-30T01:00:00",
+   null,
+   "timestamp 2024-12-31T13:59:59",
+   "timestamp 2023-01-01T01:00:00"
+  ],
+  "timestamp_sub(t, interval 90 minute)": [
+   "timestamp 2024-02-29T22:00:15",
+   "timestamp 2024-03-31T00:00:00",
+   "timestamp 2024-12-29T22:30:00",
+   null,
+   "timestamp 2024-12-31T11:29:59",
+   "timestamp 2022-12-31T22:30:00"
+  ],
+  "timestamp_add(t, interval 1 day)": [
+   "timestamp 2024-03-01T23:30:15",
+   "timestamp 2024-04-01T01:30:00",
+   "timestamp 2024-12-31T00:00:00",
+   null,
+   "timestamp 2025-01-01T12:59:59",
+   "timestamp 2023-01-02T00:00:00"
+  ],
+  "timestamp_diff(t, u, second)": [
+   2715,
+   -5400,
+   1,
+   null,
+   31622399,
+   6300
+  ],
+  "timestamp_diff(t, u, minute)": [
+   45,
+   -90,
+   0,
+   null,
+   527039,
+   105
+  ],
+  "timestamp_diff(t, u, hour)": [
+   0,
+   -1,
+   0,
+   null,
+   8783,
+   1
+  ],
+  "timestamp_diff(t, u, day)": [
+   0,
+   0,
+   0,
+   null,
+   365,
+   0
+  ],
+  "last_day(d)": [
+   "date 2024-02-29",
+   "date 2024-03-31",
+   "date 2024-12-31",
+   null,
+   "date 2024-12-31",
+   "date 2023-01-31"
+  ],
+  "last_day(d, month)": [
+   "date 2024-02-29",
+   "date 2024-03-31",
+   "date 2024-12-31",
+   null,
+   "date 2024-12-31",
+   "date 2023-01-31"
+  ],
+  "extract(year from d)": [
+   2024,
+   2024,
+   2024,
+   null,
+   2024,
+   2023
+  ],
+  "extract(month from d)": [
+   2,
+   3,
+   12,
+   null,
+   12,
+   1
+  ],
+  "extract(day from d)": [
+   29,
+   31,
+   30,
+   null,
+   31,
+   1
+  ],
+  "extract(hour from t)": [
+   23,
+   1,
+   0,
+   null,
+   12,
+   0
+  ],
+  "extract(dayofweek from d)": [
+   5,
+   1,
+   2,
+   null,
+   3,
+   1
+  ],
+  "extract(dayofyear from d)": [
+   60,
+   91,
+   365,
+   null,
+   366,
+   1
+  ],
+  "extract(isoweek from d)": [
+   9,
+   13,
+   1,
+   null,
+   1,
+   52
+  ],
+  "extract(quarter from d)": [
+   1,
+   1,
+   4,
+   null,
+   4,
+   1
+  ],
+  "format_date('%Y-%m', d)": [
+   "2024-02",
+   "2024-03",
+   "2024-12",
+   null,
+   "2024-12",
+   "2023-01"
+  ],
+  "format_date('%Y%m%d', d)": [
+   "20240229",
+   "20240331",
+   "20241230",
+   null,
+   "20241231",
+   "20230101"
+  ],
+  "format_date('%b %d', d)": [
+   "Feb 29",
+   "Mar 31",
+   "Dec 30",
+   null,
+   "Dec 31",
+   "Jan 01"
+  ],
+  "format_timestamp('%Y-%m-%d %H:%M:%S', t)": [
+   "2024-02-29 23:30:15",
+   "2024-03-31 01:30:00",
+   "2024-12-30 00:00:00",
+   null,
+   "2024-12-31 12:59:59",
+   "2023-01-01 00:00:00"
+  ],
+  "parse_date('%Y%m%d', ymd)": [
+   "date 2024-02-29",
+   "date 2024-03-31",
+   "date 2024-12-30",
+   null,
+   "date 1999-12-31",
+   "date 2000-01-01"
+  ],
+  "parse_timestamp('%Y%m%d', ymd)": [
+   "timestamp 2024-02-29T00:00:00",
+   "timestamp 2024-03-31T00:00:00",
+   "timestamp 2024-12-30T00:00:00",
+   null,
+   "timestamp 1999-12-31T00:00:00",
+   "timestamp 2000-01-01T00:00:00"
+  ],
+  "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": [
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15",
+   null,
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15"
+  ],
+  "format_timestamp('%H:%M', t)": [
+   "23:30",
+   "01:30",
+   "00:00",
+   null,
+   "12:59",
+   "00:00"
+  ],
+  "timestamp_add(t, interval 30 minute)": [
+   "timestamp 2024-03-01T00:00:15",
+   "timestamp 2024-03-31T02:00:00",
+   "timestamp 2024-12-30T00:30:00",
+   null,
+   "timestamp 2024-12-31T13:29:59",
+   "timestamp 2023-01-01T00:30:00"
+  ],
+  "date_add(d, interval 6 day)": [
+   "date 2024-03-06",
+   "date 2024-04-06",
+   "date 2025-01-05",
+   null,
+   "date 2025-01-06",
+   "date 2023-01-07"
+  ],
+  "date(t)": [
+   "date 2024-02-29",
+   "date 2024-03-31",
+   "date 2024-12-30",
+   null,
+   "date 2024-12-31",
+   "date 2023-01-01"
+  ],
+  "date(t, 'Europe/Paris')": [
+   "date 2024-03-01",
+   "date 2024-03-31",
+   "date 2024-12-30",
+   null,
+   "date 2024-12-31",
+   "date 2023-01-01"
+  ],
+  "unix_seconds(t)": [
+   1709249415,
+   1711848600,
+   1735516800,
+   null,
+   1735649999,
+   1672531200
+  ],
+  "unix_millis(t)": [
+   1709249415000,
+   1711848600000,
+   1735516800000,
+   null,
+   1735649999000,
+   1672531200000
+  ],
+  "timestamp_millis(e)": [
+   "timestamp 1970-01-20T18:47:29.415000",
+   "timestamp 1970-01-01T00:00:00",
+   "timestamp 1970-01-01T00:01:26.400000",
+   null,
+   "timestamp 1970-01-11T22:58:04.799000",
+   "timestamp 1970-01-01T00:00:00.001000"
+  ],
+  "extract(minute from t)": [
+   30,
+   30,
+   0,
+   null,
+   59,
+   0
+  ],
+  "extract(date from t)": [
+   "date 2024-02-29",
+   "date 2024-03-31",
+   "date 2024-12-30",
+   null,
+   "date 2024-12-31",
+   "date 2023-01-01"
+  ],
+  "datetime(t)": [
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-03-31T01:30:00",
+   "timestamp 2024-12-30T00:00:00",
+   null,
+   "timestamp 2024-12-31T12:59:59",
+   "timestamp 2023-01-01T00:00:00"
+  ],
+  "datetime(t, 'Europe/Paris')": [
+   "timestamp 2024-03-01T00:30:15",
+   "timestamp 2024-03-31T03:30:00",
+   "timestamp 2024-12-30T01:00:00",
+   null,
+   "timestamp 2024-12-31T13:59:59",
+   "timestamp 2023-01-01T01:00:00"
+  ],
+  "time(t)": [
+   "time datetime.time(23, 30, 15)",
+   "time datetime.time(1, 30)",
+   "time datetime.time(0, 0)",
+   null,
+   "time datetime.time(12, 59, 59)",
+   "time datetime.time(0, 0)"
+  ],
+  "datetime_trunc(cast(t as datetime), hour)": [
+   "timestamp 2024-02-29T23:00:00",
+   "timestamp 2024-03-31T01:00:00",
+   "timestamp 2024-12-30T00:00:00",
+   null,
+   "timestamp 2024-12-31T12:00:00",
+   "timestamp 2023-01-01T00:00:00"
+  ],
+  "datetime_trunc(cast(t as datetime), month)": [
+   "timestamp 2024-02-01T00:00:00",
+   "timestamp 2024-03-01T00:00:00",
+   "timestamp 2024-12-01T00:00:00",
+   null,
+   "timestamp 2024-12-01T00:00:00",
+   "timestamp 2023-01-01T00:00:00"
+  ],
+  "datetime_add(cast(t as datetime), interval 1 day)": [
+   "timestamp 2024-03-01T23:30:15",
+   "timestamp 2024-04-01T01:30:00",
+   "timestamp 2024-12-31T00:00:00",
+   null,
+   "timestamp 2025-01-01T12:59:59",
+   "timestamp 2023-01-02T00:00:00"
+  ],
+  "datetime_sub(cast(t as datetime), interval 90 minute)": [
+   "timestamp 2024-02-29T22:00:15",
+   "timestamp 2024-03-31T00:00:00",
+   "timestamp 2024-12-29T22:30:00",
+   null,
+   "timestamp 2024-12-31T11:29:59",
+   "timestamp 2022-12-31T22:30:00"
+  ],
+  "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": [
+   1,
+   -2,
+   1,
+   null,
+   8783,
+   2
+  ],
+  "datetime_diff(cast(t as datetime), cast(u as datetime), day)": [
+   0,
+   0,
+   1,
+   null,
+   366,
+   1
+  ],
+  "time_trunc(cast(t as time), hour)": [
+   "time datetime.time(23, 0)",
+   "time datetime.time(1, 0)",
+   "time datetime.time(0, 0)",
+   null,
+   "time datetime.time(12, 0)",
+   "time datetime.time(0, 0)"
+  ],
+  "time_add(cast(t as time), interval 1 hour)": [
+   "time datetime.time(0, 30, 15)",
+   "time datetime.time(2, 30)",
+   "time datetime.time(1, 0)",
+   null,
+   "time datetime.time(13, 59, 59)",
+   "time datetime.time(1, 0)"
+  ],
+  "time_diff(cast(t as time), cast(u as time), minute)": [
+   45,
+   -90,
+   -1439,
+   null,
+   -1,
+   -1335
+  ],
+  "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": [
+   "2024-02-29 23:30",
+   "2024-03-31 01:30",
+   "2024-12-30 00:00",
+   null,
+   "2024-12-31 12:59",
+   "2023-01-01 00:00"
+  ],
+  "format_time('%H:%M', cast(t as time))": [
+   "23:30",
+   "01:30",
+   "00:00",
+   null,
+   "12:59",
+   "00:00"
+  ],
+  "parse_datetime('%Y-%m-%d %H:%M:%S', moment)": [
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15",
+   null,
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 2024-02-29T23:30:15"
+  ],
+  "parse_time('%H:%M:%S', substr(moment, 12))": [
+   "time datetime.time(23, 30, 15)",
+   "time datetime.time(23, 30, 15)",
+   "time datetime.time(23, 30, 15)",
+   null,
+   "time datetime.time(23, 30, 15)",
+   "time datetime.time(23, 30, 15)"
+  ],
+  "timestamp_seconds(e)": [
+   "timestamp 2024-02-29T23:30:15",
+   "timestamp 1970-01-01T00:00:00",
+   "timestamp 1970-01-02T00:00:00",
+   null,
+   "timestamp 1999-12-31T23:59:59",
+   "timestamp 1970-01-01T00:00:01"
+  ],
+  "row_number() over (partition by g order by id)": [
+   1,
+   2,
+   1,
+   1,
+   3,
+   2
+  ],
+  "lag(n) over (order by id)": [
+   null,
+   7,
+   -7,
+   0,
+   null,
+   3
+  ],
+  "rank() over (order by g)": [
+   1,
+   1,
+   4,
+   6,
+   1,
+   4
+  ],
+  "avg(x) over (order by id rows between 2 preceding and current row)": [
+   10.25,
+   3.555,
+   2.37,
+   -1.57,
+   3.5625,
+   3.8125
+  ],
+  "sum(n) over (partition by g order by id)": [
+   7,
+   0,
+   0,
+   null,
+   3,
+   10
+  ],
+  "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": [
+   7,
+   -7,
+   0,
+   0,
+   3,
+   10
+  ],
+  "cast(f as int64)": [
+   2,
+   -1,
+   0,
+   null,
+   3,
+   -1
+  ],
+  "safe_cast(concat(cast(id as string), '.5') as int64)": [
+   null,
+   null,
+   null,
+   null,
+   null,
+   null
+  ],
+  "cast(x as int64)": [
+   10,
+   -3,
+   0,
+   null,
+   7,
+   1
+  ],
+  "cast(timestamp '1969-12-28 00:00:00' as date)": [
+   "date 1969-12-28",
+   "date 1969-12-28",
+   "date 1969-12-28",
+   "date 1969-12-28",
+   "date 1969-12-28",
+   "date 1969-12-28"
+  ],
+  "countif(b)": [
+   2,
+   0,
+   0
+  ],
+  "logical_or(b)": [
+   true,
+   false,
+   null
+  ],
+  "logical_and(b)": [
+   false,
+   false,
+   null
+  ],
+  "any_value(g)": [
+   1,
+   2,
+   3
+  ],
+  "string_agg(s, '|' order by id)": [
+   "Hello World|Été no 12|a.b-c_d",
+   "|O'Neil 7",
+   null
+  ],
+  "string_agg(s, '|' order by id desc)": [
+   "a.b-c_d|Été no 12|Hello World",
+   "O'Neil 7|",
+   null
+  ],
+  "string_agg(label)": [
+   "same,same,same",
+   "same,same",
+   null
+  ],
+  "count(distinct m)": [
+   2,
+   2,
+   0
+  ],
+  "approx_count_distinct(m)": [
+   2,
+   2,
+   0
+  ],
+  "sum(n)": [
+   3,
+   10,
+   null
+  ],
+  "sum(x)": [
+   14.235,
+   0.5,
+   null
+  ],
+  "avg(x)": [
+   4.745,
+   0.25,
+   null
+  ],
+  "max(t)": [
+   "timestamp 2024-12-31T12:59:59",
+   "timestamp 2024-12-30T00:00:00",
+   null
+  ],
+  "stddev_samp(f)": [
+   1.527525232,
+   0.883883476,
+   null
+  ],
+  "avg(n)": [
+   1,
+   5,
+   null
+  ],
+  "approx_quantiles(n, 2)[offset(1)]": [
+   3,
+   0,
+   null
+  ],
+  "approx_quantiles(id, 4)[offset(1)]": [
+   1,
+   3,
+   4
+  ],
+  "approx_quantiles(n, 10)[offset(9)]": [
+   7,
+   10,
+   null
+  ],
+  "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]": [
+   "a.b-c_d",
+   "O'Neil 7",
+   null
+  ],
+  "max(d)": [
+   "date 2024-12-31",
+   "date 2024-12-30",
+   null
+  ],
+  "array_agg(s ignore nulls order by id)": [
+   [
+    "Hello World",
+    "Été no 12",
+    "a.b-c_d"
+   ],
+   [
+    "",
+    "O'Neil 7"
+   ],
+   []
+  ]
+ }
+}

@@ -1,0 +1,6431 @@
+{
+ "clickhouse": {
+  "date": "2026-12-24",
+  "emulator": false,
+  "engine": "ClickHouse 25.8.33.6",
+  "functions": {
+   "Abs": {
+    "cases": {
+     "abs(n)": "abs(n)"
+    },
+    "step": "unchanged"
+   },
+   "And expression": {
+    "cases": {
+     "b and n > 1": "toBool(b AND n > 1)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "AnyValue": {
+    "cases": {
+     "any_value(g)": "any(g)"
+    },
+    "step": "sqlglot"
+   },
+   "ApproxDistinct": {
+    "cases": {
+     "approx_count_distinct(m)": "uniq(m)"
+    },
+    "step": "macro"
+   },
+   "ArraySize Split": {
+    "cases": {
+     "array_length(split(p, ','))": "if(isNull(p), NULL, length(splitByString(',', assumeNotNull(p))))"
+    },
+    "step": "native"
+   },
+   "ArrayToString expression": {
+    "failures": {
+     "macro": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `split` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST('1',",
+       "ok": false,
+       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
+      }
+     },
+     "sqlglot": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `split` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST('1',",
+       "ok": false,
+       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
+      }
+     },
+     "unchanged": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `split` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST('1',",
+       "ok": false,
+       "sql": "array_to_string(split(p, ','), '|')"
+      }
+     }
+    },
+    "step": null
+   },
+   "Avg": {
+    "cases": {
+     "avg(n)": "avg(n)",
+     "avg(x)": "avg(x)"
+    },
+    "step": "unchanged"
+   },
+   "Avg over": {
+    "cases": {
+     "avg(x) over (order by id rows between 2 preceding and current row)": "avg(x) over (order by id rows between 2 preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "Between high low": {
+    "cases": {
+     "n between 1 and 8": "toBool(n BETWEEN 1 AND 8)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Bracket ApproxQuantiles": {
+    "cases": {
+     "approx_quantiles(id, 4)[offset(1)]": "quantileExactLow(0.25)(id)",
+     "approx_quantiles(n, 10)[offset(9)]": "quantileExactLow(0.9)(n)",
+     "approx_quantiles(n, 2)[offset(1)]": "quantileExactLow(0.5)(n)"
+    },
+    "step": "native"
+   },
+   "Bracket IgnoreNulls ArrayAgg safe": {
+    "cases": {
+     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]": "argMaxIfOrNull(s, id, isNotNull(s))"
+    },
+    "step": "native"
+   },
+   "Bracket Split": {
+    "cases": {
+     "split(p, ',')[offset(0)]": "if(isNull(p), NULL, arrayElementOrNull(splitByString(',', assumeNotNull(p)), 1))"
+    },
+    "step": "native"
+   },
+   "Bracket Split safe": {
+    "cases": {
+     "split(p, ',')[safe_offset(1)]": "if(isNull(p), NULL, arrayElementOrNull(splitByString(',', assumeNotNull(p)), 2))"
+    },
+    "step": "native"
+   },
+   "Cast BIGNUMERIC": {
+    "failures": {
+     "unchanged": {
+      "cast(n as bignumeric)": {
+       "got": "error: Received ClickHouse exception, code: 50, server response: Code: 50. DB::Exception: Unknown data type family: bignumeric. Maybe you meant: ['NUMERIC']: In scope WITH src AS (SELECT CAST('1', 'Nullable(",
+       "ok": false,
+       "sql": "cast(n as bignumeric)"
+      }
+     }
+    },
+    "step": null
+   },
+   "Cast DATE": {
+    "cases": {
+     "cast(t as date)": "CAST(t AS Nullable(DATE))"
+    },
+    "caveat": "A date before 1970 is out of range for this target's DATE.",
+    "step": "sqlglot"
+   },
+   "Cast DATETIME": {
+    "cases": {
+     "cast(moment as datetime)": "CAST(moment AS Nullable(DateTime))",
+     "cast(t as datetime)": "CAST(t AS Nullable(DateTime))"
+    },
+    "step": "sqlglot"
+   },
+   "Cast FLOAT64": {
+    "cases": {
+     "cast('43.30551' as float64)": "CAST('43.30551' AS Nullable(Float64))",
+     "cast(n as float64)": "CAST(n AS Nullable(Float64))"
+    },
+    "step": "macro"
+   },
+   "Cast INT64": {
+    "cases": {
+     "cast(ymd as int64)": "CAST(ymd AS Nullable(Int64))"
+    },
+    "caveat": "BigQuery rounds a NUMERIC half away from zero, this target doesn't.",
+    "step": "sqlglot"
+   },
+   "Cast NUMERIC": {
+    "cases": {
+     "cast(n as numeric)": "CAST(n AS Nullable(Decimal))"
+    },
+    "step": "sqlglot"
+   },
+   "Cast STRING": {
+    "cases": {
+     "cast(b as string)": "CAST(b AS Nullable(String))",
+     "cast(d as string)": "CAST(d AS Nullable(String))",
+     "cast(n as string)": "CAST(n AS Nullable(String))"
+    },
+    "step": "sqlglot"
+   },
+   "Cast TIME": {
+    "failures": {
+     "macro": {
+      "cast(t as time)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "CAST(t AS Nullable(TIME))"
+      }
+     },
+     "sqlglot": {
+      "cast(t as time)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "CAST(t AS Nullable(TIME))"
+      }
+     },
+     "unchanged": {
+      "cast(t as time)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "cast(t as time)"
+      }
+     }
+    },
+    "step": null
+   },
+   "Cast TIMESTAMP": {
+    "cases": {
+     "cast(d as timestamp)": "CAST(d AS Nullable(DateTime))"
+    },
+    "step": "sqlglot"
+   },
+   "Ceil": {
+    "cases": {
+     "ceil(x)": "ceil(x)"
+    },
+    "step": "unchanged"
+   },
+   "Coalesce": {
+    "cases": {
+     "coalesce(n, 0)": "COALESCE(n, 0)",
+     "ifnull(n, 0)": "COALESCE(n, 0)"
+    },
+    "step": "macro"
+   },
+   "Concat safe": {
+    "cases": {
+     "concat(s, '-', p)": "concat(s, '-', p)"
+    },
+    "step": "unchanged"
+   },
+   "Contains expression": {
+    "cases": {
+     "contains_substr(s, 'WORLD')": "toBool(positionUTF8(lowerUTF8(s), lowerUTF8('WORLD')) > 0)"
+    },
+    "step": "native"
+   },
+   "Count Distinct": {
+    "cases": {
+     "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "CountIf": {
+    "cases": {
+     "countif(b)": "countIf(b)"
+    },
+    "portable": false,
+    "step": "macro"
+   },
+   "Date": {
+    "cases": {
+     "date(t)": "date(t)"
+    },
+    "step": "unchanged"
+   },
+   "Date zone": {
+    "cases": {
+     "date(t, 'Europe/Paris')": "date(t, 'Europe/Paris')"
+    },
+    "step": "unchanged"
+   },
+   "DateAdd DAY computed": {
+    "cases": {
+     "date_add(d, interval n day)": "DATE_ADD(DAY, n, d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateAdd DAY number": {
+    "cases": {
+     "date_add(d, interval 1 day)": "dateadd(\n        day,\n        1,\n        d\n        )",
+     "date_add(d, interval 6 day)": "dateadd(\n        day,\n        6,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateAdd MONTH number": {
+    "cases": {
+     "date_add(d, interval 1 month)": "dateadd(\n        month,\n        1,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateAdd WEEK number": {
+    "cases": {
+     "date_add(d, interval 1 week)": "dateadd(\n        week,\n        1,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateDiff DAY date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, day)": "datediff(\n        day,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateDiff MONTH date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, month)": "datediff(\n        month,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateDiff WEEK(MONDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, isoweek)": "intDiv(dateDiff('day', (d2 - (toDayOfWeek(d2) - 1)), (d - (toDayOfWeek(d) - 1))), 7)"
+    },
+    "step": "native"
+   },
+   "DateDiff WEEK(SUNDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, week)": "intDiv(dateDiff('day', (d2 - (toDayOfWeek(d2) % 7)), (d - (toDayOfWeek(d) % 7))), 7)"
+    },
+    "step": "native"
+   },
+   "DateDiff YEAR date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, year)": "datediff(\n        year,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateSub MONTH computed": {
+    "cases": {
+     "date_sub(d, interval n month)": "DATE_SUB(MONTH, n, d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateSub MONTH number": {
+    "cases": {
+     "date_sub(d, interval 1 month)": "dateadd(\n        month,\n        -1,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateTrunc MONTH": {
+    "cases": {
+     "date_trunc(d, month)": "dateTrunc('MONTH', d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateTrunc QUARTER": {
+    "cases": {
+     "date_trunc(d, quarter)": "dateTrunc('QUARTER', d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateTrunc WEEK(MONDAY)": {
+    "cases": {
+     "date_trunc(d, isoweek)": "(d - (toDayOfWeek(d) - 1))",
+     "date_trunc(d, week(monday))": "(d - (toDayOfWeek(d) - 1))"
+    },
+    "step": "native"
+   },
+   "DateTrunc WEEK(SUNDAY)": {
+    "cases": {
+     "date_trunc(d, week)": "(d - (toDayOfWeek(d) % 7))"
+    },
+    "step": "native"
+   },
+   "DateTrunc YEAR": {
+    "cases": {
+     "date_trunc(d, year)": "dateTrunc('YEAR', d)"
+    },
+    "step": "sqlglot"
+   },
+   "Datetime expression": {
+    "cases": {
+     "datetime(t, 'Europe/Paris')": "toDateTime64(toString(toTimeZone(t, 'Europe/Paris')), 6, 'UTC')"
+    },
+    "step": "native"
+   },
+   "DatetimeAdd DAY expression": {
+    "cases": {
+     "datetime_add(cast(t as datetime), interval 1 day)": "(CAST(t AS Nullable(DateTime)) + toIntervalDay(1))"
+    },
+    "step": "native"
+   },
+   "DatetimeDiff DAY date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), day)": "datediff(\n        day,\n        CAST(u AS Nullable(DateTime)),\n        CAST(t AS Nullable(DateTime))\n        )"
+    },
+    "step": "macro"
+   },
+   "DatetimeDiff HOUR date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": "datediff(\n        hour,\n        CAST(u AS Nullable(DateTime)),\n        CAST(t AS Nullable(DateTime))\n        )"
+    },
+    "step": "macro"
+   },
+   "DatetimeSub MINUTE expression": {
+    "cases": {
+     "datetime_sub(cast(t as datetime), interval 90 minute)": "(CAST(t AS Nullable(DateTime)) + toIntervalMinute(-90))"
+    },
+    "step": "native"
+   },
+   "DatetimeTrunc HOUR": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), hour)": "toDateTime64(dateTrunc('HOUR', CAST(t AS Nullable(DateTime))), 6, 'UTC')"
+    },
+    "step": "native"
+   },
+   "DatetimeTrunc MONTH": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), month)": "toDateTime64(dateTrunc('MONTH', CAST(t AS Nullable(DateTime))), 6, 'UTC')"
+    },
+    "step": "native"
+   },
+   "DayOfWeek": {
+    "cases": {
+     "extract(dayofweek from d)": "toDayOfWeek(d, 3)"
+    },
+    "step": "sqlglot"
+   },
+   "Div expression": {
+    "cases": {
+     "n / (m + 1)": "n / (m + 1)",
+     "n / 2": "n / 2",
+     "n / 2 / 5": "n / 2 / 5",
+     "x / 4": "x / 4"
+    },
+    "step": "unchanged"
+   },
+   "EQ expression": {
+    "cases": {
+     "n = 7": "toBool(n = 7)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "EndsWith expression": {
+    "cases": {
+     "ends_with(s, 'd')": "toBool(endsWith(s, 'd'))"
+    },
+    "step": "native"
+   },
+   "Extract DATE expression": {
+    "cases": {
+     "extract(date from t)": "toDate32(t)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract DAY expression": {
+    "cases": {
+     "extract(day from d)": "extract(day from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract DAYOFYEAR expression": {
+    "cases": {
+     "extract(dayofyear from d)": "toDayOfYear(d)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract HOUR expression": {
+    "cases": {
+     "extract(hour from t)": "extract(hour from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract ISOWEEK expression": {
+    "cases": {
+     "extract(isoweek from d)": "toISOWeek(d)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract MINUTE expression": {
+    "cases": {
+     "extract(minute from t)": "extract(minute from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract MONTH expression": {
+    "cases": {
+     "extract(month from d)": "extract(month from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract QUARTER expression": {
+    "cases": {
+     "extract(quarter from d)": "extract(quarter from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract YEAR expression": {
+    "cases": {
+     "extract(year from d)": "extract(year from d)"
+    },
+    "step": "unchanged"
+   },
+   "Floor": {
+    "cases": {
+     "floor(x)": "floor(x)"
+    },
+    "step": "unchanged"
+   },
+   "GT expression": {
+    "cases": {
+     "n > m": "toBool(n > m)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "GTE expression": {
+    "cases": {
+     "n >= m": "toBool(n >= m)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Greatest": {
+    "cases": {
+     "greatest(n, m)": "greatest(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "GroupConcat": {
+    "cases": {
+     "string_agg(label)": "if(count(label) = 0, NULL, arrayStringConcat(groupArray(label), ','))"
+    },
+    "step": "native"
+   },
+   "GroupConcat Order separator": {
+    "cases": {
+     "string_agg(s, '|' order by id desc)": "if(count(s) = 0, NULL, arrayStringConcat(arrayMap(x -> x.2, arrayReverseSort(x -> x.1, groupArrayIf((id, assumeNotNull(s)), isNotNull(s)))), '|'))",
+     "string_agg(s, '|' order by id)": "if(count(s) = 0, NULL, arrayStringConcat(arrayMap(x -> x.2, arraySort(x -> x.1, groupArrayIf((id, assumeNotNull(s)), isNotNull(s)))), '|'))"
+    },
+    "step": "native"
+   },
+   "If false true": {
+    "cases": {
+     "if(b, n, m)": "CASE WHEN b THEN n ELSE m END"
+    },
+    "step": "macro"
+   },
+   "IgnoreNulls": {
+    "cases": {
+     "array_agg(s ignore nulls order by id)": "arrayMap(x -> x.2, arraySort(x -> x.1, groupArrayIf((id, assumeNotNull(s)), isNotNull(s))))"
+    },
+    "step": "native"
+   },
+   "IgnoreNulls over": {
+    "cases": {
+     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "LAST_VALUE(n) IGNORE NULLS over (order by id rows between unbounded preceding and current row)"
+    },
+    "portable": false,
+    "step": "macro"
+   },
+   "In": {
+    "cases": {
+     "extract(dayofweek from d) in (1, 7)": "toBool(toDayOfWeek(d, 3) IN (1, 7))",
+     "n in (7, 10)": "toBool(n IN (7, 10))"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Initcap expression": {
+    "cases": {
+     "initcap(s)": "if(isNull(s), NULL, arrayStringConcat(arrayMap(w -> concat(upperUTF8(leftUTF8(w, 1)), substringUTF8(w, 2)), extractAll(lowerUTF8(assumeNotNull(s)), '[\\\\p{L}\\\\p{N}'']+|[^\\\\p{L}\\\\p{N}'']+'))))"
+    },
+    "step": "native"
+   },
+   "IntDiv expression": {
+    "cases": {
+     "div(n, 2)": "CAST(n / 2 AS Nullable(Int64))"
+    },
+    "step": "macro"
+   },
+   "Is expression": {
+    "cases": {
+     "s is null": "toBool(s IS NULL)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "JSONExtract expression": {
+    "failures": {
+     "macro": {
+      "json_extract(j, '$.a')": {
+       "got": [
+        "{\"b\":1}",
+        "",
+        "",
+        null,
+        "[1,2]",
+        "\"z\""
+       ],
+       "ok": false,
+       "sql": "JSONExtractRaw(j, 'a')"
+      },
+      "json_query(j, '$.a')": {
+       "got": [
+        "{\"b\":1}",
+        "",
+        "",
+        null,
+        "[1,2]",
+        "\"z\""
+       ],
+       "ok": false,
+       "sql": "JSONExtractRaw(j, 'a')"
+      }
+     },
+     "sqlglot": {
+      "json_extract(j, '$.a')": {
+       "got": [
+        "{\"b\":1}",
+        "",
+        "",
+        null,
+        "[1,2]",
+        "\"z\""
+       ],
+       "ok": false,
+       "sql": "JSONExtractRaw(j, 'a')"
+      },
+      "json_query(j, '$.a')": {
+       "got": [
+        "{\"b\":1}",
+        "",
+        "",
+        null,
+        "[1,2]",
+        "\"z\""
+       ],
+       "ok": false,
+       "sql": "JSONExtractRaw(j, 'a')"
+      }
+     },
+     "unchanged": {
+      "json_extract(j, '$.a')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `json_extract` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CA",
+       "ok": false,
+       "sql": "json_extract(j, '$.a')"
+      },
+      "json_query(j, '$.a')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `json_query` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "json_query(j, '$.a')"
+      }
+     }
+    },
+    "step": null
+   },
+   "JSONExtractScalar expression scalar_only": {
+    "cases": {
+     "json_extract_scalar(j, '$.k')": "if(toString(JSONType(assumeNotNull(j), 'k')) IN ('String', 'Int64', 'UInt64', 'Double', 'Bool'), JSON_VALUE(assumeNotNull(j), '$.k'), NULL)",
+     "json_value(j, '$.a')": "if(toString(JSONType(assumeNotNull(j), 'a')) IN ('String', 'Int64', 'UInt64', 'Double', 'Bool'), JSON_VALUE(assumeNotNull(j), '$.a'), NULL)",
+     "json_value(j, '$.a.b')": "if(toString(JSONType(assumeNotNull(j), 'a', 'b')) IN ('String', 'Int64', 'UInt64', 'Double', 'Bool'), JSON_VALUE(assumeNotNull(j), '$.a.b'), NULL)",
+     "json_value(j, '$.k')": "if(toString(JSONType(assumeNotNull(j), 'k')) IN ('String', 'Int64', 'UInt64', 'Double', 'Bool'), JSON_VALUE(assumeNotNull(j), '$.k'), NULL)"
+    },
+    "step": "native"
+   },
+   "JSONFormat": {
+    "failures": {
+     "macro": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `parse_json` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "JSON_FORMAT(parse_json(j))"
+      }
+     },
+     "sqlglot": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `parse_json` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "JSON_FORMAT(parse_json(j))"
+      }
+     },
+     "unchanged": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `parse_json` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "to_json_string(parse_json(j))"
+      }
+     }
+    },
+    "step": null
+   },
+   "JSONValueArray expression": {
+    "failures": {
+     "macro": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `J_S_O_N_VALUE_ARRAY` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS",
+       "ok": false,
+       "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
+      }
+     },
+     "sqlglot": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `J_S_O_N_VALUE_ARRAY` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS",
+       "ok": false,
+       "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
+      }
+     },
+     "unchanged": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `json_value_array` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id",
+       "ok": false,
+       "sql": "json_value_array(j, '$.a')"
+      }
+     }
+    },
+    "step": null
+   },
+   "LT expression": {
+    "cases": {
+     "n < m": "toBool(n < m)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "LTE expression": {
+    "cases": {
+     "n <= m": "toBool(n <= m)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Lag over": {
+    "cases": {
+     "lag(n) over (order by id)": "lag(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay": {
+    "cases": {
+     "last_day(d)": "last_day(d)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay MONTH": {
+    "cases": {
+     "last_day(d, month)": "LAST_DAY(d)"
+    },
+    "step": "sqlglot"
+   },
+   "Least": {
+    "cases": {
+     "least(n, m)": "least(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "Left expression": {
+    "cases": {
+     "left(s, 2)": "leftUTF8(s, 2)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Length": {
+    "cases": {
+     "length(s)": "lengthUTF8(s)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Like expression": {
+    "cases": {
+     "s like 'H%'": "toBool(s LIKE 'H%')"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "LogicalAnd": {
+    "cases": {
+     "logical_and(b)": "toBool(minOrNull(b))"
+    },
+    "step": "native"
+   },
+   "LogicalOr": {
+    "cases": {
+     "logical_or(b)": "toBool(maxOrNull(b))"
+    },
+    "step": "native"
+   },
+   "Lower": {
+    "cases": {
+     "lower(s)": "lowerUTF8(s)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "LowerHex": {
+    "cases": {
+     "to_hex(sha256(s))": "LOWER(HEX(SHA256(s)))"
+    },
+    "step": "macro"
+   },
+   "LowerHex bytes": {
+    "failures": {
+     "macro": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS Nullable(BINARY)))"
+      }
+     },
+     "native": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS Nullable(BINARY)))"
+      }
+     },
+     "sqlglot": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS Nullable(BINARY)))"
+      }
+     },
+     "unchanged": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: Received ClickHouse exception, code: 50, server response: Code: 50. DB::Exception: Unknown data type family: bytes. Maybe you meant: ['BYTE','BYTEA']: In scope WITH src AS (SELECT CAST('1', 'Nullable(",
+       "ok": false,
+       "sql": "to_hex(cast(s as bytes))"
+      }
+     }
+    },
+    "step": null
+   },
+   "MD5": {
+    "cases": {
+     "to_hex(md5(s))": "LOWER(HEX(MD5(s)))"
+    },
+    "step": "sqlglot"
+   },
+   "Max": {
+    "cases": {
+     "max(d)": "max(d)",
+     "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Mod expression": {
+    "cases": {
+     "mod(n, 2)": "(n % 2)"
+    },
+    "step": "macro"
+   },
+   "NEQ expression": {
+    "cases": {
+     "n != 7": "toBool(n <> 7)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Not": {
+    "cases": {
+     "n not in (7, 10)": "toBool(NOT (n IN (7, 10)))",
+     "not b": "toBool(NOT b)",
+     "s is not null": "toBool(NOT (s IS NULL))"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Nullif expression": {
+    "cases": {
+     "nullif(n, 0)": "nullif(n, 0)"
+    },
+    "step": "unchanged"
+   },
+   "Or expression": {
+    "cases": {
+     "b or n > 1": "toBool(b OR n > 1)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Pad expression fill_pattern is_left": {
+    "cases": {
+     "lpad(s, 3, '*')": "leftPadUTF8(s, 3, '*')"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "ParseDatetime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)": "parseDateTime(moment, '%Y-%m-%d %H:%i:%S')"
+    },
+    "step": "macro"
+   },
+   "ParseTime %H%M%S": {
+    "failures": {
+     "unchanged": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `parse_time` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', substr(moment, 12))"
+      }
+     }
+    },
+    "step": null
+   },
+   "Rank over": {
+    "cases": {
+     "rank() over (order by g)": "rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "RegexpExtract expression group null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'o (\\w)')": "if(match(s, 'o (\\\\w)'), extract(s, 'o (\\\\w)'), NULL)"
+    },
+    "step": "native"
+   },
+   "RegexpExtract expression null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'\\d+')": "if(match(s, '\\\\d+'), extract(s, '\\\\d+'), NULL)"
+    },
+    "step": "native"
+   },
+   "RegexpLike expression": {
+    "cases": {
+     "regexp_contains(s, r'^\\w+$')": "toBool(match(s, '^\\\\w+$'))",
+     "regexp_contains(s, r'o')": "toBool(match(s, 'o'))"
+    },
+    "step": "native"
+   },
+   "RegexpReplace expression replacement": {
+    "cases": {
+     "regexp_replace(s, r'[aeo]', '_')": "REGEXP_REPLACE(s, '[aeo]', '_')"
+    },
+    "step": "macro"
+   },
+   "Replace expression replacement": {
+    "cases": {
+     "replace(s, 'l', 'L')": "replace(s, 'l', 'L')"
+    },
+    "step": "unchanged"
+   },
+   "Reverse": {
+    "cases": {
+     "reverse(s)": "reverseUTF8(s)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Right expression": {
+    "cases": {
+     "right(s, 2)": "right(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Round decimals": {
+    "cases": {
+     "round(f, 1)": "round(if(isNull(f), NULL, toDecimal128(ifNull(f, 0), 9)), 1)",
+     "round(x, 1)": "round(if(isNull(x), NULL, toDecimal128(ifNull(x, 0), 9)), 1)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "RowNumber over": {
+    "cases": {
+     "row_number() over (partition by g order by id)": "row_number() over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "SafeDivide expression": {
+    "cases": {
+     "round(safe_divide(n, m), 2)": "round(if(isNull(CASE WHEN m <> 0 THEN n / m ELSE NULL END), NULL, toDecimal128(ifNull(CASE WHEN m <> 0 THEN n / m ELSE NULL END, 0), 9)), 2)",
+     "round(safe_divide(x, m), 2)": "round(if(isNull(CASE WHEN m <> 0 THEN x / m ELSE NULL END), NULL, toDecimal128(ifNull(CASE WHEN m <> 0 THEN x / m ELSE NULL END, 0), 9)), 2)",
+     "safe_divide(n, m)": "CASE WHEN m <> 0 THEN n / m ELSE NULL END",
+     "safe_divide(x, f)": "CASE WHEN f <> 0 THEN x / f ELSE NULL END"
+    },
+    "step": "macro"
+   },
+   "Sign": {
+    "cases": {
+     "sign(n)": "sign(n)"
+    },
+    "step": "unchanged"
+   },
+   "Split expression": {
+    "cases": {
+     "split(p, ',')": "if(isNull(p), [], splitByString(',', assumeNotNull(p)))"
+    },
+    "step": "native"
+   },
+   "StartsWith expression": {
+    "cases": {
+     "starts_with(s, 'H')": "toBool(startsWith(s, 'H'))"
+    },
+    "step": "native"
+   },
+   "StddevSamp": {
+    "cases": {
+     "stddev_samp(f)": "stddev_samp(f)"
+    },
+    "step": "unchanged"
+   },
+   "StrPosition substr": {
+    "cases": {
+     "strpos(s, '1')": "positionUTF8(s, '1')",
+     "strpos(s, 'o')": "positionUTF8(s, 'o')"
+    },
+    "step": "native"
+   },
+   "StrToDate default_year %Y%d%m": {
+    "cases": {
+     "parse_date('%Y%m%d', ymd)": "toDate(parseDateTime(ymd, '%Y%m%d', 'UTC'))"
+    },
+    "step": "native"
+   },
+   "StrToTime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": "parseDateTime(moment, '%Y-%m-%d %H:%i:%s', 'UTC')"
+    },
+    "step": "native"
+   },
+   "StrToTime default_year %Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y%m%d', ymd)": "parseDateTime(ymd, '%Y%m%d', 'UTC')"
+    },
+    "step": "native"
+   },
+   "Substring length number": {
+    "cases": {
+     "substr(s, 2, 3)": "substringUTF8(s, 2, 3)"
+    },
+    "step": "native"
+   },
+   "Substring negative": {
+    "cases": {
+     "substr(s, -2)": "SUBSTRING(s, -2)"
+    },
+    "step": "sqlglot"
+   },
+   "Sum": {
+    "cases": {
+     "sum(n)": "sum(n)",
+     "sum(x)": "sum(x)"
+    },
+    "step": "unchanged"
+   },
+   "Sum over": {
+    "cases": {
+     "sum(n) over (partition by g order by id)": "sum(n) over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "TimeAdd HOUR expression": {
+    "failures": {
+     "unchanged": {
+      "time_add(cast(t as time), interval 1 hour)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "time_add(cast(t as time), interval 1 hour)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeDiff MINUTE expression": {
+    "failures": {
+     "unchanged": {
+      "time_diff(cast(t as time), cast(u as time), minute)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "time_diff(cast(t as time), cast(u as time), minute)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeToStr %H%M": {
+    "cases": {
+     "format_timestamp('%H:%M', t)": "formatDateTime(t, '%H:%i')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S%Y%d%m": {
+    "cases": {
+     "format_timestamp('%Y-%m-%d %H:%M:%S', t)": "formatDateTime(t, '%Y-%m-%d %H:%i:%S')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%Y%d%m": {
+    "cases": {
+     "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": "formatDateTime(CAST(CAST(t AS Nullable(DateTime)) AS Nullable(DateTime)), '%Y-%m-%d %H:%i')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%d%m": {
+    "cases": {
+     "format_date('%Y%m%d', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y%m%d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%m": {
+    "cases": {
+     "format_date('%Y-%m', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y-%m')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %b%d": {
+    "cases": {
+     "format_date('%b %d', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%b %d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr time %H%M": {
+    "failures": {
+     "macro": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "formatDateTime(CAST(cast(t as time) AS Nullable(TIME)), '%H:%i')"
+      }
+     },
+     "sqlglot": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "formatDateTime(CAST(cast(t as time) AS Nullable(TIME)), '%H:%i')"
+      }
+     },
+     "unchanged": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "format_time('%H:%M', cast(t as time))"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeTrunc HOUR": {
+    "failures": {
+     "unchanged": {
+      "time_trunc(cast(t as time), hour)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "time_trunc(cast(t as time), hour)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimestampAdd DAY number": {
+    "cases": {
+     "timestamp_add(t, interval 1 day)": "TIMESTAMP_ADD(DAY, '1', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd HOUR number": {
+    "cases": {
+     "timestamp_add(t, interval 1 hour)": "TIMESTAMP_ADD(HOUR, '1', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd MINUTE number": {
+    "cases": {
+     "timestamp_add(t, interval 30 minute)": "TIMESTAMP_ADD(MINUTE, '30', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff DAY boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, day)": "age('day', u, t)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff HOUR boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, hour)": "age('hour', u, t)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff MINUTE boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, minute)": "age('minute', u, t)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff SECOND boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, second)": "age('second', u, t)"
+    },
+    "step": "native"
+   },
+   "TimestampSub MINUTE number": {
+    "cases": {
+     "timestamp_sub(t, interval 90 minute)": "TIMESTAMP_SUB(MINUTE, '90', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc DAY": {
+    "cases": {
+     "timestamp_trunc(t, day)": "dateTrunc('DAY', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc HOUR": {
+    "cases": {
+     "timestamp_trunc(t, hour)": "dateTrunc('HOUR', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc MONTH": {
+    "cases": {
+     "timestamp_trunc(t, month)": "toDateTime64(dateTrunc('MONTH', t), 6, 'UTC')"
+    },
+    "step": "native"
+   },
+   "ToBase64 bytes": {
+    "failures": {
+     "macro": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS Nullable(BINARY)))"
+      }
+     },
+     "native": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS Nullable(BINARY)))"
+      }
+     },
+     "sqlglot": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: Received ClickHouse exception, code: 42, server response: Code: 42. DB::Exception: FixedString data type family must have exactly one argument - size in bytes: In scope WITH src AS (SELECT CAST('1', '",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS Nullable(BINARY)))"
+      }
+     },
+     "unchanged": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: Received ClickHouse exception, code: 50, server response: Code: 50. DB::Exception: Unknown data type family: bytes. Maybe you meant: ['BYTE','BYTEA']: In scope WITH src AS (SELECT CAST('1', 'Nullable(",
+       "ok": false,
+       "sql": "to_base64(cast(s as bytes))"
+      }
+     }
+    },
+    "step": null
+   },
+   "Trim": {
+    "cases": {
+     "trim(s)": "trim(s)"
+    },
+    "step": "unchanged"
+   },
+   "Trim expression leading": {
+    "cases": {
+     "ltrim(s, 'H')": "TRIM(LEADING 'H' FROM s)"
+    },
+    "step": "macro"
+   },
+   "Trunc": {
+    "cases": {
+     "trunc(x)": "trunc(x)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe DATE": {
+    "cases": {
+     "safe_cast(q as date)": "CAST(q AS Nullable(DATE))"
+    },
+    "step": "sqlglot"
+   },
+   "TryCast safe DATETIME": {
+    "cases": {
+     "safe_cast(q as datetime)": "CAST(q AS Nullable(DateTime))"
+    },
+    "step": "sqlglot"
+   },
+   "TryCast safe FLOAT64": {
+    "cases": {
+     "safe_cast(q as float64)": "toFloat64OrNull(trim(toString(q)))"
+    },
+    "step": "native"
+   },
+   "TryCast safe INT64": {
+    "cases": {
+     "safe_cast(q as int64)": "toInt64OrNull(trim(toString(q)))"
+    },
+    "step": "native"
+   },
+   "TryCast safe NUMERIC": {
+    "cases": {
+     "safe_cast(q as numeric)": "toDecimal128OrNull(trim(toString(q)), 6)"
+    },
+    "step": "native"
+   },
+   "TryCast safe TIME": {
+    "failures": {
+     "sqlglot": {
+      "safe_cast(q as time)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "CAST(q AS Nullable(TIME))"
+      }
+     },
+     "unchanged": {
+      "safe_cast(q as time)": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `safe_cast` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST(",
+       "ok": false,
+       "sql": "safe_cast(q as time)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TryCast safe TIMESTAMP": {
+    "cases": {
+     "safe_cast(q as timestamp)": "CAST(q AS Nullable(DateTime))"
+    },
+    "step": "sqlglot"
+   },
+   "TsOrDsToDatetime": {
+    "cases": {
+     "datetime(t)": "CAST(t AS Nullable(DateTime))"
+    },
+    "step": "macro"
+   },
+   "TsOrDsToTime": {
+    "failures": {
+     "macro": {
+      "time(t)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "CAST(t AS Nullable(TIME))"
+      }
+     },
+     "sqlglot": {
+      "time(t)": {
+       "got": "error: Received ClickHouse exception, code: 44, server response: Code: 44. DB::Exception: Cannot create column with type 'Time' because Time type is not allowed. Set setting enable_time_time64_type = 1 in or",
+       "ok": false,
+       "sql": "CAST(t AS Nullable(TIME))"
+      }
+     },
+     "unchanged": {
+      "time(t)": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `time` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST('1', ",
+       "ok": false,
+       "sql": "time(t)"
+      }
+     }
+    },
+    "step": null
+   },
+   "UnixMillis": {
+    "cases": {
+     "unix_millis(t)": "toUnixTimestamp64Milli(toDateTime64(t, 3, 'UTC'))"
+    },
+    "step": "native"
+   },
+   "UnixSeconds": {
+    "cases": {
+     "unix_seconds(t)": "toInt64(toUnixTimestamp(t))"
+    },
+    "step": "native"
+   },
+   "UnixToTime": {
+    "cases": {
+     "timestamp_seconds(e)": "fromUnixTimestamp(CAST(e AS Nullable(Int64)))"
+    },
+    "step": "sqlglot"
+   },
+   "UnixToTime scale": {
+    "cases": {
+     "timestamp_millis(e)": "fromUnixTimestamp64Milli(CAST(e AS Nullable(Int64)))"
+    },
+    "step": "sqlglot"
+   },
+   "Upper": {
+    "cases": {
+     "upper(s)": "upperUTF8(s)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "call repeat": {
+    "cases": {
+     "repeat(s, 2)": "repeat(s, 2)"
+    },
+    "step": "unchanged"
+   }
+  }
+ },
+ "duckdb": {
+  "date": "2026-12-24",
+  "emulator": false,
+  "engine": "DuckDB 2.0.1",
+  "functions": {
+   "Abs": {
+    "cases": {
+     "abs(n)": "abs(n)"
+    },
+    "step": "unchanged"
+   },
+   "And expression": {
+    "cases": {
+     "b and n > 1": "b and n > 1"
+    },
+    "step": "unchanged"
+   },
+   "AnyValue": {
+    "cases": {
+     "any_value(g)": "any_value(g)"
+    },
+    "step": "unchanged"
+   },
+   "ApproxDistinct": {
+    "cases": {
+     "approx_count_distinct(m)": "approx_count_distinct(m)"
+    },
+    "step": "unchanged"
+   },
+   "ArraySize Split": {
+    "cases": {
+     "array_length(split(p, ','))": "ARRAY_LENGTH(STR_SPLIT(p, ','))"
+    },
+    "step": "macro"
+   },
+   "ArrayToString expression": {
+    "cases": {
+     "array_to_string(split(p, ','), '|')": "ARRAY_TO_STRING(STR_SPLIT(p, ','), '|')"
+    },
+    "step": "macro"
+   },
+   "Avg": {
+    "cases": {
+     "avg(n)": "avg(n)",
+     "avg(x)": "avg(x)"
+    },
+    "step": "unchanged"
+   },
+   "Avg over": {
+    "cases": {
+     "avg(x) over (order by id rows between 2 preceding and current row)": "avg(x) over (order by id rows between 2 preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "Between high low": {
+    "cases": {
+     "n between 1 and 8": "n between 1 and 8"
+    },
+    "step": "unchanged"
+   },
+   "Bracket ApproxQuantiles": {
+    "cases": {
+     "approx_quantiles(id, 4)[offset(1)]": "QUANTILE_DISC(id, 0.25)",
+     "approx_quantiles(n, 10)[offset(9)]": "QUANTILE_DISC(n, 0.9)",
+     "approx_quantiles(n, 2)[offset(1)]": "QUANTILE_DISC(n, 0.5)"
+    },
+    "step": "native"
+   },
+   "Bracket IgnoreNulls ArrayAgg safe": {
+    "cases": {
+     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]": "(ARRAY_AGG(s ORDER BY id DESC NULLS LAST) FILTER (WHERE s IS NOT NULL))[1]"
+    },
+    "step": "native"
+   },
+   "Bracket Split": {
+    "cases": {
+     "split(p, ',')[offset(0)]": "STR_SPLIT(p, ',')[1]"
+    },
+    "step": "macro"
+   },
+   "Bracket Split safe": {
+    "cases": {
+     "split(p, ',')[safe_offset(1)]": "STR_SPLIT(p, ',')[2]"
+    },
+    "step": "macro"
+   },
+   "Cast BIGNUMERIC": {
+    "failures": {
+     "unchanged": {
+      "cast(n as bignumeric)": {
+       "got": "error: Catalog Error: Type with name bignumeric does not exist! Did you mean \"bignum\"? LINE 14: select id, cast(n as bignumeric) as r from src order by id ^^^^^^^^^^",
+       "ok": false,
+       "sql": "cast(n as bignumeric)"
+      }
+     }
+    },
+    "step": null
+   },
+   "Cast DATE": {
+    "cases": {
+     "cast(t as date)": "cast(t as date)"
+    },
+    "step": "unchanged"
+   },
+   "Cast DATETIME": {
+    "cases": {
+     "cast(moment as datetime)": "cast(moment as timestamp)",
+     "cast(t as datetime)": "cast(t as timestamp)"
+    },
+    "step": "macro"
+   },
+   "Cast FLOAT64": {
+    "cases": {
+     "cast('43.30551' as float64)": "CAST('43.30551' AS DOUBLE)",
+     "cast(n as float64)": "CAST(n AS DOUBLE)"
+    },
+    "step": "macro"
+   },
+   "Cast INT64": {
+    "cases": {
+     "cast(ymd as int64)": "cast(ymd as bigint)"
+    },
+    "caveat": "BigQuery rounds a FLOAT64 half away from zero, this target doesn't.",
+    "step": "macro"
+   },
+   "Cast NUMERIC": {
+    "cases": {
+     "cast(n as numeric)": "cast(n as numeric(28,6))"
+    },
+    "step": "macro"
+   },
+   "Cast STRING": {
+    "cases": {
+     "cast(b as string)": "cast(b as TEXT)",
+     "cast(d as string)": "cast(d as TEXT)",
+     "cast(n as string)": "cast(n as TEXT)"
+    },
+    "step": "macro"
+   },
+   "Cast TIME": {
+    "cases": {
+     "cast(t as time)": "cast(t as time)"
+    },
+    "step": "unchanged"
+   },
+   "Cast TIMESTAMP": {
+    "cases": {
+     "cast(d as timestamp)": "cast(d as timestamp)"
+    },
+    "step": "unchanged"
+   },
+   "Ceil": {
+    "cases": {
+     "ceil(x)": "ceil(x)"
+    },
+    "step": "unchanged"
+   },
+   "Coalesce": {
+    "cases": {
+     "coalesce(n, 0)": "COALESCE(n, 0)",
+     "ifnull(n, 0)": "COALESCE(n, 0)"
+    },
+    "step": "macro"
+   },
+   "Concat safe": {
+    "cases": {
+     "concat(s, '-', p)": "s || '-' || p"
+    },
+    "step": "macro"
+   },
+   "Contains expression": {
+    "cases": {
+     "contains_substr(s, 'WORLD')": "CONTAINS(LOWER(s), LOWER('WORLD'))"
+    },
+    "step": "macro"
+   },
+   "Count Distinct": {
+    "cases": {
+     "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "CountIf": {
+    "cases": {
+     "countif(b)": "COUNT(CASE WHEN b THEN 1 END)"
+    },
+    "step": "macro"
+   },
+   "Date": {
+    "cases": {
+     "date(t)": "date(t)"
+    },
+    "step": "unchanged"
+   },
+   "Date zone": {
+    "cases": {
+     "date(t, 'Europe/Paris')": "CAST(TO_TIMESTAMP(EPOCH(t)) AT TIME ZONE 'Europe/Paris' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd DAY computed": {
+    "cases": {
+     "date_add(d, interval n day)": "CAST(d + INTERVAL ((n)) DAY AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd DAY number": {
+    "cases": {
+     "date_add(d, interval 1 day)": "CAST(d + INTERVAL (1) DAY AS DATE)",
+     "date_add(d, interval 6 day)": "CAST(d + INTERVAL (6) DAY AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd MONTH number": {
+    "cases": {
+     "date_add(d, interval 1 month)": "CAST(d + INTERVAL (1) MONTH AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd WEEK number": {
+    "cases": {
+     "date_add(d, interval 1 week)": "CAST(d + INTERVAL (1) WEEK AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateDiff DAY date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, day)": "(date_diff('day', d2::timestamp, d::timestamp ))"
+    },
+    "step": "macro"
+   },
+   "DateDiff MONTH date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, month)": "(date_diff('month', d2::timestamp, d::timestamp ))"
+    },
+    "step": "macro"
+   },
+   "DateDiff WEEK(MONDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, isoweek)": "DATE_DIFF('WEEK', DATE_TRUNC('WEEK', d2), DATE_TRUNC('WEEK', d))"
+    },
+    "step": "sqlglot"
+   },
+   "DateDiff WEEK(SUNDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, week)": "DATE_DIFF('WEEK', DATE_TRUNC('WEEK', d2 + INTERVAL '1' DAY), DATE_TRUNC('WEEK', d + INTERVAL '1' DAY))"
+    },
+    "step": "sqlglot"
+   },
+   "DateDiff YEAR date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, year)": "(date_diff('year', d2::timestamp, d::timestamp ))"
+    },
+    "step": "macro"
+   },
+   "DateSub MONTH computed": {
+    "cases": {
+     "date_sub(d, interval n month)": "CAST(d + INTERVAL (-(n)) MONTH AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateSub MONTH number": {
+    "cases": {
+     "date_sub(d, interval 1 month)": "CAST(d + INTERVAL (-1) MONTH AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc MONTH": {
+    "cases": {
+     "date_trunc(d, month)": "CAST(DATE_TRUNC('MONTH', d) AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc QUARTER": {
+    "cases": {
+     "date_trunc(d, quarter)": "CAST(DATE_TRUNC('QUARTER', d) AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc WEEK(MONDAY)": {
+    "cases": {
+     "date_trunc(d, isoweek)": "CAST(DATE_TRUNC('WEEK', d) AS DATE)",
+     "date_trunc(d, week(monday))": "CAST(DATE_TRUNC('WEEK', d) AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc WEEK(SUNDAY)": {
+    "cases": {
+     "date_trunc(d, week)": "CAST(DATE_TRUNC('WEEK', d + INTERVAL '1' DAY) + INTERVAL '-1' DAY AS DATE)"
+    },
+    "step": "sqlglot"
+   },
+   "DateTrunc YEAR": {
+    "cases": {
+     "date_trunc(d, year)": "CAST(DATE_TRUNC('YEAR', d) AS DATE)"
+    },
+    "step": "native"
+   },
+   "Datetime expression": {
+    "cases": {
+     "datetime(t, 'Europe/Paris')": "CAST(CAST(t AS TIMESTAMPTZ) AT TIME ZONE 'Europe/Paris' AS TIMESTAMP)"
+    },
+    "step": "macro"
+   },
+   "DatetimeAdd DAY expression": {
+    "cases": {
+     "datetime_add(cast(t as datetime), interval 1 day)": "(cast(t as timestamp) + INTERVAL '1' DAY)"
+    },
+    "step": "sqlglot"
+   },
+   "DatetimeDiff DAY date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), day)": "(date_diff('day', \n    cast(u as timestamp)\n::timestamp, \n    cast(t as timestamp)\n::timestamp ))"
+    },
+    "step": "macro"
+   },
+   "DatetimeDiff HOUR date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": "(date_diff('hour', \n    cast(u as timestamp)\n::timestamp, \n    cast(t as timestamp)\n::timestamp ))"
+    },
+    "step": "macro"
+   },
+   "DatetimeSub MINUTE expression": {
+    "cases": {
+     "datetime_sub(cast(t as datetime), interval 90 minute)": "(cast(t as timestamp) - INTERVAL '90' MINUTE)"
+    },
+    "step": "sqlglot"
+   },
+   "DatetimeTrunc HOUR": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), hour)": "DATE_TRUNC('HOUR', CAST(cast(t as timestamp) AS TIMESTAMP))"
+    },
+    "step": "macro"
+   },
+   "DatetimeTrunc MONTH": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), month)": "DATE_TRUNC('MONTH', CAST(cast(t as timestamp) AS TIMESTAMP))"
+    },
+    "step": "macro"
+   },
+   "DayOfWeek": {
+    "cases": {
+     "extract(dayofweek from d)": "(DAYOFWEEK(d) + 1)"
+    },
+    "step": "macro"
+   },
+   "Div expression": {
+    "cases": {
+     "n / (m + 1)": "n / (m + 1)",
+     "n / 2": "n / 2",
+     "n / 2 / 5": "n / 2 / 5",
+     "x / 4": "x / 4"
+    },
+    "step": "unchanged"
+   },
+   "EQ expression": {
+    "cases": {
+     "n = 7": "n = 7"
+    },
+    "step": "unchanged"
+   },
+   "EndsWith expression": {
+    "cases": {
+     "ends_with(s, 'd')": "ends_with(s, 'd')"
+    },
+    "step": "unchanged"
+   },
+   "Extract DATE expression": {
+    "cases": {
+     "extract(date from t)": "CAST(t AS DATE)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract DAY expression": {
+    "cases": {
+     "extract(day from d)": "extract(day from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract DAYOFYEAR expression": {
+    "cases": {
+     "extract(dayofyear from d)": "extract(dayofyear from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract HOUR expression": {
+    "cases": {
+     "extract(hour from t)": "extract(hour from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract ISOWEEK expression": {
+    "cases": {
+     "extract(isoweek from d)": "EXTRACT(WEEK FROM d)"
+    },
+    "step": "macro"
+   },
+   "Extract MINUTE expression": {
+    "cases": {
+     "extract(minute from t)": "extract(minute from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract MONTH expression": {
+    "cases": {
+     "extract(month from d)": "extract(month from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract QUARTER expression": {
+    "cases": {
+     "extract(quarter from d)": "extract(quarter from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract YEAR expression": {
+    "cases": {
+     "extract(year from d)": "extract(year from d)"
+    },
+    "step": "unchanged"
+   },
+   "Floor": {
+    "cases": {
+     "floor(x)": "floor(x)"
+    },
+    "step": "unchanged"
+   },
+   "GT expression": {
+    "cases": {
+     "n > m": "n > m"
+    },
+    "step": "unchanged"
+   },
+   "GTE expression": {
+    "cases": {
+     "n >= m": "n >= m"
+    },
+    "step": "unchanged"
+   },
+   "Greatest": {
+    "cases": {
+     "greatest(n, m)": "CASE WHEN n IS NULL OR m IS NULL THEN NULL ELSE GREATEST(n, m) END"
+    },
+    "step": "macro"
+   },
+   "GroupConcat": {
+    "cases": {
+     "string_agg(label)": "LISTAGG(label, ',')"
+    },
+    "step": "sqlglot"
+   },
+   "GroupConcat Order separator": {
+    "cases": {
+     "string_agg(s, '|' order by id desc)": "LISTAGG(s, '|' ORDER BY id DESC)",
+     "string_agg(s, '|' order by id)": "LISTAGG(s, '|' ORDER BY id NULLS FIRST)"
+    },
+    "step": "sqlglot"
+   },
+   "If false true": {
+    "cases": {
+     "if(b, n, m)": "CASE WHEN b THEN n ELSE m END"
+    },
+    "step": "macro"
+   },
+   "IgnoreNulls": {
+    "cases": {
+     "array_agg(s ignore nulls order by id)": "ARRAY_AGG(s ORDER BY id NULLS FIRST) FILTER(WHERE s IS NOT NULL)"
+    },
+    "step": "sqlglot"
+   },
+   "IgnoreNulls over": {
+    "cases": {
+     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "In": {
+    "cases": {
+     "extract(dayofweek from d) in (1, 7)": "(DAYOFWEEK(d) + 1) IN (1, 7)",
+     "n in (7, 10)": "n IN (7, 10)"
+    },
+    "step": "macro"
+   },
+   "Initcap expression": {
+    "cases": {
+     "initcap(s)": "ARRAY_TO_STRING(LIST_TRANSFORM(REGEXP_EXTRACT_ALL(LOWER(s), '[\\p{L}\\p{N}'']+|[^\\p{L}\\p{N}'']+'), LAMBDA w : UPPER(w[1]) || w[2:]), '')"
+    },
+    "step": "native"
+   },
+   "IntDiv expression": {
+    "cases": {
+     "div(n, 2)": "(n // 2)"
+    },
+    "step": "macro"
+   },
+   "Is expression": {
+    "cases": {
+     "s is null": "s is null"
+    },
+    "step": "unchanged"
+   },
+   "JSONExtract expression": {
+    "cases": {
+     "json_extract(j, '$.a')": "(j -> '$.a')",
+     "json_query(j, '$.a')": "(j -> '$.a')"
+    },
+    "step": "macro"
+   },
+   "JSONExtractScalar expression scalar_only": {
+    "cases": {
+     "json_extract_scalar(j, '$.k')": "(JSON_VALUE(j, '$.k') ->> '$')",
+     "json_value(j, '$.a')": "(JSON_VALUE(j, '$.a') ->> '$')",
+     "json_value(j, '$.a.b')": "(JSON_VALUE(j, '$.a.b') ->> '$')",
+     "json_value(j, '$.k')": "(JSON_VALUE(j, '$.k') ->> '$')"
+    },
+    "step": "sqlglot"
+   },
+   "JSONFormat": {
+    "failures": {
+     "macro": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 14: select id, to_json_string(JSON(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "to_json_string(JSON(j))"
+      }
+     },
+     "native": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 14: select id, to_json_string(JSON(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "to_json_string(JSON(j))"
+      }
+     },
+     "sqlglot": {
+      "to_json_string(parse_json(j))": {
+       "got": [
+        "{\"a\":{\"b\":1},\"k\":\"v\"}",
+        "{\"k\":null}",
+        "{}",
+        null,
+        "{\"a\":[1,2],\"k\":3}",
+        "{\"k\":true,\"a\":\"z\"}"
+       ],
+       "ok": false,
+       "sql": "CAST(TO_JSON(JSON(j)) AS TEXT)"
+      }
+     },
+     "unchanged": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 14: select id, to_json_string(parse_json(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "to_json_string(parse_json(j))"
+      }
+     }
+    },
+    "step": null
+   },
+   "JSONValueArray expression": {
+    "failures": {
+     "macro": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 14: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "CAST(j -> '$.a' AS TEXT[])"
+      }
+     },
+     "sqlglot": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 14: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "CAST(j -> '$.a' AS TEXT[])"
+      }
+     },
+     "unchanged": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: Catalog Error: Scalar Function with name json_value_array does not exist! Did you mean \"json_value\"? LINE 14: select id, json_value_array(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "json_value_array(j, '$.a')"
+      }
+     }
+    },
+    "step": null
+   },
+   "LT expression": {
+    "cases": {
+     "n < m": "n < m"
+    },
+    "step": "unchanged"
+   },
+   "LTE expression": {
+    "cases": {
+     "n <= m": "n <= m"
+    },
+    "step": "unchanged"
+   },
+   "Lag over": {
+    "cases": {
+     "lag(n) over (order by id)": "lag(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay": {
+    "cases": {
+     "last_day(d)": "last_day(d)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay MONTH": {
+    "cases": {
+     "last_day(d, month)": "LAST_DAY(d)"
+    },
+    "step": "sqlglot"
+   },
+   "Least": {
+    "cases": {
+     "least(n, m)": "CASE WHEN n IS NULL OR m IS NULL THEN NULL ELSE LEAST(n, m) END"
+    },
+    "step": "macro"
+   },
+   "Left expression": {
+    "cases": {
+     "left(s, 2)": "left(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Length": {
+    "cases": {
+     "length(s)": "CASE TYPEOF(s) WHEN 'BLOB' THEN OCTET_LENGTH(CAST(s AS BLOB)) ELSE LENGTH(CAST(s AS TEXT)) END"
+    },
+    "step": "sqlglot"
+   },
+   "Like expression": {
+    "cases": {
+     "s like 'H%'": "s like 'H%'"
+    },
+    "step": "unchanged"
+   },
+   "LogicalAnd": {
+    "cases": {
+     "logical_and(b)": "BOOL_AND(CAST(b AS BOOLEAN))"
+    },
+    "step": "macro"
+   },
+   "LogicalOr": {
+    "cases": {
+     "logical_or(b)": "BOOL_OR(CAST(b AS BOOLEAN))"
+    },
+    "step": "sqlglot"
+   },
+   "Lower": {
+    "cases": {
+     "lower(s)": "lower(s)"
+    },
+    "step": "unchanged"
+   },
+   "LowerHex": {
+    "cases": {
+     "to_hex(sha256(s))": "LOWER(HEX(UNHEX(SHA256(s))))"
+    },
+    "step": "macro"
+   },
+   "LowerHex bytes": {
+    "failures": {
+     "macro": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BLOB))"
+      }
+     },
+     "native": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BLOB))"
+      }
+     },
+     "sqlglot": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BLOB))"
+      }
+     },
+     "unchanged": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: Catalog Error: Type with name bytes does not exist! Did you mean \"bytea\"? LINE 14: select id, to_hex(cast(s as bytes)) as r from src order by id ^^^^^",
+       "ok": false,
+       "sql": "to_hex(cast(s as bytes))"
+      }
+     }
+    },
+    "step": null
+   },
+   "MD5": {
+    "cases": {
+     "to_hex(md5(s))": "MD5(s)"
+    },
+    "step": "sqlglot"
+   },
+   "Max": {
+    "cases": {
+     "max(d)": "max(d)",
+     "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Mod expression": {
+    "cases": {
+     "mod(n, 2)": "(n % 2)"
+    },
+    "step": "macro"
+   },
+   "NEQ expression": {
+    "cases": {
+     "n != 7": "n != 7"
+    },
+    "step": "unchanged"
+   },
+   "Not": {
+    "cases": {
+     "n not in (7, 10)": "n not in (7, 10)",
+     "not b": "not b",
+     "s is not null": "s is not null"
+    },
+    "step": "unchanged"
+   },
+   "Nullif expression": {
+    "cases": {
+     "nullif(n, 0)": "nullif(n, 0)"
+    },
+    "step": "unchanged"
+   },
+   "Or expression": {
+    "cases": {
+     "b or n > 1": "b or n > 1"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression fill_pattern is_left": {
+    "cases": {
+     "lpad(s, 3, '*')": "lpad(s, 3, '*')"
+    },
+    "step": "unchanged"
+   },
+   "ParseDatetime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)": "STRPTIME('1970 ' || moment, '%Y ' || '%Y-%m-%d %H:%M:%S')"
+    },
+    "step": "macro"
+   },
+   "ParseTime %H%M%S": {
+    "cases": {
+     "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(STRPTIME(SUBSTRING(moment, 12), '%H:%M:%S') AS TIME)"
+    },
+    "step": "macro"
+   },
+   "Rank over": {
+    "cases": {
+     "rank() over (order by g)": "rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "RegexpExtract expression group null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'o (\\w)')": "ARRAY_EXTRACT(REGEXP_EXTRACT_ALL(s, 'o (\\w)', 1), 1)"
+    },
+    "step": "sqlglot"
+   },
+   "RegexpExtract expression null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'\\d+')": "ARRAY_EXTRACT(REGEXP_EXTRACT_ALL(s, '\\d+'), 1)"
+    },
+    "step": "sqlglot"
+   },
+   "RegexpLike expression": {
+    "cases": {
+     "regexp_contains(s, r'^\\w+$')": "REGEXP_MATCHES(s, '^\\w+$')",
+     "regexp_contains(s, r'o')": "REGEXP_MATCHES(s, 'o')"
+    },
+    "step": "macro"
+   },
+   "RegexpReplace expression replacement": {
+    "cases": {
+     "regexp_replace(s, r'[aeo]', '_')": "REGEXP_REPLACE(s, '[aeo]', '_', 'g')"
+    },
+    "step": "macro"
+   },
+   "Replace expression replacement": {
+    "cases": {
+     "replace(s, 'l', 'L')": "replace(s, 'l', 'L')"
+    },
+    "step": "unchanged"
+   },
+   "Reverse": {
+    "cases": {
+     "reverse(s)": "reverse(s)"
+    },
+    "step": "unchanged"
+   },
+   "Right expression": {
+    "cases": {
+     "right(s, 2)": "right(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Round decimals": {
+    "cases": {
+     "round(f, 1)": "round(f, 1)",
+     "round(x, 1)": "round(x, 1)"
+    },
+    "step": "unchanged"
+   },
+   "RowNumber over": {
+    "cases": {
+     "row_number() over (partition by g order by id)": "row_number() over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "SafeDivide expression": {
+    "cases": {
+     "round(safe_divide(n, m), 2)": "round(CASE WHEN m <> 0 THEN n / m ELSE NULL END, 2)",
+     "round(safe_divide(x, m), 2)": "round(CASE WHEN m <> 0 THEN x / m ELSE NULL END, 2)",
+     "safe_divide(n, m)": "CASE WHEN m <> 0 THEN n / m ELSE NULL END",
+     "safe_divide(x, f)": "CASE WHEN f <> 0 THEN x / f ELSE NULL END"
+    },
+    "step": "macro"
+   },
+   "Sign": {
+    "cases": {
+     "sign(n)": "sign(n)"
+    },
+    "step": "unchanged"
+   },
+   "Split expression": {
+    "cases": {
+     "split(p, ',')": "STR_SPLIT(p, ',')"
+    },
+    "step": "macro"
+   },
+   "StartsWith expression": {
+    "cases": {
+     "starts_with(s, 'H')": "starts_with(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "StddevSamp": {
+    "cases": {
+     "stddev_samp(f)": "stddev_samp(f)"
+    },
+    "step": "unchanged"
+   },
+   "StrPosition substr": {
+    "cases": {
+     "strpos(s, '1')": "strpos(s, '1')",
+     "strpos(s, 'o')": "strpos(s, 'o')"
+    },
+    "step": "unchanged"
+   },
+   "StrToDate default_year %Y%d%m": {
+    "cases": {
+     "parse_date('%Y%m%d', ymd)": "CAST(STRPTIME('1970 ' || ymd, '%Y ' || '%Y%m%d') AS DATE)"
+    },
+    "step": "macro"
+   },
+   "StrToTime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": "STRPTIME('1970 ' || moment, '%Y ' || '%Y-%m-%d %H:%M:%S')"
+    },
+    "step": "macro"
+   },
+   "StrToTime default_year %Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y%m%d', ymd)": "STRPTIME('1970 ' || ymd, '%Y ' || '%Y%m%d')"
+    },
+    "step": "macro"
+   },
+   "Substring length number": {
+    "cases": {
+     "substr(s, 2, 3)": "SUBSTRING(s, 2, 3)"
+    },
+    "step": "macro"
+   },
+   "Substring negative": {
+    "cases": {
+     "substr(s, -2)": "SUBSTRING(s, -2)"
+    },
+    "step": "macro"
+   },
+   "Sum": {
+    "cases": {
+     "sum(n)": "sum(n)",
+     "sum(x)": "sum(x)"
+    },
+    "step": "unchanged"
+   },
+   "Sum over": {
+    "cases": {
+     "sum(n) over (partition by g order by id)": "sum(n) over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "TimeAdd HOUR expression": {
+    "cases": {
+     "time_add(cast(t as time), interval 1 hour)": "(cast(t as time) + INTERVAL '1' HOUR)"
+    },
+    "step": "macro"
+   },
+   "TimeDiff MINUTE expression": {
+    "cases": {
+     "time_diff(cast(t as time), cast(u as time), minute)": "DATE_DIFF('MINUTE', CAST(cast(u as time) AS TIME), CAST(cast(t as time) AS TIME))"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M": {
+    "cases": {
+     "format_timestamp('%H:%M', t)": "STRFTIME(CAST(t AS TIMESTAMP), '%H:%M')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S%Y%d%m": {
+    "cases": {
+     "format_timestamp('%Y-%m-%d %H:%M:%S', t)": "STRFTIME(CAST(t AS TIMESTAMP), '%Y-%m-%d %H:%M:%S')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%Y%d%m": {
+    "cases": {
+     "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": "STRFTIME(CAST(cast(t as timestamp) AS TIMESTAMP), '%Y-%m-%d %H:%M')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%d%m": {
+    "cases": {
+     "format_date('%Y%m%d', d)": "STRFTIME(CAST(d AS DATE), '%Y%m%d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%m": {
+    "cases": {
+     "format_date('%Y-%m', d)": "STRFTIME(CAST(d AS DATE), '%Y-%m')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %b%d": {
+    "cases": {
+     "format_date('%b %d', d)": "STRFTIME(CAST(d AS DATE), '%b %d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr time %H%M": {
+    "failures": {
+     "macro": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: Binder Error: No function matches the given name and argument types 'strftime(TIME, STRING_LITERAL)'. You might need to add explicit type casts. Candidate functions: strftime(\"data\" DATE, format VARCH",
+       "ok": false,
+       "sql": "STRFTIME(CAST(cast(t as time) AS TIME), '%H:%M')"
+      }
+     },
+     "sqlglot": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: Binder Error: No function matches the given name and argument types 'strftime(TIME, STRING_LITERAL)'. You might need to add explicit type casts. Candidate functions: strftime(\"data\" DATE, format VARCH",
+       "ok": false,
+       "sql": "STRFTIME(CAST(cast(t as time) AS TIME), '%H:%M')"
+      }
+     },
+     "unchanged": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: Catalog Error: Scalar Function with name format_time does not exist! Did you mean \"format_type\"? LINE 14: select id, format_time('%H:%M', cast(t as time)) as r from src order... ^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "format_time('%H:%M', cast(t as time))"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeTrunc HOUR": {
+    "failures": {
+     "unchanged": {
+      "time_trunc(cast(t as time), hour)": {
+       "got": "error: Catalog Error: Scalar Function with name time_trunc does not exist! Did you mean \"time_bucket\"? LINE 14: select id, time_trunc(cast(t as time), hour) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^",
+       "ok": false,
+       "sql": "time_trunc(cast(t as time), hour)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimestampAdd DAY number": {
+    "cases": {
+     "timestamp_add(t, interval 1 day)": "(t + INTERVAL '1' DAY)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd HOUR number": {
+    "cases": {
+     "timestamp_add(t, interval 1 hour)": "(t + INTERVAL '1' HOUR)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd MINUTE number": {
+    "cases": {
+     "timestamp_add(t, interval 30 minute)": "(t + INTERVAL '30' MINUTE)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff DAY boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, day)": "(DATE_SUB('HOUR', u, t) // 24)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff HOUR boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, hour)": "DATE_SUB('HOUR', u, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff MINUTE boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, minute)": "DATE_SUB('MINUTE', u, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff SECOND boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, second)": "DATE_SUB('SECOND', u, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampSub MINUTE number": {
+    "cases": {
+     "timestamp_sub(t, interval 90 minute)": "(t - INTERVAL '90' MINUTE)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc DAY": {
+    "cases": {
+     "timestamp_trunc(t, day)": "DATE_TRUNC('DAY', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc HOUR": {
+    "cases": {
+     "timestamp_trunc(t, hour)": "DATE_TRUNC('HOUR', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc MONTH": {
+    "cases": {
+     "timestamp_trunc(t, month)": "DATE_TRUNC('MONTH', t)"
+    },
+    "step": "sqlglot"
+   },
+   "ToBase64 bytes": {
+    "failures": {
+     "macro": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BLOB))"
+      }
+     },
+     "native": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BLOB))"
+      }
+     },
+     "sqlglot": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from source column s LIN",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BLOB))"
+      }
+     },
+     "unchanged": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: Catalog Error: Type with name bytes does not exist! Did you mean \"bytea\"? LINE 14: select id, to_base64(cast(s as bytes)) as r from src order by id ^^^^^",
+       "ok": false,
+       "sql": "to_base64(cast(s as bytes))"
+      }
+     }
+    },
+    "step": null
+   },
+   "Trim": {
+    "cases": {
+     "trim(s)": "trim(s)"
+    },
+    "step": "unchanged"
+   },
+   "Trim expression leading": {
+    "cases": {
+     "ltrim(s, 'H')": "ltrim(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "Trunc": {
+    "cases": {
+     "trunc(x)": "trunc(x)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe DATE": {
+    "cases": {
+     "safe_cast(q as date)": "try_cast(q as date)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe DATETIME": {
+    "cases": {
+     "safe_cast(q as datetime)": "try_cast(q as timestamp)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe FLOAT64": {
+    "cases": {
+     "safe_cast(q as float64)": "TRY_CAST(q AS DOUBLE)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe INT64": {
+    "cases": {
+     "safe_cast(q as int64)": "try_cast(q as bigint)"
+    },
+    "caveat": "BigQuery returns NULL for text such as '1.5', this target rounds it.",
+    "step": "macro"
+   },
+   "TryCast safe NUMERIC": {
+    "cases": {
+     "safe_cast(q as numeric)": "try_cast(q as numeric(28,6))"
+    },
+    "step": "macro"
+   },
+   "TryCast safe TIME": {
+    "failures": {
+     "macro": {
+      "safe_cast(q as time)": {
+       "got": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        "time datetime.time(0, 0)"
+       ],
+       "ok": false,
+       "sql": "TRY_CAST(q AS TIME)"
+      }
+     },
+     "sqlglot": {
+      "safe_cast(q as time)": {
+       "got": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        "time datetime.time(0, 0)"
+       ],
+       "ok": false,
+       "sql": "TRY_CAST(q AS TIME)"
+      }
+     },
+     "unchanged": {
+      "safe_cast(q as time)": {
+       "got": "error: Parser Error: syntax error at or near \"as\" LINE 14: select id, safe_cast(q as time) as r from src order by id ^^",
+       "ok": false,
+       "sql": "safe_cast(q as time)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TryCast safe TIMESTAMP": {
+    "cases": {
+     "safe_cast(q as timestamp)": "try_cast(q as timestamp)"
+    },
+    "step": "macro"
+   },
+   "TsOrDsToDatetime": {
+    "cases": {
+     "datetime(t)": "CAST(t AS TIMESTAMP)"
+    },
+    "step": "macro"
+   },
+   "TsOrDsToTime": {
+    "cases": {
+     "time(t)": "CAST(t AS TIME)"
+    },
+    "step": "macro"
+   },
+   "UnixMillis": {
+    "cases": {
+     "unix_millis(t)": "EPOCH_MS(t)"
+    },
+    "step": "macro"
+   },
+   "UnixSeconds": {
+    "cases": {
+     "unix_seconds(t)": "CAST(EPOCH(t) AS BIGINT)"
+    },
+    "step": "macro"
+   },
+   "UnixToTime": {
+    "cases": {
+     "timestamp_seconds(e)": "MAKE_TIMESTAMP(e * 1000000)"
+    },
+    "step": "native"
+   },
+   "UnixToTime scale": {
+    "cases": {
+     "timestamp_millis(e)": "EPOCH_MS(e)"
+    },
+    "step": "macro"
+   },
+   "Upper": {
+    "cases": {
+     "upper(s)": "upper(s)"
+    },
+    "step": "unchanged"
+   },
+   "call repeat": {
+    "cases": {
+     "repeat(s, 2)": "repeat(s, 2)"
+    },
+    "step": "unchanged"
+   }
+  }
+ },
+ "postgres": {
+  "date": "2026-12-24",
+  "emulator": false,
+  "engine": "PostgreSQL 17.12",
+  "functions": {
+   "Abs": {
+    "cases": {
+     "abs(n)": "abs(n)"
+    },
+    "step": "unchanged"
+   },
+   "And expression": {
+    "cases": {
+     "b and n > 1": "b and n > 1"
+    },
+    "step": "unchanged"
+   },
+   "AnyValue": {
+    "cases": {
+     "any_value(g)": "any_value(g)"
+    },
+    "step": "unchanged"
+   },
+   "ApproxDistinct": {
+    "cases": {
+     "approx_count_distinct(m)": "COUNT(DISTINCT m)"
+    },
+    "step": "native"
+   },
+   "ArraySize Split": {
+    "cases": {
+     "array_length(split(p, ','))": "(LENGTH(p) - LENGTH(REPLACE(p, ',', '')) + 1)"
+    },
+    "step": "native"
+   },
+   "ArrayToString expression": {
+    "failures": {
+     "macro": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: function split(text, unknown) does not exist LINE 14: select id, ARRAY_TO_STRING(split(p, ','), '|') as r from src... ^ HINT: No function matches the given name and argument types. You might need to a",
+       "ok": false,
+       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
+      }
+     },
+     "sqlglot": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: function split(text, unknown) does not exist LINE 14: select id, ARRAY_TO_STRING(split(p, ','), '|') as r from src... ^ HINT: No function matches the given name and argument types. You might need to a",
+       "ok": false,
+       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
+      }
+     },
+     "unchanged": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: function split(text, unknown) does not exist LINE 14: select id, array_to_string(split(p, ','), '|') as r from src... ^ HINT: No function matches the given name and argument types. You might need to a",
+       "ok": false,
+       "sql": "array_to_string(split(p, ','), '|')"
+      }
+     }
+    },
+    "portable": false,
+    "step": null
+   },
+   "Avg": {
+    "cases": {
+     "avg(n)": "avg(n)",
+     "avg(x)": "avg(x)"
+    },
+    "step": "unchanged"
+   },
+   "Avg over": {
+    "cases": {
+     "avg(x) over (order by id rows between 2 preceding and current row)": "avg(x) over (order by id rows between 2 preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "Between high low": {
+    "cases": {
+     "n between 1 and 8": "n between 1 and 8"
+    },
+    "step": "unchanged"
+   },
+   "Bracket ApproxQuantiles": {
+    "cases": {
+     "approx_quantiles(id, 4)[offset(1)]": "PERCENTILE_DISC(0.25) WITHIN GROUP (ORDER BY id)",
+     "approx_quantiles(n, 10)[offset(9)]": "PERCENTILE_DISC(0.9) WITHIN GROUP (ORDER BY n)",
+     "approx_quantiles(n, 2)[offset(1)]": "PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY n)"
+    },
+    "step": "native"
+   },
+   "Bracket IgnoreNulls ArrayAgg safe": {
+    "cases": {
+     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]": "(ARRAY_AGG(s ORDER BY id DESC NULLS LAST) FILTER (WHERE s IS NOT NULL))[1]"
+    },
+    "step": "native"
+   },
+   "Bracket Split": {
+    "cases": {
+     "split(p, ',')[offset(0)]": "SPLIT_PART(p, ',', 1)"
+    },
+    "step": "native"
+   },
+   "Bracket Split safe": {
+    "cases": {
+     "split(p, ',')[safe_offset(1)]": "(STRING_TO_ARRAY(p, ','))[2]"
+    },
+    "step": "native"
+   },
+   "Cast BIGNUMERIC": {
+    "failures": {
+     "unchanged": {
+      "cast(n as bignumeric)": {
+       "got": "error: type \"bignumeric\" does not exist LINE 14: select id, cast(n as bignumeric) as r from src order by id ^",
+       "ok": false,
+       "sql": "cast(n as bignumeric)"
+      }
+     }
+    },
+    "step": null
+   },
+   "Cast DATE": {
+    "cases": {
+     "cast(t as date)": "cast(t as date)"
+    },
+    "step": "unchanged"
+   },
+   "Cast DATETIME": {
+    "cases": {
+     "cast(moment as datetime)": "cast(moment as timestamp)",
+     "cast(t as datetime)": "cast(t as timestamp)"
+    },
+    "step": "macro"
+   },
+   "Cast FLOAT64": {
+    "cases": {
+     "cast('43.30551' as float64)": "cast('43.30551' as decimal)",
+     "cast(n as float64)": "cast(n as decimal)"
+    },
+    "step": "macro"
+   },
+   "Cast INT64": {
+    "cases": {
+     "cast(ymd as int64)": "cast(ymd as bigint)"
+    },
+    "caveat": "BigQuery rounds a FLOAT64 half away from zero, this target doesn't.",
+    "step": "macro"
+   },
+   "Cast NUMERIC": {
+    "cases": {
+     "cast(n as numeric)": "cast(n as numeric(28,6))"
+    },
+    "step": "macro"
+   },
+   "Cast STRING": {
+    "cases": {
+     "cast(b as string)": "cast(b as TEXT)",
+     "cast(d as string)": "cast(d as TEXT)",
+     "cast(n as string)": "cast(n as TEXT)"
+    },
+    "step": "macro"
+   },
+   "Cast TIME": {
+    "cases": {
+     "cast(t as time)": "cast(t as time)"
+    },
+    "step": "unchanged"
+   },
+   "Cast TIMESTAMP": {
+    "cases": {
+     "cast(d as timestamp)": "cast(d as timestamp)"
+    },
+    "step": "unchanged"
+   },
+   "Ceil": {
+    "cases": {
+     "ceil(x)": "ceil(x)"
+    },
+    "step": "unchanged"
+   },
+   "Coalesce": {
+    "cases": {
+     "coalesce(n, 0)": "COALESCE(n, 0)",
+     "ifnull(n, 0)": "COALESCE(n, 0)"
+    },
+    "step": "macro"
+   },
+   "Concat safe": {
+    "cases": {
+     "concat(s, '-', p)": "s || '-' || p"
+    },
+    "step": "macro"
+   },
+   "Contains expression": {
+    "cases": {
+     "contains_substr(s, 'WORLD')": "(STRPOS(LOWER(s), LOWER('WORLD')) > 0)"
+    },
+    "step": "native"
+   },
+   "Count Distinct": {
+    "cases": {
+     "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "CountIf": {
+    "cases": {
+     "countif(b)": "SUM(CASE WHEN b THEN 1 ELSE 0 END)"
+    },
+    "step": "macro"
+   },
+   "Date": {
+    "cases": {
+     "date(t)": "date(t)"
+    },
+    "step": "unchanged"
+   },
+   "Date zone": {
+    "cases": {
+     "date(t, 'Europe/Paris')": "CAST(TO_TIMESTAMP(EXTRACT(EPOCH FROM t)) AT TIME ZONE 'Europe/Paris' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd DAY computed": {
+    "cases": {
+     "date_add(d, interval n day)": "CAST(d + (n) * INTERVAL '1 DAY' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd DAY number": {
+    "cases": {
+     "date_add(d, interval 1 day)": "CAST(d + 1 * INTERVAL '1 DAY' AS DATE)",
+     "date_add(d, interval 6 day)": "CAST(d + 6 * INTERVAL '1 DAY' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd MONTH number": {
+    "cases": {
+     "date_add(d, interval 1 month)": "CAST(d + 1 * INTERVAL '1 MONTH' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd WEEK number": {
+    "cases": {
+     "date_add(d, interval 1 week)": "CAST(d + 1 * INTERVAL '1 WEEK' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateDiff DAY date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, day)": "((d)::date - (d2)::date)"
+    },
+    "step": "macro"
+   },
+   "DateDiff MONTH date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, month)": "(\n        (date_part('year', (d)::date) - date_part('year', (d2)::date))\n     * 12 + date_part('month', (d)::date) - date_part('month', (d2)::date))"
+    },
+    "step": "macro"
+   },
+   "DateDiff WEEK(MONDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, isoweek)": "CAST(EXTRACT(days FROM (DATE_TRUNC('WEEK', CAST(d AS TIMESTAMP)) - DATE_TRUNC('WEEK', CAST(d2 AS TIMESTAMP)))) / 7 AS BIGINT)"
+    },
+    "step": "sqlglot"
+   },
+   "DateDiff WEEK(SUNDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, week)": "CAST(EXTRACT(days FROM (DATE_TRUNC('WEEK', CAST(d AS TIMESTAMP) + INTERVAL '1 DAY') - DATE_TRUNC('WEEK', CAST(d2 AS TIMESTAMP) + INTERVAL '1 DAY'))) / 7 AS BIGINT)"
+    },
+    "step": "sqlglot"
+   },
+   "DateDiff YEAR date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, year)": "(date_part('year', (d)::date) - date_part('year', (d2)::date))"
+    },
+    "step": "macro"
+   },
+   "DateSub MONTH computed": {
+    "cases": {
+     "date_sub(d, interval n month)": "CAST(d + -(n) * INTERVAL '1 MONTH' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateSub MONTH number": {
+    "cases": {
+     "date_sub(d, interval 1 month)": "CAST(d + -1 * INTERVAL '1 MONTH' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc MONTH": {
+    "cases": {
+     "date_trunc(d, month)": "CAST(DATE_TRUNC('MONTH', d) AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc QUARTER": {
+    "cases": {
+     "date_trunc(d, quarter)": "CAST(DATE_TRUNC('QUARTER', d) AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc WEEK(MONDAY)": {
+    "cases": {
+     "date_trunc(d, isoweek)": "CAST(DATE_TRUNC('WEEK', d) AS DATE)",
+     "date_trunc(d, week(monday))": "CAST(DATE_TRUNC('WEEK', d) AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc WEEK(SUNDAY)": {
+    "cases": {
+     "date_trunc(d, week)": "CAST(DATE_TRUNC('WEEK', d + INTERVAL '1 DAY') - INTERVAL '1 DAY' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateTrunc YEAR": {
+    "cases": {
+     "date_trunc(d, year)": "CAST(DATE_TRUNC('YEAR', d) AS DATE)"
+    },
+    "step": "native"
+   },
+   "Datetime expression": {
+    "cases": {
+     "datetime(t, 'Europe/Paris')": "(TO_TIMESTAMP(EXTRACT(EPOCH FROM t)) AT TIME ZONE 'Europe/Paris')"
+    },
+    "step": "native"
+   },
+   "DatetimeAdd DAY expression": {
+    "cases": {
+     "datetime_add(cast(t as datetime), interval 1 day)": "(cast(t as timestamp) + INTERVAL '1 DAY')"
+    },
+    "step": "sqlglot"
+   },
+   "DatetimeDiff DAY date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), day)": "((\n    cast(t as timestamp)\n)::date - (\n    cast(u as timestamp)\n)::date)"
+    },
+    "step": "macro"
+   },
+   "DatetimeDiff HOUR date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": "(\n        ((\n    cast(t as timestamp)\n)::date - (\n    cast(u as timestamp)\n)::date)\n     * 24 + date_part('hour', (\n    cast(t as timestamp)\n)::timestamp) - date_part('hour', (\n    cast(u as timestamp)\n)::timestamp))"
+    },
+    "step": "macro"
+   },
+   "DatetimeSub MINUTE expression": {
+    "cases": {
+     "datetime_sub(cast(t as datetime), interval 90 minute)": "(cast(t as timestamp) - INTERVAL '90 MINUTE')"
+    },
+    "step": "sqlglot"
+   },
+   "DatetimeTrunc HOUR": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), hour)": "DATE_TRUNC('HOUR', cast(t as timestamp))"
+    },
+    "step": "native"
+   },
+   "DatetimeTrunc MONTH": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), month)": "DATE_TRUNC('MONTH', cast(t as timestamp))"
+    },
+    "step": "native"
+   },
+   "DayOfWeek": {
+    "cases": {
+     "extract(dayofweek from d)": "(EXTRACT(DOW FROM d) + 1)"
+    },
+    "step": "macro"
+   },
+   "Div expression": {
+    "cases": {
+     "n / (m + 1)": "(CAST(n AS DOUBLE PRECISION) / (m + 1))",
+     "n / 2": "(CAST(n AS DOUBLE PRECISION) / 2)",
+     "n / 2 / 5": "(CAST(n AS DOUBLE PRECISION) / 2) / 5",
+     "x / 4": "(CAST(x AS DOUBLE PRECISION) / 4)"
+    },
+    "step": "macro"
+   },
+   "EQ expression": {
+    "cases": {
+     "n = 7": "n = 7"
+    },
+    "step": "unchanged"
+   },
+   "EndsWith expression": {
+    "cases": {
+     "ends_with(s, 'd')": "(RIGHT(s, LENGTH('d')) = 'd')"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract DATE expression": {
+    "cases": {
+     "extract(date from t)": "CAST(t AS DATE)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract DAY expression": {
+    "cases": {
+     "extract(day from d)": "extract(day from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract DAYOFYEAR expression": {
+    "cases": {
+     "extract(dayofyear from d)": "EXTRACT(DOY FROM d)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract HOUR expression": {
+    "cases": {
+     "extract(hour from t)": "extract(hour from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract ISOWEEK expression": {
+    "cases": {
+     "extract(isoweek from d)": "EXTRACT(WEEK FROM d)"
+    },
+    "step": "macro"
+   },
+   "Extract MINUTE expression": {
+    "cases": {
+     "extract(minute from t)": "extract(minute from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract MONTH expression": {
+    "cases": {
+     "extract(month from d)": "extract(month from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract QUARTER expression": {
+    "cases": {
+     "extract(quarter from d)": "extract(quarter from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract YEAR expression": {
+    "cases": {
+     "extract(year from d)": "extract(year from d)"
+    },
+    "step": "unchanged"
+   },
+   "Floor": {
+    "cases": {
+     "floor(x)": "floor(x)"
+    },
+    "step": "unchanged"
+   },
+   "GT expression": {
+    "cases": {
+     "n > m": "n > m"
+    },
+    "step": "unchanged"
+   },
+   "GTE expression": {
+    "cases": {
+     "n >= m": "n >= m"
+    },
+    "step": "unchanged"
+   },
+   "Greatest": {
+    "cases": {
+     "greatest(n, m)": "greatest(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "GroupConcat": {
+    "cases": {
+     "string_agg(label)": "STRING_AGG(label, ',')"
+    },
+    "portable": false,
+    "step": "sqlglot"
+   },
+   "GroupConcat Order separator": {
+    "cases": {
+     "string_agg(s, '|' order by id desc)": "STRING_AGG(s, '|' ORDER BY id DESC NULLS LAST)",
+     "string_agg(s, '|' order by id)": "STRING_AGG(s, '|' ORDER BY id NULLS FIRST)"
+    },
+    "step": "sqlglot"
+   },
+   "If false true": {
+    "cases": {
+     "if(b, n, m)": "CASE WHEN b THEN n ELSE m END"
+    },
+    "step": "macro"
+   },
+   "IgnoreNulls": {
+    "cases": {
+     "array_agg(s ignore nulls order by id)": "ARRAY_AGG(s ORDER BY id NULLS FIRST) FILTER (WHERE s IS NOT NULL)"
+    },
+    "step": "native"
+   },
+   "IgnoreNulls over": {
+    "failures": {
+     "unchanged": {
+      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
+       "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id rows... ^",
+       "ok": false,
+       "sql": "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
+      }
+     }
+    },
+    "step": null
+   },
+   "In": {
+    "cases": {
+     "extract(dayofweek from d) in (1, 7)": "(EXTRACT(DOW FROM d) + 1) IN (1, 7)",
+     "n in (7, 10)": "n IN (7, 10)"
+    },
+    "step": "macro"
+   },
+   "Initcap expression": {
+    "cases": {
+     "initcap(s)": "REPLACE(INITCAP(REPLACE(s, '''', U&'\\02BC')), U&'\\02BC', '''')"
+    },
+    "step": "native"
+   },
+   "IntDiv expression": {
+    "cases": {
+     "div(n, 2)": "div(n, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Is expression": {
+    "cases": {
+     "s is null": "s is null"
+    },
+    "step": "unchanged"
+   },
+   "JSONExtract expression": {
+    "failures": {
+     "macro": {
+      "json_extract(j, '$.a')": {
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "ok": false,
+       "sql": "JSON_EXTRACT_PATH(j, 'a')"
+      },
+      "json_query(j, '$.a')": {
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "ok": false,
+       "sql": "JSON_EXTRACT_PATH(j, 'a')"
+      }
+     },
+     "sqlglot": {
+      "json_extract(j, '$.a')": {
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "ok": false,
+       "sql": "JSON_EXTRACT_PATH(j, 'a')"
+      },
+      "json_query(j, '$.a')": {
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "ok": false,
+       "sql": "JSON_EXTRACT_PATH(j, 'a')"
+      }
+     },
+     "unchanged": {
+      "json_extract(j, '$.a')": {
+       "got": "error: function json_extract(text, unknown) does not exist LINE 14: select id, json_extract(j, '$.a') as r from src order by id ^ HINT: No function matches the given name and argument types. You might need t",
+       "ok": false,
+       "sql": "json_extract(j, '$.a')"
+      },
+      "json_query(j, '$.a')": {
+       "got": [
+        "dict {'b': 1}",
+        null,
+        null,
+        null,
+        [
+         1,
+         2
+        ],
+        "z"
+       ],
+       "ok": false,
+       "sql": "json_query(j, '$.a')"
+      }
+     }
+    },
+    "step": null
+   },
+   "JSONExtractScalar expression scalar_only": {
+    "cases": {
+     "json_extract_scalar(j, '$.k')": "CASE WHEN JSON_TYPEOF(CAST(j AS JSON) #> '{k}') NOT IN ('object', 'array') THEN CAST(j AS JSON) #>> '{k}' END",
+     "json_value(j, '$.a')": "CASE WHEN JSON_TYPEOF(CAST(j AS JSON) #> '{a}') NOT IN ('object', 'array') THEN CAST(j AS JSON) #>> '{a}' END",
+     "json_value(j, '$.a.b')": "CASE WHEN JSON_TYPEOF(CAST(j AS JSON) #> '{a,b}') NOT IN ('object', 'array') THEN CAST(j AS JSON) #>> '{a,b}' END",
+     "json_value(j, '$.k')": "CASE WHEN JSON_TYPEOF(CAST(j AS JSON) #> '{k}') NOT IN ('object', 'array') THEN CAST(j AS JSON) #>> '{k}' END"
+    },
+    "step": "native"
+   },
+   "JSONFormat": {
+    "failures": {
+     "macro": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: function json_format(json) does not exist LINE 14: select id, JSON_FORMAT(CAST(j AS JSON)) as r from src order ... ^ HINT: No function matches the given name and argument types. You might need to add ",
+       "ok": false,
+       "sql": "JSON_FORMAT(CAST(j AS JSON))"
+      }
+     },
+     "native": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: function to_json_string(json) does not exist LINE 14: select id, to_json_string(CAST(j AS JSON)) as r from src ord... ^ HINT: No function matches the given name and argument types. You might need to a",
+       "ok": false,
+       "sql": "to_json_string(CAST(j AS JSON))"
+      }
+     },
+     "sqlglot": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: function json_format(json) does not exist LINE 14: select id, JSON_FORMAT(CAST(j AS JSON)) as r from src order ... ^ HINT: No function matches the given name and argument types. You might need to add ",
+       "ok": false,
+       "sql": "JSON_FORMAT(CAST(j AS JSON))"
+      }
+     },
+     "unchanged": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: function parse_json(text) does not exist LINE 14: select id, to_json_string(parse_json(j)) as r from src order... ^ HINT: No function matches the given name and argument types. You might need to add e",
+       "ok": false,
+       "sql": "to_json_string(parse_json(j))"
+      }
+     }
+    },
+    "step": null
+   },
+   "JSONValueArray expression": {
+    "failures": {
+     "macro": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 14: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
+       "ok": false,
+       "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
+      }
+     },
+     "sqlglot": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 14: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
+       "ok": false,
+       "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
+      }
+     },
+     "unchanged": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: function json_value_array(text, unknown) does not exist LINE 14: select id, json_value_array(j, '$.a') as r from src order by... ^ HINT: No function matches the given name and argument types. You migh",
+       "ok": false,
+       "sql": "json_value_array(j, '$.a')"
+      }
+     }
+    },
+    "step": null
+   },
+   "LT expression": {
+    "cases": {
+     "n < m": "n < m"
+    },
+    "step": "unchanged"
+   },
+   "LTE expression": {
+    "cases": {
+     "n <= m": "n <= m"
+    },
+    "step": "unchanged"
+   },
+   "Lag over": {
+    "cases": {
+     "lag(n) over (order by id)": "lag(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay": {
+    "cases": {
+     "last_day(d)": "CAST(DATE_TRUNC('MONTH', d) + INTERVAL '1 MONTH' - INTERVAL '1 DAY' AS DATE)"
+    },
+    "step": "sqlglot"
+   },
+   "LastDay MONTH": {
+    "cases": {
+     "last_day(d, month)": "CAST(DATE_TRUNC('MONTH', d) + INTERVAL '1 MONTH' - INTERVAL '1 DAY' AS DATE)"
+    },
+    "step": "sqlglot"
+   },
+   "Least": {
+    "cases": {
+     "least(n, m)": "least(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "Left expression": {
+    "cases": {
+     "left(s, 2)": "left(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Length": {
+    "cases": {
+     "length(s)": "length(s)"
+    },
+    "step": "unchanged"
+   },
+   "Like expression": {
+    "cases": {
+     "s like 'H%'": "s like 'H%'"
+    },
+    "step": "unchanged"
+   },
+   "LogicalAnd": {
+    "cases": {
+     "logical_and(b)": "BOOL_AND(b)"
+    },
+    "step": "macro"
+   },
+   "LogicalOr": {
+    "cases": {
+     "logical_or(b)": "BOOL_OR(b)"
+    },
+    "step": "sqlglot"
+   },
+   "Lower": {
+    "cases": {
+     "lower(s)": "lower(s)"
+    },
+    "step": "unchanged"
+   },
+   "LowerHex": {
+    "cases": {
+     "to_hex(sha256(s))": "ENCODE(SHA256(CONVERT_TO(s, 'UTF8')), 'hex')"
+    },
+    "step": "native"
+   },
+   "LowerHex bytes": {
+    "failures": {
+     "macro": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: function to_hex(bytea) does not exist LINE 14: select id, to_hex(CAST(s AS BYTEA)) as r from src order by i... ^ HINT: No function matches the given name and argument types. You might need to add expl",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BYTEA))"
+      }
+     },
+     "native": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: function to_hex(bytea) does not exist LINE 14: select id, to_hex(CAST(s AS BYTEA)) as r from src order by i... ^ HINT: No function matches the given name and argument types. You might need to add expl",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BYTEA))"
+      }
+     },
+     "sqlglot": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: function to_hex(bytea) does not exist LINE 14: select id, to_hex(CAST(s AS BYTEA)) as r from src order by i... ^ HINT: No function matches the given name and argument types. You might need to add expl",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BYTEA))"
+      }
+     },
+     "unchanged": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: type \"bytes\" does not exist LINE 14: select id, to_hex(cast(s as bytes)) as r from src order by i... ^",
+       "ok": false,
+       "sql": "to_hex(cast(s as bytes))"
+      }
+     }
+    },
+    "step": null
+   },
+   "MD5": {
+    "cases": {
+     "to_hex(md5(s))": "MD5(s)"
+    },
+    "step": "sqlglot"
+   },
+   "Max": {
+    "cases": {
+     "max(d)": "max(d)",
+     "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Mod expression": {
+    "cases": {
+     "mod(n, 2)": "(n % 2)"
+    },
+    "step": "macro"
+   },
+   "NEQ expression": {
+    "cases": {
+     "n != 7": "n != 7"
+    },
+    "step": "unchanged"
+   },
+   "Not": {
+    "cases": {
+     "n not in (7, 10)": "(NOT n IN (7, 10))",
+     "not b": "(NOT b)",
+     "s is not null": "(NOT s IS NULL)"
+    },
+    "step": "macro"
+   },
+   "Nullif expression": {
+    "cases": {
+     "nullif(n, 0)": "nullif(n, 0)"
+    },
+    "step": "unchanged"
+   },
+   "Or expression": {
+    "cases": {
+     "b or n > 1": "b or n > 1"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression fill_pattern is_left": {
+    "cases": {
+     "lpad(s, 3, '*')": "lpad(s, 3, '*')"
+    },
+    "step": "unchanged"
+   },
+   "ParseDatetime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)": "CAST(TO_TIMESTAMP(moment, 'YYYY-MM-DD HH24:MI:SS') AS TIMESTAMP)"
+    },
+    "step": "native"
+   },
+   "ParseTime %H%M%S": {
+    "failures": {
+     "macro": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: function parse_time(unknown, text) does not exist LINE 14: select id, parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))... ^ HINT: No function matches the given name and argument types. You might need",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))"
+      }
+     },
+     "native": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: function parse_time(unknown, text) does not exist LINE 14: select id, parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))... ^ HINT: No function matches the given name and argument types. You might need",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))"
+      }
+     },
+     "sqlglot": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: function parse_time(unknown, text) does not exist LINE 14: select id, parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))... ^ HINT: No function matches the given name and argument types. You might need",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment FROM 12))"
+      }
+     },
+     "unchanged": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: function parse_time(unknown, text) does not exist LINE 14: select id, parse_time('%H:%M:%S', substr(moment, 12)) as r f... ^ HINT: No function matches the given name and argument types. You might need",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', substr(moment, 12))"
+      }
+     }
+    },
+    "step": null
+   },
+   "Rank over": {
+    "cases": {
+     "rank() over (order by g)": "rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "RegexpExtract expression group null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'o (\\w)')": "SUBSTRING(s FROM 'o (\\w)')"
+    },
+    "step": "native"
+   },
+   "RegexpExtract expression null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'\\d+')": "SUBSTRING(s FROM '\\d+')"
+    },
+    "step": "native"
+   },
+   "RegexpLike expression": {
+    "cases": {
+     "regexp_contains(s, r'^\\w+$')": "(s ~ '^\\w+$')",
+     "regexp_contains(s, r'o')": "(s ~ 'o')"
+    },
+    "step": "macro"
+   },
+   "RegexpReplace expression replacement": {
+    "cases": {
+     "regexp_replace(s, r'[aeo]', '_')": "REGEXP_REPLACE(s, '[aeo]', '_', 'g')"
+    },
+    "step": "macro"
+   },
+   "Replace expression replacement": {
+    "cases": {
+     "replace(s, 'l', 'L')": "replace(s, 'l', 'L')"
+    },
+    "step": "unchanged"
+   },
+   "Reverse": {
+    "cases": {
+     "reverse(s)": "reverse(s)"
+    },
+    "step": "unchanged"
+   },
+   "Right expression": {
+    "cases": {
+     "right(s, 2)": "right(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Round decimals": {
+    "cases": {
+     "round(f, 1)": "ROUND(CAST(f AS NUMERIC), 1)",
+     "round(x, 1)": "ROUND(CAST(x AS NUMERIC), 1)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "RowNumber over": {
+    "cases": {
+     "row_number() over (partition by g order by id)": "row_number() over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "SafeDivide expression": {
+    "cases": {
+     "round(safe_divide(n, m), 2)": "ROUND(CAST(CASE WHEN m <> 0 THEN CAST(n AS DOUBLE PRECISION) / m ELSE NULL END AS NUMERIC), 2)",
+     "round(safe_divide(x, m), 2)": "ROUND(CAST(CASE WHEN m <> 0 THEN CAST(x AS DOUBLE PRECISION) / m ELSE NULL END AS NUMERIC), 2)",
+     "safe_divide(n, m)": "CASE WHEN m <> 0 THEN CAST(n AS DOUBLE PRECISION) / m ELSE NULL END",
+     "safe_divide(x, f)": "CASE WHEN f <> 0 THEN CAST(x AS DOUBLE PRECISION) / f ELSE NULL END"
+    },
+    "step": "sqlglot"
+   },
+   "Sign": {
+    "cases": {
+     "sign(n)": "sign(n)"
+    },
+    "step": "unchanged"
+   },
+   "Split expression": {
+    "cases": {
+     "split(p, ',')": "CASE WHEN p = '' THEN ARRAY[''] ELSE STRING_TO_ARRAY(p, ',') END"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "StartsWith expression": {
+    "cases": {
+     "starts_with(s, 'H')": "starts_with(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "StddevSamp": {
+    "cases": {
+     "stddev_samp(f)": "stddev_samp(f)"
+    },
+    "step": "unchanged"
+   },
+   "StrPosition substr": {
+    "cases": {
+     "strpos(s, '1')": "POSITION('1' IN s)",
+     "strpos(s, 'o')": "POSITION('o' IN s)"
+    },
+    "step": "sqlglot"
+   },
+   "StrToDate default_year %Y%d%m": {
+    "cases": {
+     "parse_date('%Y%m%d', ymd)": "TO_DATE(ymd, 'YYYYMMDD')"
+    },
+    "step": "macro"
+   },
+   "StrToTime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": "CAST(TO_TIMESTAMP(moment, 'YYYY-MM-DD HH24:MI:SS') AS TIMESTAMP)"
+    },
+    "step": "native"
+   },
+   "StrToTime default_year %Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y%m%d', ymd)": "CAST(TO_TIMESTAMP(ymd, 'YYYYMMDD') AS TIMESTAMP)"
+    },
+    "step": "native"
+   },
+   "Substring length number": {
+    "cases": {
+     "substr(s, 2, 3)": "SUBSTRING(s FROM 2 FOR 3)"
+    },
+    "step": "macro"
+   },
+   "Substring negative": {
+    "cases": {
+     "substr(s, -2)": "RIGHT(s, 2)"
+    },
+    "step": "native"
+   },
+   "Sum": {
+    "cases": {
+     "sum(n)": "sum(n)",
+     "sum(x)": "sum(x)"
+    },
+    "step": "unchanged"
+   },
+   "Sum over": {
+    "cases": {
+     "sum(n) over (partition by g order by id)": "sum(n) over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "TimeAdd HOUR expression": {
+    "failures": {
+     "unchanged": {
+      "time_add(cast(t as time), interval 1 hour)": {
+       "got": "error: syntax error at or near \"1\" LINE 14: select id, time_add(cast(t as time), interval 1 hour) as r f... ^",
+       "ok": false,
+       "sql": "time_add(cast(t as time), interval 1 hour)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeDiff MINUTE expression": {
+    "failures": {
+     "unchanged": {
+      "time_diff(cast(t as time), cast(u as time), minute)": {
+       "got": "error: column \"minute\" does not exist LINE 14: ...t id, time_diff(cast(t as time), cast(u as time), minute) as... ^",
+       "ok": false,
+       "sql": "time_diff(cast(t as time), cast(u as time), minute)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeToStr %H%M": {
+    "cases": {
+     "format_timestamp('%H:%M', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'HH24:MI')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S%Y%d%m": {
+    "cases": {
+     "format_timestamp('%Y-%m-%d %H:%M:%S', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'YYYY-MM-DD HH24:MI:SS')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%Y%d%m": {
+    "cases": {
+     "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": "TO_CHAR(CAST(cast(t as timestamp) AS TIMESTAMP), 'YYYY-MM-DD HH24:MI')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%d%m": {
+    "cases": {
+     "format_date('%Y%m%d', d)": "TO_CHAR(CAST(d AS DATE), 'YYYYMMDD')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%m": {
+    "cases": {
+     "format_date('%Y-%m', d)": "TO_CHAR(CAST(d AS DATE), 'YYYY-MM')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %b%d": {
+    "cases": {
+     "format_date('%b %d', d)": "TO_CHAR(CAST(d AS DATE), 'TMMon DD')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr time %H%M": {
+    "cases": {
+     "format_time('%H:%M', cast(t as time))": "TO_CHAR(CAST(cast(t as time) AS TIME), 'HH24:MI')"
+    },
+    "step": "macro"
+   },
+   "TimeTrunc HOUR": {
+    "failures": {
+     "unchanged": {
+      "time_trunc(cast(t as time), hour)": {
+       "got": "error: column \"hour\" does not exist LINE 14: select id, time_trunc(cast(t as time), hour) as r from src o... ^",
+       "ok": false,
+       "sql": "time_trunc(cast(t as time), hour)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimestampAdd DAY number": {
+    "cases": {
+     "timestamp_add(t, interval 1 day)": "(t + INTERVAL '1 DAY')"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd HOUR number": {
+    "cases": {
+     "timestamp_add(t, interval 1 hour)": "(t + INTERVAL '1 HOUR')"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd MINUTE number": {
+    "cases": {
+     "timestamp_add(t, interval 30 minute)": "(t + INTERVAL '30 MINUTE')"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff DAY boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, day)": "CAST(TRUNC(EXTRACT(EPOCH FROM (t - u)) / 86400) AS BIGINT)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff HOUR boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, hour)": "CAST(TRUNC(EXTRACT(EPOCH FROM (t - u)) / 3600) AS BIGINT)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff MINUTE boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, minute)": "CAST(TRUNC(EXTRACT(EPOCH FROM (t - u)) / 60) AS BIGINT)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff SECOND boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, second)": "CAST(TRUNC(EXTRACT(EPOCH FROM (t - u)) / 1) AS BIGINT)"
+    },
+    "step": "native"
+   },
+   "TimestampSub MINUTE number": {
+    "cases": {
+     "timestamp_sub(t, interval 90 minute)": "(t - INTERVAL '90 MINUTE')"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc DAY": {
+    "cases": {
+     "timestamp_trunc(t, day)": "DATE_TRUNC('DAY', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc HOUR": {
+    "cases": {
+     "timestamp_trunc(t, hour)": "DATE_TRUNC('HOUR', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc MONTH": {
+    "cases": {
+     "timestamp_trunc(t, month)": "DATE_TRUNC('MONTH', t)"
+    },
+    "step": "sqlglot"
+   },
+   "ToBase64 bytes": {
+    "failures": {
+     "macro": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: function to_base64(bytea) does not exist LINE 14: select id, to_base64(CAST(s AS BYTEA)) as r from src order b... ^ HINT: No function matches the given name and argument types. You might need to add e",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BYTEA))"
+      }
+     },
+     "native": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: function to_base64(bytea) does not exist LINE 14: select id, to_base64(CAST(s AS BYTEA)) as r from src order b... ^ HINT: No function matches the given name and argument types. You might need to add e",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BYTEA))"
+      }
+     },
+     "sqlglot": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: function to_base64(bytea) does not exist LINE 14: select id, to_base64(CAST(s AS BYTEA)) as r from src order b... ^ HINT: No function matches the given name and argument types. You might need to add e",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BYTEA))"
+      }
+     },
+     "unchanged": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: type \"bytes\" does not exist LINE 14: select id, to_base64(cast(s as bytes)) as r from src order b... ^",
+       "ok": false,
+       "sql": "to_base64(cast(s as bytes))"
+      }
+     }
+    },
+    "step": null
+   },
+   "Trim": {
+    "cases": {
+     "trim(s)": "trim(s)"
+    },
+    "step": "unchanged"
+   },
+   "Trim expression leading": {
+    "cases": {
+     "ltrim(s, 'H')": "TRIM(LEADING 'H' FROM s)"
+    },
+    "step": "macro"
+   },
+   "Trunc": {
+    "cases": {
+     "trunc(x)": "trunc(x)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe DATE": {
+    "cases": {
+     "safe_cast(q as date)": "CASE WHEN PG_INPUT_IS_VALID(CAST(q AS TEXT), 'date') THEN CAST(q AS date) END"
+    },
+    "step": "native"
+   },
+   "TryCast safe DATETIME": {
+    "cases": {
+     "safe_cast(q as datetime)": "CASE WHEN PG_INPUT_IS_VALID(CAST(q AS TEXT), 'timestamp') THEN CAST(q AS timestamp) END"
+    },
+    "step": "native"
+   },
+   "TryCast safe FLOAT64": {
+    "cases": {
+     "safe_cast(q as float64)": "CASE WHEN PG_INPUT_IS_VALID(CAST(q AS TEXT), 'numeric') THEN CAST(q AS numeric) END"
+    },
+    "step": "native"
+   },
+   "TryCast safe INT64": {
+    "cases": {
+     "safe_cast(q as int64)": "CASE WHEN PG_INPUT_IS_VALID(CAST(q AS TEXT), 'bigint') THEN CAST(q AS bigint) END"
+    },
+    "step": "native"
+   },
+   "TryCast safe NUMERIC": {
+    "cases": {
+     "safe_cast(q as numeric)": "CASE WHEN PG_INPUT_IS_VALID(CAST(q AS TEXT), 'numeric(28,6)') THEN CAST(q AS numeric(28,6)) END"
+    },
+    "step": "native"
+   },
+   "TryCast safe TIME": {
+    "failures": {
+     "unchanged": {
+      "safe_cast(q as time)": {
+       "got": "error: syntax error at or near \"as\" LINE 14: select id, safe_cast(q as time) as r from src order by id ^",
+       "ok": false,
+       "sql": "safe_cast(q as time)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TryCast safe TIMESTAMP": {
+    "cases": {
+     "safe_cast(q as timestamp)": "CASE WHEN PG_INPUT_IS_VALID(CAST(q AS TEXT), 'timestamp') THEN CAST(q AS timestamp) END"
+    },
+    "step": "native"
+   },
+   "TsOrDsToDatetime": {
+    "cases": {
+     "datetime(t)": "CAST(t AS TIMESTAMP)"
+    },
+    "step": "macro"
+   },
+   "TsOrDsToTime": {
+    "cases": {
+     "time(t)": "CAST(t AS TIME)"
+    },
+    "step": "macro"
+   },
+   "UnixMillis": {
+    "cases": {
+     "unix_millis(t)": "CAST(FLOOR(EXTRACT(EPOCH FROM t) * 1000) AS BIGINT)"
+    },
+    "step": "native"
+   },
+   "UnixSeconds": {
+    "cases": {
+     "unix_seconds(t)": "CAST(FLOOR(EXTRACT(EPOCH FROM t)) AS BIGINT)"
+    },
+    "step": "native"
+   },
+   "UnixToTime": {
+    "cases": {
+     "timestamp_seconds(e)": "(TO_TIMESTAMP(e) AT TIME ZONE 'UTC')"
+    },
+    "step": "native"
+   },
+   "UnixToTime scale": {
+    "cases": {
+     "timestamp_millis(e)": "(TO_TIMESTAMP(e / 1000.0) AT TIME ZONE 'UTC')"
+    },
+    "step": "native"
+   },
+   "Upper": {
+    "cases": {
+     "upper(s)": "upper(s)"
+    },
+    "step": "unchanged"
+   },
+   "call repeat": {
+    "cases": {
+     "repeat(s, 2)": "repeat(s, 2)"
+    },
+    "step": "unchanged"
+   }
+  }
+ },
+ "snowflake": {
+  "date": "2026-12-24",
+  "emulator": true,
+  "engine": "fakesnow 0.14.2 (emulator)",
+  "functions": {
+   "Abs": {
+    "cases": {
+     "abs(n)": "abs(n)"
+    },
+    "step": "unchanged"
+   },
+   "And expression": {
+    "cases": {
+     "b and n > 1": "b and n > 1"
+    },
+    "step": "unchanged"
+   },
+   "AnyValue": {
+    "cases": {
+     "any_value(g)": "any_value(g)"
+    },
+    "step": "unchanged"
+   },
+   "ApproxDistinct": {
+    "cases": {
+     "approx_count_distinct(m)": "approx_count_distinct(m)"
+    },
+    "step": "unchanged"
+   },
+   "ArraySize Split": {
+    "cases": {
+     "array_length(split(p, ','))": "ARRAY_SIZE(SPLIT(p, ','))"
+    },
+    "step": "macro"
+   },
+   "ArrayToString expression": {
+    "failures": {
+     "macro": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: 002043 (02000): Binder Error: Invalid LIST argument during lambda function binding!",
+       "ok": false,
+       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
+      }
+     },
+     "sqlglot": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: 002043 (02000): Binder Error: Invalid LIST argument during lambda function binding!",
+       "ok": false,
+       "sql": "ARRAY_TO_STRING(split(p, ','), '|')"
+      }
+     },
+     "unchanged": {
+      "array_to_string(split(p, ','), '|')": {
+       "got": "error: 002043 (02000): Binder Error: Invalid LIST argument during lambda function binding!",
+       "ok": false,
+       "sql": "array_to_string(split(p, ','), '|')"
+      }
+     }
+    },
+    "portable": false,
+    "step": null
+   },
+   "Avg": {
+    "cases": {
+     "avg(n)": "avg(n)",
+     "avg(x)": "avg(x)"
+    },
+    "step": "unchanged"
+   },
+   "Avg over": {
+    "cases": {
+     "avg(x) over (order by id rows between 2 preceding and current row)": "avg(x) over (order by id rows between 2 preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "Between high low": {
+    "cases": {
+     "n between 1 and 8": "n between 1 and 8"
+    },
+    "step": "unchanged"
+   },
+   "Bracket ApproxQuantiles": {
+    "cases": {
+     "approx_quantiles(id, 4)[offset(1)]": "PERCENTILE_DISC(0.25) WITHIN GROUP (ORDER BY id)",
+     "approx_quantiles(n, 10)[offset(9)]": "PERCENTILE_DISC(0.9) WITHIN GROUP (ORDER BY n)",
+     "approx_quantiles(n, 2)[offset(1)]": "PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY n)"
+    },
+    "step": "native"
+   },
+   "Bracket IgnoreNulls ArrayAgg safe": {
+    "cases": {
+     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]": "MAX_BY(s, IFF(s IS NULL, NULL, id))"
+    },
+    "step": "native"
+   },
+   "Bracket Split": {
+    "cases": {
+     "split(p, ',')[offset(0)]": "CAST(SPLIT(p, ',')[0] AS VARCHAR)"
+    },
+    "step": "native"
+   },
+   "Bracket Split safe": {
+    "cases": {
+     "split(p, ',')[safe_offset(1)]": "CAST(SPLIT(p, ',')[1] AS VARCHAR)"
+    },
+    "step": "native"
+   },
+   "Cast BIGNUMERIC": {
+    "failures": {},
+    "step": null
+   },
+   "Cast DATE": {
+    "cases": {
+     "cast(t as date)": "cast(t as date)"
+    },
+    "step": "unchanged"
+   },
+   "Cast DATETIME": {
+    "cases": {
+     "cast(moment as datetime)": "cast(moment as timestamp)",
+     "cast(t as datetime)": "cast(t as timestamp)"
+    },
+    "step": "macro"
+   },
+   "Cast FLOAT64": {
+    "cases": {
+     "cast('43.30551' as float64)": "CAST('43.30551' AS DOUBLE)",
+     "cast(n as float64)": "CAST(n AS DOUBLE)"
+    },
+    "step": "macro"
+   },
+   "Cast INT64": {
+    "cases": {
+     "cast(ymd as int64)": "cast(ymd as bigint)"
+    },
+    "caveat": "BigQuery rounds a FLOAT64 half away from zero, this target doesn't.",
+    "step": "macro"
+   },
+   "Cast NUMERIC": {
+    "cases": {
+     "cast(n as numeric)": "cast(n as numeric(28,6))"
+    },
+    "step": "macro"
+   },
+   "Cast STRING": {
+    "cases": {
+     "cast(b as string)": "cast(b as TEXT)",
+     "cast(d as string)": "cast(d as TEXT)",
+     "cast(n as string)": "cast(n as TEXT)"
+    },
+    "step": "macro"
+   },
+   "Cast TIME": {
+    "cases": {
+     "cast(t as time)": "cast(t as time)"
+    },
+    "step": "unchanged"
+   },
+   "Cast TIMESTAMP": {
+    "cases": {
+     "cast(d as timestamp)": "CAST(d AS TIMESTAMP_NTZ)"
+    },
+    "step": "native"
+   },
+   "Ceil": {
+    "cases": {
+     "ceil(x)": "ceil(x)"
+    },
+    "step": "unchanged"
+   },
+   "Coalesce": {
+    "cases": {
+     "coalesce(n, 0)": "COALESCE(n, 0)",
+     "ifnull(n, 0)": "COALESCE(n, 0)"
+    },
+    "step": "macro"
+   },
+   "Concat safe": {
+    "cases": {
+     "concat(s, '-', p)": "concat(s, '-', p)"
+    },
+    "step": "unchanged"
+   },
+   "Contains expression": {
+    "cases": {
+     "contains_substr(s, 'WORLD')": "CONTAINS(LOWER(s), LOWER('WORLD'))"
+    },
+    "step": "macro"
+   },
+   "Count Distinct": {
+    "cases": {
+     "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "CountIf": {
+    "cases": {
+     "countif(b)": "COUNT_IF(b)"
+    },
+    "step": "macro"
+   },
+   "Date": {
+    "cases": {
+     "date(t)": "DATE(t)"
+    },
+    "step": "sqlglot"
+   },
+   "Date zone": {
+    "cases": {
+     "date(t, 'Europe/Paris')": "TO_DATE(CONVERT_TIMEZONE('UTC', 'Europe/Paris', t))"
+    },
+    "step": "native"
+   },
+   "DateAdd DAY computed": {
+    "cases": {
+     "date_add(d, interval n day)": "TO_DATE(DATEADD(DAY, (n), d))"
+    },
+    "step": "native"
+   },
+   "DateAdd DAY number": {
+    "cases": {
+     "date_add(d, interval 1 day)": "TO_DATE(DATEADD(DAY, 1, d))",
+     "date_add(d, interval 6 day)": "TO_DATE(DATEADD(DAY, 6, d))"
+    },
+    "step": "native"
+   },
+   "DateAdd MONTH number": {
+    "cases": {
+     "date_add(d, interval 1 month)": "TO_DATE(DATEADD(MONTH, 1, d))"
+    },
+    "step": "native"
+   },
+   "DateAdd WEEK number": {
+    "cases": {
+     "date_add(d, interval 1 week)": "TO_DATE(DATEADD(WEEK, 1, d))"
+    },
+    "step": "native"
+   },
+   "DateDiff DAY date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, day)": "datediff(\n        day,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateDiff MONTH date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, month)": "datediff(\n        month,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateDiff WEEK(MONDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, isoweek)": "datediff(\n        isoweek,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateDiff WEEK(SUNDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, week)": "(FLOOR((DATEDIFF(DAY, '1900-01-01', d) + 1) / 7) - FLOOR((DATEDIFF(DAY, '1900-01-01', d2) + 1) / 7))"
+    },
+    "step": "native"
+   },
+   "DateDiff YEAR date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, year)": "datediff(\n        year,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateSub MONTH computed": {
+    "cases": {
+     "date_sub(d, interval n month)": "TO_DATE(DATEADD(MONTH, -(n), d))"
+    },
+    "step": "native"
+   },
+   "DateSub MONTH number": {
+    "cases": {
+     "date_sub(d, interval 1 month)": "TO_DATE(DATEADD(MONTH, -1, d))"
+    },
+    "step": "native"
+   },
+   "DateTrunc MONTH": {
+    "cases": {
+     "date_trunc(d, month)": "DATE_TRUNC('MONTH', d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateTrunc QUARTER": {
+    "cases": {
+     "date_trunc(d, quarter)": "DATE_TRUNC('QUARTER', d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateTrunc WEEK(MONDAY)": {
+    "cases": {
+     "date_trunc(d, isoweek)": "TO_DATE(DATEADD(DAY, 1 - DAYOFWEEKISO(d), d))",
+     "date_trunc(d, week(monday))": "TO_DATE(DATEADD(DAY, 1 - DAYOFWEEKISO(d), d))"
+    },
+    "step": "native"
+   },
+   "DateTrunc WEEK(SUNDAY)": {
+    "cases": {
+     "date_trunc(d, week)": "TO_DATE(DATEADD(DAY, -MOD(DAYOFWEEKISO(d), 7), d))"
+    },
+    "step": "native"
+   },
+   "DateTrunc YEAR": {
+    "cases": {
+     "date_trunc(d, year)": "DATE_TRUNC('YEAR', d)"
+    },
+    "step": "sqlglot"
+   },
+   "Datetime expression": {
+    "cases": {
+     "datetime(t, 'Europe/Paris')": "CONVERT_TIMEZONE('UTC', 'Europe/Paris', t)"
+    },
+    "step": "native"
+   },
+   "DatetimeAdd DAY expression": {
+    "cases": {
+     "datetime_add(cast(t as datetime), interval 1 day)": "datetime_add(cast(t as timestamp), interval 1 day)"
+    },
+    "step": "macro"
+   },
+   "DatetimeDiff DAY date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), day)": "datediff(\n        day,\n        \n    cast(u as timestamp)\n    ,\n        \n    cast(t as timestamp)\n    \n        )"
+    },
+    "step": "macro"
+   },
+   "DatetimeDiff HOUR date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": "datediff(\n        hour,\n        \n    cast(u as timestamp)\n    ,\n        \n    cast(t as timestamp)\n    \n        )"
+    },
+    "step": "macro"
+   },
+   "DatetimeSub MINUTE expression": {
+    "cases": {
+     "datetime_sub(cast(t as datetime), interval 90 minute)": "datetime_sub(cast(t as timestamp), interval 90 minute)"
+    },
+    "step": "macro"
+   },
+   "DatetimeTrunc HOUR": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), hour)": "datetime_trunc(cast(t as timestamp), hour)"
+    },
+    "step": "macro"
+   },
+   "DatetimeTrunc MONTH": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), month)": "datetime_trunc(cast(t as timestamp), month)"
+    },
+    "step": "macro"
+   },
+   "DayOfWeek": {
+    "cases": {
+     "extract(dayofweek from d)": "(DAYOFWEEK(d) + 1)"
+    },
+    "step": "macro"
+   },
+   "Div expression": {
+    "cases": {
+     "n / (m + 1)": "n / (m + 1)",
+     "n / 2": "n / 2",
+     "n / 2 / 5": "n / 2 / 5",
+     "x / 4": "x / 4"
+    },
+    "step": "unchanged"
+   },
+   "EQ expression": {
+    "cases": {
+     "n = 7": "n = 7"
+    },
+    "step": "unchanged"
+   },
+   "EndsWith expression": {
+    "cases": {
+     "ends_with(s, 'd')": "ENDSWITH(s, 'd')"
+    },
+    "step": "macro"
+   },
+   "Extract DATE expression": {
+    "cases": {
+     "extract(date from t)": "CAST(t AS DATE)"
+    },
+    "step": "native"
+   },
+   "Extract DAY expression": {
+    "cases": {
+     "extract(day from d)": "DATE_PART(DAY, d)"
+    },
+    "step": "macro"
+   },
+   "Extract DAYOFYEAR expression": {
+    "cases": {
+     "extract(dayofyear from d)": "DATE_PART(DAYOFYEAR, d)"
+    },
+    "step": "macro"
+   },
+   "Extract HOUR expression": {
+    "cases": {
+     "extract(hour from t)": "DATE_PART(HOUR, t)"
+    },
+    "step": "macro"
+   },
+   "Extract ISOWEEK expression": {
+    "cases": {
+     "extract(isoweek from d)": "DATE_PART(WEEKISO, d)"
+    },
+    "step": "macro"
+   },
+   "Extract MINUTE expression": {
+    "cases": {
+     "extract(minute from t)": "DATE_PART(MINUTE, t)"
+    },
+    "step": "macro"
+   },
+   "Extract MONTH expression": {
+    "cases": {
+     "extract(month from d)": "DATE_PART(MONTH, d)"
+    },
+    "step": "macro"
+   },
+   "Extract QUARTER expression": {
+    "cases": {
+     "extract(quarter from d)": "DATE_PART(QUARTER, d)"
+    },
+    "step": "macro"
+   },
+   "Extract YEAR expression": {
+    "cases": {
+     "extract(year from d)": "DATE_PART(YEAR, d)"
+    },
+    "step": "macro"
+   },
+   "Floor": {
+    "cases": {
+     "floor(x)": "floor(x)"
+    },
+    "step": "unchanged"
+   },
+   "GT expression": {
+    "cases": {
+     "n > m": "n > m"
+    },
+    "step": "unchanged"
+   },
+   "GTE expression": {
+    "cases": {
+     "n >= m": "n >= m"
+    },
+    "step": "unchanged"
+   },
+   "Greatest": {
+    "cases": {
+     "greatest(n, m)": "greatest(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "GroupConcat": {
+    "cases": {
+     "string_agg(label)": "IFF(COUNT(label) > 0, LISTAGG(label, ','), NULL)"
+    },
+    "step": "native"
+   },
+   "GroupConcat Order separator": {
+    "cases": {
+     "string_agg(s, '|' order by id desc)": "LISTAGG(s, '|') WITHIN GROUP (ORDER BY id DESC NULLS LAST)",
+     "string_agg(s, '|' order by id)": "LISTAGG(s, '|') WITHIN GROUP (ORDER BY id NULLS FIRST)"
+    },
+    "step": "sqlglot"
+   },
+   "If false true": {
+    "cases": {
+     "if(b, n, m)": "IFF(b, n, m)"
+    },
+    "step": "macro"
+   },
+   "IgnoreNulls": {
+    "failures": {
+     "native": {
+      "array_agg(s ignore nulls order by id)": {
+       "got": [
+        "[\"Hello World\",\"Été no 12\",\"a.b-c_d\"]",
+        "[\"\",\"O'Neil 7\"]",
+        "[null]"
+       ],
+       "ok": false,
+       "sql": "ARRAY_AGG(s) WITHIN GROUP (ORDER BY id NULLS FIRST)"
+      }
+     }
+    },
+    "step": null
+   },
+   "IgnoreNulls over": {
+    "cases": {
+     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "In": {
+    "cases": {
+     "extract(dayofweek from d) in (1, 7)": "(DAYOFWEEK(d) + 1) IN (1, 7)",
+     "n in (7, 10)": "n IN (7, 10)"
+    },
+    "step": "macro"
+   },
+   "Initcap expression": {
+    "cases": {
+     "initcap(s)": "INITCAP(s, ' \\t\\n\\r\\f\\x0b\\\\[\\\\](){}/|<>!?@\"^#$&~_,.:;*%+\\\\-')"
+    },
+    "step": "macro"
+   },
+   "IntDiv expression": {
+    "cases": {
+     "div(n, 2)": "CAST(TRUNC(n / 2) AS BIGINT)"
+    },
+    "step": "macro"
+   },
+   "Is expression": {
+    "cases": {
+     "s is null": "s is null"
+    },
+    "step": "unchanged"
+   },
+   "JSONExtract expression": {
+    "cases": {
+     "json_extract(j, '$.a')": "GET_PATH(PARSE_JSON(j), 'a')",
+     "json_query(j, '$.a')": "GET_PATH(PARSE_JSON(j), 'a')"
+    },
+    "step": "macro"
+   },
+   "JSONExtractScalar expression scalar_only": {
+    "cases": {
+     "json_extract_scalar(j, '$.k')": "IFF(LEFT(TO_JSON(GET_PATH(PARSE_JSON(j), 'k')), 1) IN ('{', '['), NULL, JSON_EXTRACT_PATH_TEXT(j, 'k'))",
+     "json_value(j, '$.a')": "IFF(LEFT(TO_JSON(GET_PATH(PARSE_JSON(j), 'a')), 1) IN ('{', '['), NULL, JSON_EXTRACT_PATH_TEXT(j, 'a'))",
+     "json_value(j, '$.a.b')": "IFF(LEFT(TO_JSON(GET_PATH(PARSE_JSON(j), 'a.b')), 1) IN ('{', '['), NULL, JSON_EXTRACT_PATH_TEXT(j, 'a.b'))",
+     "json_value(j, '$.k')": "IFF(LEFT(TO_JSON(GET_PATH(PARSE_JSON(j), 'k')), 1) IN ('{', '['), NULL, JSON_EXTRACT_PATH_TEXT(j, 'k'))"
+    },
+    "step": "native"
+   },
+   "JSONFormat": {
+    "failures": {
+     "macro": {
+      "to_json_string(parse_json(j))": {
+       "got": [
+        "{\"a\":{\"b\":1},\"k\":\"v\"}",
+        "{\"k\":null}",
+        "{}",
+        null,
+        "{\"a\":[1,2],\"k\":3}",
+        "{\"k\":true,\"a\":\"z\"}"
+       ],
+       "ok": false,
+       "sql": "TO_JSON(parse_json(j))"
+      }
+     },
+     "sqlglot": {
+      "to_json_string(parse_json(j))": {
+       "got": [
+        "{\"a\":{\"b\":1},\"k\":\"v\"}",
+        "{\"k\":null}",
+        "{}",
+        null,
+        "{\"a\":[1,2],\"k\":3}",
+        "{\"k\":true,\"a\":\"z\"}"
+       ],
+       "ok": false,
+       "sql": "TO_JSON(parse_json(j))"
+      }
+     }
+    },
+    "step": null
+   },
+   "JSONValueArray expression": {
+    "failures": {
+     "macro": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: 002043 (02000): Binder Error: failed to bind function, either: No function matches the given name and argument types: 'list_transform((\"json\"(SRC.J) -> '$.a'), (lambda X: CAST(X AS TEXT)))'. You might",
+       "ok": false,
+       "sql": "TRANSFORM(GET_PATH(PARSE_JSON(j), 'a'), x -> CAST(x AS VARCHAR))"
+      }
+     },
+     "sqlglot": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: 002043 (02000): Binder Error: failed to bind function, either: No function matches the given name and argument types: 'list_transform((\"json\"(SRC.J) -> '$.a'), (lambda X: CAST(X AS TEXT)))'. You might",
+       "ok": false,
+       "sql": "TRANSFORM(GET_PATH(PARSE_JSON(j), 'a'), x -> CAST(x AS VARCHAR))"
+      }
+     }
+    },
+    "step": null
+   },
+   "LT expression": {
+    "cases": {
+     "n < m": "n < m"
+    },
+    "step": "unchanged"
+   },
+   "LTE expression": {
+    "cases": {
+     "n <= m": "n <= m"
+    },
+    "step": "unchanged"
+   },
+   "Lag over": {
+    "cases": {
+     "lag(n) over (order by id)": "lag(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay": {
+    "cases": {
+     "last_day(d)": "last_day(d)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay MONTH": {
+    "cases": {
+     "last_day(d, month)": "last_day(d, month)"
+    },
+    "step": "unchanged"
+   },
+   "Least": {
+    "cases": {
+     "least(n, m)": "least(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "Left expression": {
+    "cases": {
+     "left(s, 2)": "left(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Length": {
+    "cases": {
+     "length(s)": "length(s)"
+    },
+    "step": "unchanged"
+   },
+   "Like expression": {
+    "cases": {
+     "s like 'H%'": "s like 'H%'"
+    },
+    "step": "unchanged"
+   },
+   "LogicalAnd": {
+    "cases": {
+     "logical_and(b)": "BOOLAND_AGG(b)"
+    },
+    "step": "macro"
+   },
+   "LogicalOr": {
+    "cases": {
+     "logical_or(b)": "BOOLOR_AGG(b)"
+    },
+    "step": "sqlglot"
+   },
+   "Lower": {
+    "cases": {
+     "lower(s)": "lower(s)"
+    },
+    "step": "unchanged"
+   },
+   "LowerHex": {
+    "cases": {
+     "to_hex(sha256(s))": "SHA2(s, 256)"
+    },
+    "step": "native"
+   },
+   "LowerHex bytes": {
+    "failures": {
+     "macro": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BINARY))"
+      }
+     },
+     "native": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BINARY))"
+      }
+     },
+     "sqlglot": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
+       "ok": false,
+       "sql": "to_hex(CAST(s AS BINARY))"
+      }
+     }
+    },
+    "step": null
+   },
+   "MD5": {
+    "cases": {
+     "to_hex(md5(s))": "MD5(s)"
+    },
+    "step": "sqlglot"
+   },
+   "Max": {
+    "cases": {
+     "max(d)": "max(d)",
+     "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Mod expression": {
+    "cases": {
+     "mod(n, 2)": "(n % 2)"
+    },
+    "step": "macro"
+   },
+   "NEQ expression": {
+    "cases": {
+     "n != 7": "n != 7"
+    },
+    "step": "unchanged"
+   },
+   "Not": {
+    "cases": {
+     "n not in (7, 10)": "n not in (7, 10)",
+     "not b": "not b",
+     "s is not null": "s is not null"
+    },
+    "step": "unchanged"
+   },
+   "Nullif expression": {
+    "cases": {
+     "nullif(n, 0)": "nullif(n, 0)"
+    },
+    "step": "unchanged"
+   },
+   "Or expression": {
+    "cases": {
+     "b or n > 1": "b or n > 1"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression fill_pattern is_left": {
+    "cases": {
+     "lpad(s, 3, '*')": "lpad(s, 3, '*')"
+    },
+    "step": "unchanged"
+   },
+   "ParseDatetime default_year %H%M%S%Y%d%m": {
+    "failures": {},
+    "step": null
+   },
+   "ParseTime %H%M%S": {
+    "failures": {
+     "macro": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: 002043 (02000): Binder Error: The \"format\" argument in function \"strptime\" must be a constant expression",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment, 12))"
+      }
+     },
+     "native": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: 002043 (02000): Binder Error: The \"format\" argument in function \"strptime\" must be a constant expression",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment, 12))"
+      }
+     },
+     "sqlglot": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: 002043 (02000): Binder Error: The \"format\" argument in function \"strptime\" must be a constant expression",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', SUBSTRING(moment, 12))"
+      }
+     }
+    },
+    "step": null
+   },
+   "Rank over": {
+    "cases": {
+     "rank() over (order by g)": "rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "RegexpExtract expression group null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'o (\\w)')": "REGEXP_SUBSTR(s, 'o (\\\\w)', 1, 1, 'c', 1)"
+    },
+    "step": "macro"
+   },
+   "RegexpExtract expression null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'\\d+')": "REGEXP_SUBSTR(s, '\\\\d+')"
+    },
+    "step": "macro"
+   },
+   "RegexpLike expression": {
+    "cases": {
+     "regexp_contains(s, r'^\\w+$')": "(REGEXP_INSTR(s, '^\\\\w+$') > 0)",
+     "regexp_contains(s, r'o')": "(REGEXP_INSTR(s, 'o') > 0)"
+    },
+    "step": "native"
+   },
+   "RegexpReplace expression replacement": {
+    "cases": {
+     "regexp_replace(s, r'[aeo]', '_')": "REGEXP_REPLACE(s, '[aeo]', '_')"
+    },
+    "step": "macro"
+   },
+   "Replace expression replacement": {
+    "cases": {
+     "replace(s, 'l', 'L')": "replace(s, 'l', 'L')"
+    },
+    "step": "unchanged"
+   },
+   "Reverse": {
+    "cases": {
+     "reverse(s)": "reverse(s)"
+    },
+    "step": "unchanged"
+   },
+   "Right expression": {
+    "cases": {
+     "right(s, 2)": "right(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Round decimals": {
+    "cases": {
+     "round(f, 1)": "round(f, 1)",
+     "round(x, 1)": "round(x, 1)"
+    },
+    "step": "unchanged"
+   },
+   "RowNumber over": {
+    "cases": {
+     "row_number() over (partition by g order by id)": "row_number() over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "SafeDivide expression": {
+    "cases": {
+     "round(safe_divide(n, m), 2)": "round(IFF(m <> 0, n / m, NULL), 2)",
+     "round(safe_divide(x, m), 2)": "round(IFF(m <> 0, x / m, NULL), 2)",
+     "safe_divide(n, m)": "IFF(m <> 0, n / m, NULL)",
+     "safe_divide(x, f)": "IFF(f <> 0, x / f, NULL)"
+    },
+    "step": "macro"
+   },
+   "Sign": {
+    "cases": {
+     "sign(n)": "sign(n)"
+    },
+    "step": "unchanged"
+   },
+   "Split expression": {
+    "cases": {
+     "split(p, ',')": "split(p, ',')"
+    },
+    "step": "unchanged"
+   },
+   "StartsWith expression": {
+    "cases": {
+     "starts_with(s, 'H')": "STARTSWITH(s, 'H')"
+    },
+    "step": "macro"
+   },
+   "StddevSamp": {
+    "cases": {
+     "stddev_samp(f)": "STDDEV_SAMP(f)"
+    },
+    "step": "sqlglot"
+   },
+   "StrPosition substr": {
+    "cases": {
+     "strpos(s, '1')": "CHARINDEX('1', s)",
+     "strpos(s, 'o')": "CHARINDEX('o', s)"
+    },
+    "step": "sqlglot"
+   },
+   "StrToDate default_year %Y%d%m": {
+    "cases": {
+     "parse_date('%Y%m%d', ymd)": "DATE(ymd, 'yyyymmDD')"
+    },
+    "step": "sqlglot"
+   },
+   "StrToTime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": "TO_TIMESTAMP(moment, 'yyyy-mm-DD hh24:mi:ss')"
+    },
+    "step": "macro"
+   },
+   "StrToTime default_year %Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y%m%d', ymd)": "TO_TIMESTAMP(ymd, 'yyyymmDD')"
+    },
+    "step": "macro"
+   },
+   "Substring length number": {
+    "cases": {
+     "substr(s, 2, 3)": "SUBSTRING(s, 2, 3)"
+    },
+    "step": "macro"
+   },
+   "Substring negative": {
+    "cases": {
+     "substr(s, -2)": "SUBSTRING(s, -2)"
+    },
+    "step": "macro"
+   },
+   "Sum": {
+    "cases": {
+     "sum(n)": "sum(n)",
+     "sum(x)": "sum(x)"
+    },
+    "step": "unchanged"
+   },
+   "Sum over": {
+    "cases": {
+     "sum(n) over (partition by g order by id)": "sum(n) over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "TimeAdd HOUR expression": {
+    "cases": {
+     "time_add(cast(t as time), interval 1 hour)": "TIMEADD(HOUR, '1', cast(t as time))"
+    },
+    "step": "macro"
+   },
+   "TimeDiff MINUTE expression": {
+    "cases": {
+     "time_diff(cast(t as time), cast(u as time), minute)": "DATEDIFF('MINUTE', cast(u as time), cast(t as time))"
+    },
+    "step": "native"
+   },
+   "TimeToStr %H%M": {
+    "cases": {
+     "format_timestamp('%H:%M', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'hh24:mi')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S%Y%d%m": {
+    "cases": {
+     "format_timestamp('%Y-%m-%d %H:%M:%S', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'yyyy-mm-DD hh24:mi:ss')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%Y%d%m": {
+    "cases": {
+     "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": "TO_CHAR(CAST(cast(t as timestamp) AS DATETIME), 'yyyy-mm-DD hh24:mi')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%d%m": {
+    "cases": {
+     "format_date('%Y%m%d', d)": "TO_CHAR(TO_DATE(d), 'yyyymmDD')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%m": {
+    "cases": {
+     "format_date('%Y-%m', d)": "TO_CHAR(TO_DATE(d), 'yyyy-mm')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %b%d": {
+    "cases": {
+     "format_date('%b %d', d)": "TO_CHAR(TO_DATE(d), 'mon DD')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr time %H%M": {
+    "failures": {
+     "macro": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: 002043 (02000): Binder Error: No function matches the given name and argument types 'strftime(TIME, STRING_LITERAL)'. You might need to add explicit type casts. Candidate functions: strftime(\"data\" DA",
+       "ok": false,
+       "sql": "TO_CHAR(TO_TIME(cast(t as time)), 'hh24:mi')"
+      }
+     },
+     "sqlglot": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: 002043 (02000): Binder Error: No function matches the given name and argument types 'strftime(TIME, STRING_LITERAL)'. You might need to add explicit type casts. Candidate functions: strftime(\"data\" DA",
+       "ok": false,
+       "sql": "TO_CHAR(TO_TIME(cast(t as time)), 'hh24:mi')"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeTrunc HOUR": {
+    "failures": {},
+    "step": null
+   },
+   "TimestampAdd DAY number": {
+    "cases": {
+     "timestamp_add(t, interval 1 day)": "TIMESTAMPADD(DAY, '1', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd HOUR number": {
+    "cases": {
+     "timestamp_add(t, interval 1 hour)": "TIMESTAMPADD(HOUR, '1', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd MINUTE number": {
+    "cases": {
+     "timestamp_add(t, interval 30 minute)": "TIMESTAMPADD(MINUTE, '30', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff DAY boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, day)": "TRUNC(TIMESTAMPDIFF(MICROSECOND, u, t) / 86400000000)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff HOUR boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, hour)": "TRUNC(TIMESTAMPDIFF(MICROSECOND, u, t) / 3600000000)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff MINUTE boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, minute)": "TRUNC(TIMESTAMPDIFF(MICROSECOND, u, t) / 60000000)"
+    },
+    "step": "native"
+   },
+   "TimestampDiff SECOND boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, second)": "TIMESTAMPDIFF(SECOND, u, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampSub MINUTE number": {
+    "cases": {
+     "timestamp_sub(t, interval 90 minute)": "TIMESTAMPADD(MINUTE, '90' * -1, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc DAY": {
+    "cases": {
+     "timestamp_trunc(t, day)": "DATE_TRUNC('DAY', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc HOUR": {
+    "cases": {
+     "timestamp_trunc(t, hour)": "DATE_TRUNC('HOUR', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc MONTH": {
+    "cases": {
+     "timestamp_trunc(t, month)": "DATE_TRUNC('MONTH', t)"
+    },
+    "step": "sqlglot"
+   },
+   "ToBase64 bytes": {
+    "failures": {
+     "macro": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BINARY))"
+      }
+     },
+     "native": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BINARY))"
+      }
+     },
+     "sqlglot": {
+      "to_base64(cast(s as bytes))": {
+       "got": "error: 100035 (22007): Conversion Error: Invalid byte encountered in STRING -> BLOB conversion of string \"Été no 12\". All non-ascii characters must be escaped with hex codes (e.g. \\xAA) when casting from sou",
+       "ok": false,
+       "sql": "to_base64(CAST(s AS BINARY))"
+      }
+     }
+    },
+    "step": null
+   },
+   "Trim": {
+    "cases": {
+     "trim(s)": "trim(s)"
+    },
+    "step": "unchanged"
+   },
+   "Trim expression leading": {
+    "failures": {
+     "macro": {
+      "ltrim(s, 'H')": {
+       "got": [
+        "Hello World",
+        "Été no 12",
+        "",
+        null,
+        "a.b-c_d",
+        "O'Neil 7"
+       ],
+       "ok": false,
+       "sql": "LTRIM(s, 'H')"
+      }
+     },
+     "sqlglot": {
+      "ltrim(s, 'H')": {
+       "got": [
+        "Hello World",
+        "Été no 12",
+        "",
+        null,
+        "a.b-c_d",
+        "O'Neil 7"
+       ],
+       "ok": false,
+       "sql": "LTRIM(s, 'H')"
+      }
+     },
+     "unchanged": {
+      "ltrim(s, 'H')": {
+       "got": [
+        "Hello World",
+        "Été no 12",
+        "",
+        null,
+        "a.b-c_d",
+        "O'Neil 7"
+       ],
+       "ok": false,
+       "sql": "ltrim(s, 'H')"
+      }
+     }
+    },
+    "portable": false,
+    "step": null
+   },
+   "Trunc": {
+    "cases": {
+     "trunc(x)": "trunc(x)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe DATE": {
+    "cases": {
+     "safe_cast(q as date)": "try_cast(q as date)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe DATETIME": {
+    "failures": {
+     "macro": {
+      "safe_cast(q as datetime)": {
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "ok": false,
+       "sql": "try_cast(q as timestamp)"
+      }
+     },
+     "sqlglot": {
+      "safe_cast(q as datetime)": {
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "ok": false,
+       "sql": "CAST(q AS TIMESTAMP)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TryCast safe FLOAT64": {
+    "cases": {
+     "safe_cast(q as float64)": "TRY_CAST(q AS DOUBLE)"
+    },
+    "step": "native"
+   },
+   "TryCast safe INT64": {
+    "cases": {
+     "safe_cast(q as int64)": "try_cast(q as bigint)"
+    },
+    "caveat": "BigQuery returns NULL for text such as '1.5', this target rounds it.",
+    "step": "macro"
+   },
+   "TryCast safe NUMERIC": {
+    "cases": {
+     "safe_cast(q as numeric)": "try_cast(q as numeric(28,6))"
+    },
+    "step": "macro"
+   },
+   "TryCast safe TIME": {
+    "failures": {
+     "sqlglot": {
+      "safe_cast(q as time)": {
+       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"12\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
+       "ok": false,
+       "sql": "CAST(q AS TIME)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TryCast safe TIMESTAMP": {
+    "failures": {
+     "macro": {
+      "safe_cast(q as timestamp)": {
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "ok": false,
+       "sql": "try_cast(q as timestamp)"
+      }
+     },
+     "sqlglot": {
+      "safe_cast(q as timestamp)": {
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "ok": false,
+       "sql": "CAST(q AS TIMESTAMPTZ)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TsOrDsToDatetime": {
+    "cases": {
+     "datetime(t)": "CAST(t AS DATETIME)"
+    },
+    "step": "macro"
+   },
+   "TsOrDsToTime": {
+    "cases": {
+     "time(t)": "TO_TIME(t)"
+    },
+    "step": "macro"
+   },
+   "UnixMillis": {
+    "cases": {
+     "unix_millis(t)": "DATE_PART(EPOCH_MILLISECOND, t)"
+    },
+    "step": "native"
+   },
+   "UnixSeconds": {
+    "cases": {
+     "unix_seconds(t)": "TIMESTAMPDIFF(SECONDS, CAST('1970-01-01 00:00:00+00' AS TIMESTAMPTZ), t)"
+    },
+    "step": "sqlglot"
+   },
+   "UnixToTime": {
+    "cases": {
+     "timestamp_seconds(e)": "TO_TIMESTAMP(e)"
+    },
+    "step": "sqlglot"
+   },
+   "UnixToTime scale": {
+    "cases": {
+     "timestamp_millis(e)": "TO_TIMESTAMP(e, 3)"
+    },
+    "step": "macro"
+   },
+   "Upper": {
+    "cases": {
+     "upper(s)": "upper(s)"
+    },
+    "step": "unchanged"
+   },
+   "call repeat": {
+    "failures": {},
+    "step": null
+   }
+  }
+ },
+ "trino": {
+  "date": "2026-12-24",
+  "emulator": false,
+  "engine": "Trino 484 (Iceberg)",
+  "functions": {
+   "Abs": {
+    "cases": {
+     "abs(n)": "abs(n)"
+    },
+    "step": "unchanged"
+   },
+   "And expression": {
+    "cases": {
+     "b and n > 1": "b and n > 1"
+    },
+    "step": "unchanged"
+   },
+   "AnyValue": {
+    "cases": {
+     "any_value(g)": "ARBITRARY(g)"
+    },
+    "step": "sqlglot"
+   },
+   "ApproxDistinct": {
+    "cases": {
+     "approx_count_distinct(m)": "APPROX_DISTINCT(m)"
+    },
+    "step": "macro"
+   },
+   "ArraySize Split": {
+    "cases": {
+     "array_length(split(p, ','))": "CARDINALITY(SPLIT(p, ','))"
+    },
+    "step": "macro"
+   },
+   "ArrayToString expression": {
+    "cases": {
+     "array_to_string(split(p, ','), '|')": "ARRAY_JOIN(split(p, ','), '|')"
+    },
+    "step": "macro"
+   },
+   "Avg": {
+    "cases": {
+     "avg(n)": "avg(n)",
+     "avg(x)": "avg(x)"
+    },
+    "step": "unchanged"
+   },
+   "Avg over": {
+    "cases": {
+     "avg(x) over (order by id rows between 2 preceding and current row)": "avg(x) over (order by id rows between 2 preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "Between high low": {
+    "cases": {
+     "n between 1 and 8": "n between 1 and 8"
+    },
+    "step": "unchanged"
+   },
+   "Bracket ApproxQuantiles": {
+    "failures": {
+     "native": {
+      "approx_quantiles(n, 2)[offset(1)]": {
+       "got": [
+        3,
+        10,
+        null
+       ],
+       "ok": false,
+       "sql": "APPROX_PERCENTILE(n, 0.5)"
+      }
+     },
+     "unchanged": {
+      "approx_quantiles(id, 4)[offset(1)]": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_101247_00022_vqesn)",
+       "ok": false,
+       "sql": "approx_quantiles(id, 4)[offset(1)]"
+      },
+      "approx_quantiles(n, 10)[offset(9)]": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_101247_00024_vqesn)",
+       "ok": false,
+       "sql": "approx_quantiles(n, 10)[offset(9)]"
+      },
+      "approx_quantiles(n, 2)[offset(1)]": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_101247_00020_vqesn)",
+       "ok": false,
+       "sql": "approx_quantiles(n, 2)[offset(1)]"
+      }
+     }
+    },
+    "step": null
+   },
+   "Bracket IgnoreNulls ArrayAgg safe": {
+    "cases": {
+     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]": "ELEMENT_AT(ARRAY_AGG(s ORDER BY id DESC NULLS LAST) FILTER (WHERE s IS NOT NULL), 1)"
+    },
+    "step": "native"
+   },
+   "Bracket Split": {
+    "cases": {
+     "split(p, ',')[offset(0)]": "SPLIT(p, ',')[1]"
+    },
+    "step": "macro"
+   },
+   "Bracket Split safe": {
+    "cases": {
+     "split(p, ',')[safe_offset(1)]": "ELEMENT_AT(SPLIT(p, ','), 2)"
+    },
+    "step": "macro"
+   },
+   "Cast BIGNUMERIC": {
+    "failures": {
+     "unchanged": {
+      "cast(n as bignumeric)": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:12: Unknown type: bignumeric\", query_id=20261224_101247_00031_vqesn)",
+       "ok": false,
+       "sql": "cast(n as bignumeric)"
+      }
+     }
+    },
+    "step": null
+   },
+   "Cast DATE": {
+    "cases": {
+     "cast(t as date)": "cast(t as date)"
+    },
+    "step": "unchanged"
+   },
+   "Cast DATETIME": {
+    "cases": {
+     "cast(moment as datetime)": "cast(moment as timestamp)",
+     "cast(t as datetime)": "cast(t as timestamp)"
+    },
+    "step": "macro"
+   },
+   "Cast FLOAT64": {
+    "cases": {
+     "cast('43.30551' as float64)": "CAST('43.30551' AS DOUBLE)",
+     "cast(n as float64)": "CAST(n AS DOUBLE)"
+    },
+    "step": "macro"
+   },
+   "Cast INT64": {
+    "cases": {
+     "cast(ymd as int64)": "cast(ymd as bigint)"
+    },
+    "step": "macro"
+   },
+   "Cast NUMERIC": {
+    "cases": {
+     "cast(n as numeric)": "cast(n as decimal(28, 6))"
+    },
+    "step": "macro"
+   },
+   "Cast STRING": {
+    "cases": {
+     "cast(b as string)": "cast(b as VARCHAR)",
+     "cast(d as string)": "cast(d as VARCHAR)",
+     "cast(n as string)": "cast(n as VARCHAR)"
+    },
+    "step": "macro"
+   },
+   "Cast TIME": {
+    "cases": {
+     "cast(t as time)": "cast(t as time)"
+    },
+    "step": "unchanged"
+   },
+   "Cast TIMESTAMP": {
+    "cases": {
+     "cast(d as timestamp)": "cast(d as timestamp)"
+    },
+    "step": "unchanged"
+   },
+   "Ceil": {
+    "cases": {
+     "ceil(x)": "ceil(x)"
+    },
+    "step": "unchanged"
+   },
+   "Coalesce": {
+    "cases": {
+     "coalesce(n, 0)": "COALESCE(n, 0)",
+     "ifnull(n, 0)": "COALESCE(n, 0)"
+    },
+    "step": "macro"
+   },
+   "Concat safe": {
+    "cases": {
+     "concat(s, '-', p)": "s || '-' || p"
+    },
+    "step": "macro"
+   },
+   "Contains expression": {
+    "cases": {
+     "contains_substr(s, 'WORLD')": "(STRPOS(LOWER(s), LOWER('WORLD')) > 0)"
+    },
+    "step": "native"
+   },
+   "Count Distinct": {
+    "cases": {
+     "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "CountIf": {
+    "cases": {
+     "countif(b)": "COUNT_IF(b)"
+    },
+    "step": "macro"
+   },
+   "Date": {
+    "cases": {
+     "date(t)": "date(t)"
+    },
+    "step": "unchanged"
+   },
+   "Date zone": {
+    "cases": {
+     "date(t, 'Europe/Paris')": "CAST(WITH_TIMEZONE(t, 'UTC') AT TIME ZONE 'Europe/Paris' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateAdd DAY computed": {
+    "cases": {
+     "date_add(d, interval n day)": "DATE_ADD('DAY', CAST(n AS BIGINT), d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateAdd DAY number": {
+    "cases": {
+     "date_add(d, interval 1 day)": "date_add('day', 1, d)",
+     "date_add(d, interval 6 day)": "date_add('day', 6, d)"
+    },
+    "step": "macro"
+   },
+   "DateAdd MONTH number": {
+    "cases": {
+     "date_add(d, interval 1 month)": "date_add('month', 1, d)"
+    },
+    "step": "macro"
+   },
+   "DateAdd WEEK number": {
+    "cases": {
+     "date_add(d, interval 1 week)": "date_add('week', 1, d)"
+    },
+    "step": "macro"
+   },
+   "DateDiff DAY date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, day)": "((to_milliseconds((CAST(CAST(d AS TIMESTAMP) AS DATE) - CAST(CAST(d2 AS TIMESTAMP) AS DATE)))) / 86400000)"
+    },
+    "step": "macro"
+   },
+   "DateDiff MONTH date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, month)": "((year(CAST(d AS TIMESTAMP)) - year(CAST(d2 AS TIMESTAMP))) * 12) + month(CAST(d AS TIMESTAMP)) - month(CAST(d2 AS TIMESTAMP))"
+    },
+    "step": "macro"
+   },
+   "DateDiff WEEK(MONDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, isoweek)": "DATE_DIFF('WEEK', DATE_TRUNC('WEEK', d2), DATE_TRUNC('WEEK', d))"
+    },
+    "step": "sqlglot"
+   },
+   "DateDiff WEEK(SUNDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, week)": "DATE_DIFF('WEEK', DATE_TRUNC('WEEK', d2 + INTERVAL '1' DAY), DATE_TRUNC('WEEK', d + INTERVAL '1' DAY))"
+    },
+    "step": "sqlglot"
+   },
+   "DateDiff YEAR date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, year)": "(year(CAST(d AS TIMESTAMP)) - year(CAST(d2 AS TIMESTAMP)))"
+    },
+    "step": "macro"
+   },
+   "DateSub MONTH computed": {
+    "cases": {
+     "date_sub(d, interval n month)": "DATE_ADD('MONTH', CAST(n AS BIGINT) * -1, d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateSub MONTH number": {
+    "cases": {
+     "date_sub(d, interval 1 month)": "date_add('month', -1, d)"
+    },
+    "step": "macro"
+   },
+   "DateTrunc MONTH": {
+    "cases": {
+     "date_trunc(d, month)": "DATE_TRUNC('MONTH', d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateTrunc QUARTER": {
+    "cases": {
+     "date_trunc(d, quarter)": "DATE_TRUNC('QUARTER', d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateTrunc WEEK(MONDAY)": {
+    "cases": {
+     "date_trunc(d, isoweek)": "DATE_TRUNC('WEEK', d)",
+     "date_trunc(d, week(monday))": "DATE_TRUNC('WEEK', d)"
+    },
+    "step": "native"
+   },
+   "DateTrunc WEEK(SUNDAY)": {
+    "cases": {
+     "date_trunc(d, week)": "DATE_ADD('DAY', -1, DATE_TRUNC('WEEK', DATE_ADD('DAY', 1, d)))"
+    },
+    "step": "native"
+   },
+   "DateTrunc YEAR": {
+    "cases": {
+     "date_trunc(d, year)": "DATE_TRUNC('YEAR', d)"
+    },
+    "step": "sqlglot"
+   },
+   "Datetime expression": {
+    "cases": {
+     "datetime(t, 'Europe/Paris')": "CAST(WITH_TIMEZONE(t, 'UTC') AT TIME ZONE 'Europe/Paris' AS TIMESTAMP(6))"
+    },
+    "step": "native"
+   },
+   "DatetimeAdd DAY expression": {
+    "cases": {
+     "datetime_add(cast(t as datetime), interval 1 day)": "DATE_ADD('DAY', 1, cast(t as timestamp))"
+    },
+    "step": "native"
+   },
+   "DatetimeDiff DAY date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), day)": "((to_milliseconds((CAST(CAST(\n    cast(t as timestamp)\n AS TIMESTAMP) AS DATE) - CAST(CAST(\n    cast(u as timestamp)\n AS TIMESTAMP) AS DATE)))) / 86400000)"
+    },
+    "step": "macro"
+   },
+   "DatetimeDiff HOUR date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": "(((to_milliseconds((CAST(CAST(\n    cast(t as timestamp)\n AS TIMESTAMP) AS DATE) - CAST(CAST(\n    cast(u as timestamp)\n AS TIMESTAMP) AS DATE)))) / 86400000) * 24 + hour(CAST(\n    cast(t as timestamp)\n AS TIMESTAMP)) - hour(CAST(\n    cast(u as timestamp)\n AS TIMESTAMP)))"
+    },
+    "step": "macro"
+   },
+   "DatetimeSub MINUTE expression": {
+    "cases": {
+     "datetime_sub(cast(t as datetime), interval 90 minute)": "DATE_ADD('MINUTE', -90, cast(t as timestamp))"
+    },
+    "step": "native"
+   },
+   "DatetimeTrunc HOUR": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), hour)": "DATE_TRUNC('HOUR', cast(t as timestamp))"
+    },
+    "step": "native"
+   },
+   "DatetimeTrunc MONTH": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), month)": "DATE_TRUNC('MONTH', cast(t as timestamp))"
+    },
+    "step": "native"
+   },
+   "DayOfWeek": {
+    "cases": {
+     "extract(dayofweek from d)": "((DAY_OF_WEEK(d) % 7) + 1)"
+    },
+    "step": "macro"
+   },
+   "Div expression": {
+    "cases": {
+     "n / (m + 1)": "(CAST(n AS DOUBLE) / (m + 1))",
+     "n / 2": "(CAST(n AS DOUBLE) / 2)",
+     "n / 2 / 5": "(CAST(n AS DOUBLE) / 2) / 5",
+     "x / 4": "(CAST(x AS DOUBLE) / 4)"
+    },
+    "step": "macro"
+   },
+   "EQ expression": {
+    "cases": {
+     "n = 7": "n = 7"
+    },
+    "step": "unchanged"
+   },
+   "EndsWith expression": {
+    "cases": {
+     "ends_with(s, 'd')": "ends_with(s, 'd')"
+    },
+    "step": "unchanged"
+   },
+   "Extract DATE expression": {
+    "cases": {
+     "extract(date from t)": "CAST(t AS DATE)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract DAY expression": {
+    "cases": {
+     "extract(day from d)": "extract(day from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract DAYOFYEAR expression": {
+    "cases": {
+     "extract(dayofyear from d)": "DAY_OF_YEAR(d)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Extract HOUR expression": {
+    "cases": {
+     "extract(hour from t)": "extract(hour from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract ISOWEEK expression": {
+    "cases": {
+     "extract(isoweek from d)": "EXTRACT(WEEK FROM d)"
+    },
+    "step": "macro"
+   },
+   "Extract MINUTE expression": {
+    "cases": {
+     "extract(minute from t)": "extract(minute from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract MONTH expression": {
+    "cases": {
+     "extract(month from d)": "extract(month from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract QUARTER expression": {
+    "cases": {
+     "extract(quarter from d)": "extract(quarter from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract YEAR expression": {
+    "cases": {
+     "extract(year from d)": "extract(year from d)"
+    },
+    "step": "unchanged"
+   },
+   "Floor": {
+    "cases": {
+     "floor(x)": "floor(x)"
+    },
+    "step": "unchanged"
+   },
+   "GT expression": {
+    "cases": {
+     "n > m": "n > m"
+    },
+    "step": "unchanged"
+   },
+   "GTE expression": {
+    "cases": {
+     "n >= m": "n >= m"
+    },
+    "step": "unchanged"
+   },
+   "Greatest": {
+    "cases": {
+     "greatest(n, m)": "greatest(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "GroupConcat": {
+    "cases": {
+     "string_agg(label)": "ARRAY_JOIN(ARRAY_AGG(label) FILTER (WHERE label IS NOT NULL), ',')"
+    },
+    "step": "native"
+   },
+   "GroupConcat Order separator": {
+    "cases": {
+     "string_agg(s, '|' order by id desc)": "LISTAGG(s, '|') WITHIN GROUP (ORDER BY id DESC)",
+     "string_agg(s, '|' order by id)": "LISTAGG(s, '|') WITHIN GROUP (ORDER BY id NULLS FIRST)"
+    },
+    "step": "sqlglot"
+   },
+   "If false true": {
+    "cases": {
+     "if(b, n, m)": "if(b, n, m)"
+    },
+    "step": "unchanged"
+   },
+   "IgnoreNulls": {
+    "cases": {
+     "array_agg(s ignore nulls order by id)": "ARRAY_AGG(s ORDER BY id NULLS FIRST) FILTER (WHERE s IS NOT NULL)"
+    },
+    "step": "native"
+   },
+   "IgnoreNulls over": {
+    "cases": {
+     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "LAST_VALUE(n) IGNORE NULLS over (order by id rows between unbounded preceding and current row)"
+    },
+    "portable": false,
+    "step": "macro"
+   },
+   "In": {
+    "cases": {
+     "extract(dayofweek from d) in (1, 7)": "((DAY_OF_WEEK(d) % 7) + 1) IN (1, 7)",
+     "n in (7, 10)": "n IN (7, 10)"
+    },
+    "step": "macro"
+   },
+   "Initcap expression": {
+    "cases": {
+     "initcap(s)": "REGEXP_REPLACE(LOWER(s), '([\\p{L}\\p{N}''])([\\p{L}\\p{N}'']*)', x -> UPPER(x[1]) || x[2])"
+    },
+    "step": "native"
+   },
+   "IntDiv expression": {
+    "cases": {
+     "div(n, 2)": "CAST(TRUNCATE(CAST(n AS DOUBLE) / 2) AS BIGINT)"
+    },
+    "step": "macro"
+   },
+   "Is expression": {
+    "cases": {
+     "s is null": "s is null"
+    },
+    "step": "unchanged"
+   },
+   "JSONExtract expression": {
+    "cases": {
+     "json_extract(j, '$.a')": "JSON_EXTRACT(j, '$.a')",
+     "json_query(j, '$.a')": "JSON_EXTRACT(j, '$.a')"
+    },
+    "step": "macro"
+   },
+   "JSONExtractScalar expression scalar_only": {
+    "cases": {
+     "json_extract_scalar(j, '$.k')": "JSON_EXTRACT_SCALAR(j, '$.k')",
+     "json_value(j, '$.a')": "JSON_EXTRACT_SCALAR(j, '$.a')",
+     "json_value(j, '$.a.b')": "JSON_EXTRACT_SCALAR(j, '$.a.b')",
+     "json_value(j, '$.k')": "JSON_EXTRACT_SCALAR(j, '$.k')"
+    },
+    "step": "macro"
+   },
+   "JSONFormat": {
+    "failures": {
+     "macro": {
+      "to_json_string(parse_json(j))": {
+       "got": [
+        "{\"a\":{\"b\":1},\"k\":\"v\"}",
+        "{\"k\":null}",
+        "{}",
+        null,
+        "{\"a\":[1,2],\"k\":3}",
+        "{\"k\":true,\"a\":\"z\"}"
+       ],
+       "ok": false,
+       "sql": "JSON_FORMAT(CAST(JSON_PARSE(j) AS JSON))"
+      }
+     },
+     "native": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'to_json_string' not registered\", query_id=20261224_101301_00183_vqesn)",
+       "ok": false,
+       "sql": "to_json_string(JSON_PARSE(j))"
+      }
+     },
+     "sqlglot": {
+      "to_json_string(parse_json(j))": {
+       "got": [
+        "{\"a\":{\"b\":1},\"k\":\"v\"}",
+        "{\"k\":null}",
+        "{}",
+        null,
+        "{\"a\":[1,2],\"k\":3}",
+        "{\"k\":true,\"a\":\"z\"}"
+       ],
+       "ok": false,
+       "sql": "JSON_FORMAT(CAST(JSON_PARSE(j) AS JSON))"
+      }
+     },
+     "unchanged": {
+      "to_json_string(parse_json(j))": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:27: Function 'parse_json' not registered\", query_id=20261224_101301_00185_vqesn)",
+       "ok": false,
+       "sql": "to_json_string(parse_json(j))"
+      }
+     }
+    },
+    "step": null
+   },
+   "JSONValueArray expression": {
+    "failures": {
+     "macro": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_101301_00187_vqesn)",
+       "ok": false,
+       "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
+      }
+     },
+     "sqlglot": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_101301_00189_vqesn)",
+       "ok": false,
+       "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
+      }
+     },
+     "unchanged": {
+      "json_value_array(j, '$.a')": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'json_value_array' not registered\", query_id=20261224_101301_00191_vqesn)",
+       "ok": false,
+       "sql": "json_value_array(j, '$.a')"
+      }
+     }
+    },
+    "step": null
+   },
+   "LT expression": {
+    "cases": {
+     "n < m": "n < m"
+    },
+    "step": "unchanged"
+   },
+   "LTE expression": {
+    "cases": {
+     "n <= m": "n <= m"
+    },
+    "step": "unchanged"
+   },
+   "Lag over": {
+    "cases": {
+     "lag(n) over (order by id)": "lag(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay": {
+    "cases": {
+     "last_day(d)": "LAST_DAY_OF_MONTH(d)"
+    },
+    "step": "sqlglot"
+   },
+   "LastDay MONTH": {
+    "cases": {
+     "last_day(d, month)": "LAST_DAY_OF_MONTH(d)"
+    },
+    "step": "sqlglot"
+   },
+   "Least": {
+    "cases": {
+     "least(n, m)": "least(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "Left expression": {
+    "cases": {
+     "left(s, 2)": "SUBSTR(s, 1, 2)"
+    },
+    "step": "macro"
+   },
+   "Length": {
+    "cases": {
+     "length(s)": "length(s)"
+    },
+    "step": "unchanged"
+   },
+   "Like expression": {
+    "cases": {
+     "s like 'H%'": "s like 'H%'"
+    },
+    "step": "unchanged"
+   },
+   "LogicalAnd": {
+    "cases": {
+     "logical_and(b)": "BOOL_AND(b)"
+    },
+    "step": "macro"
+   },
+   "LogicalOr": {
+    "cases": {
+     "logical_or(b)": "BOOL_OR(b)"
+    },
+    "step": "sqlglot"
+   },
+   "Lower": {
+    "cases": {
+     "lower(s)": "lower(s)"
+    },
+    "step": "unchanged"
+   },
+   "LowerHex": {
+    "cases": {
+     "to_hex(sha256(s))": "LOWER(TO_HEX(SHA256(TO_UTF8(s))))"
+    },
+    "step": "native"
+   },
+   "LowerHex bytes": {
+    "failures": {
+     "macro": {
+      "to_hex(cast(s as bytes))": {
+       "got": [
+        "48656C6C6F20576F726C64",
+        "C38974C3A9206E6F203132",
+        "",
+        null,
+        "612E622D635F64",
+        "4F274E65696C2037"
+       ],
+       "ok": false,
+       "sql": "to_hex(CAST(s AS VARBINARY))"
+      }
+     },
+     "native": {
+      "to_hex(cast(s as bytes))": {
+       "got": [
+        "48656C6C6F20576F726C64",
+        "C38974C3A9206E6F203132",
+        "",
+        null,
+        "612E622D635F64",
+        "4F274E65696C2037"
+       ],
+       "ok": false,
+       "sql": "to_hex(CAST(s AS VARBINARY))"
+      }
+     },
+     "sqlglot": {
+      "to_hex(cast(s as bytes))": {
+       "got": [
+        "48656C6C6F20576F726C64",
+        "C38974C3A9206E6F203132",
+        "",
+        null,
+        "612E622D635F64",
+        "4F274E65696C2037"
+       ],
+       "ok": false,
+       "sql": "to_hex(CAST(s AS VARBINARY))"
+      }
+     },
+     "unchanged": {
+      "to_hex(cast(s as bytes))": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:19: Unknown type: bytes\", query_id=20261224_101306_00218_vqesn)",
+       "ok": false,
+       "sql": "to_hex(cast(s as bytes))"
+      }
+     }
+    },
+    "step": null
+   },
+   "MD5": {
+    "cases": {
+     "to_hex(md5(s))": "LOWER(TO_HEX(MD5(CAST(s AS VARBINARY))))"
+    },
+    "step": "sqlglot"
+   },
+   "Max": {
+    "cases": {
+     "max(d)": "max(d)",
+     "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Mod expression": {
+    "cases": {
+     "mod(n, 2)": "(n % 2)"
+    },
+    "step": "macro"
+   },
+   "NEQ expression": {
+    "cases": {
+     "n != 7": "n != 7"
+    },
+    "step": "unchanged"
+   },
+   "Not": {
+    "cases": {
+     "n not in (7, 10)": "n not in (7, 10)",
+     "not b": "not b",
+     "s is not null": "s is not null"
+    },
+    "step": "unchanged"
+   },
+   "Nullif expression": {
+    "cases": {
+     "nullif(n, 0)": "nullif(n, 0)"
+    },
+    "step": "unchanged"
+   },
+   "Or expression": {
+    "cases": {
+     "b or n > 1": "b or n > 1"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression fill_pattern is_left": {
+    "cases": {
+     "lpad(s, 3, '*')": "lpad(s, 3, '*')"
+    },
+    "step": "unchanged"
+   },
+   "ParseDatetime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)": "DATE_PARSE(moment, '%Y-%m-%d %T')"
+    },
+    "step": "native"
+   },
+   "ParseTime %H%M%S": {
+    "failures": {
+     "unchanged": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'parse_time' not registered\", query_id=20261224_101307_00241_vqesn)",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', substr(moment, 12))"
+      }
+     }
+    },
+    "step": null
+   },
+   "Rank over": {
+    "cases": {
+     "rank() over (order by g)": "rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "RegexpExtract expression group null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'o (\\w)')": "REGEXP_EXTRACT(s, 'o (\\w)', 1)"
+    },
+    "step": "macro"
+   },
+   "RegexpExtract expression null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'\\d+')": "REGEXP_EXTRACT(s, '\\d+')"
+    },
+    "step": "macro"
+   },
+   "RegexpLike expression": {
+    "cases": {
+     "regexp_contains(s, r'^\\w+$')": "REGEXP_LIKE(s, '^\\w+$')",
+     "regexp_contains(s, r'o')": "REGEXP_LIKE(s, 'o')"
+    },
+    "step": "macro"
+   },
+   "RegexpReplace expression replacement": {
+    "cases": {
+     "regexp_replace(s, r'[aeo]', '_')": "REGEXP_REPLACE(s, '[aeo]', '_')"
+    },
+    "step": "macro"
+   },
+   "Replace expression replacement": {
+    "cases": {
+     "replace(s, 'l', 'L')": "replace(s, 'l', 'L')"
+    },
+    "step": "unchanged"
+   },
+   "Reverse": {
+    "cases": {
+     "reverse(s)": "reverse(s)"
+    },
+    "step": "unchanged"
+   },
+   "Right expression": {
+    "cases": {
+     "right(s, 2)": "SUBSTR(s, LENGTH(s) - (2 - 1))"
+    },
+    "step": "sqlglot"
+   },
+   "Round decimals": {
+    "cases": {
+     "round(f, 1)": "round(f, 1)",
+     "round(x, 1)": "round(x, 1)"
+    },
+    "step": "unchanged"
+   },
+   "RowNumber over": {
+    "cases": {
+     "row_number() over (partition by g order by id)": "row_number() over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "SafeDivide expression": {
+    "cases": {
+     "round(safe_divide(n, m), 2)": "round(IF(m <> 0, CAST(n AS DOUBLE) / m, NULL), 2)",
+     "round(safe_divide(x, m), 2)": "round(IF(m <> 0, CAST(x AS DOUBLE) / m, NULL), 2)",
+     "safe_divide(n, m)": "IF(m <> 0, CAST(n AS DOUBLE) / m, NULL)",
+     "safe_divide(x, f)": "IF(f <> 0, CAST(x AS DOUBLE) / f, NULL)"
+    },
+    "step": "macro"
+   },
+   "Sign": {
+    "cases": {
+     "sign(n)": "sign(n)"
+    },
+    "step": "unchanged"
+   },
+   "Split expression": {
+    "cases": {
+     "split(p, ',')": "split(p, ',')"
+    },
+    "step": "unchanged"
+   },
+   "StartsWith expression": {
+    "cases": {
+     "starts_with(s, 'H')": "starts_with(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "StddevSamp": {
+    "cases": {
+     "stddev_samp(f)": "stddev_samp(f)"
+    },
+    "step": "unchanged"
+   },
+   "StrPosition substr": {
+    "cases": {
+     "strpos(s, '1')": "strpos(s, '1')",
+     "strpos(s, 'o')": "strpos(s, 'o')"
+    },
+    "step": "unchanged"
+   },
+   "StrToDate default_year %Y%d%m": {
+    "cases": {
+     "parse_date('%Y%m%d', ymd)": "CAST(DATE_PARSE(ymd, '%Y%m%d') AS DATE)"
+    },
+    "step": "macro"
+   },
+   "StrToTime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": "DATE_PARSE(moment, '%Y-%m-%d %T')"
+    },
+    "step": "macro"
+   },
+   "StrToTime default_year %Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y%m%d', ymd)": "DATE_PARSE(ymd, '%Y%m%d')"
+    },
+    "step": "macro"
+   },
+   "Substring length number": {
+    "cases": {
+     "substr(s, 2, 3)": "substr(s, 2, 3)"
+    },
+    "step": "unchanged"
+   },
+   "Substring negative": {
+    "cases": {
+     "substr(s, -2)": "substr(s, -2)"
+    },
+    "step": "unchanged"
+   },
+   "Sum": {
+    "cases": {
+     "sum(n)": "sum(n)",
+     "sum(x)": "sum(x)"
+    },
+    "step": "unchanged"
+   },
+   "Sum over": {
+    "cases": {
+     "sum(n) over (partition by g order by id)": "sum(n) over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "TimeAdd HOUR expression": {
+    "failures": {
+     "unchanged": {
+      "time_add(cast(t as time), interval 1 hour)": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 14:47: mismatched input '1'. Expecting: '%', '(', ')', '*', '+', ',', '-', '->', '.', '/', '::', '=>', 'AND', 'AT', 'OR', 'ORDER', 'OVE",
+       "ok": false,
+       "sql": "time_add(cast(t as time), interval 1 hour)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeDiff MINUTE expression": {
+    "failures": {
+     "unchanged": {
+      "time_diff(cast(t as time), cast(u as time), minute)": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:56: Column 'minute' cannot be resolved\", query_id=20261224_101308_00292_vqesn)",
+       "ok": false,
+       "sql": "time_diff(cast(t as time), cast(u as time), minute)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeToStr %H%M": {
+    "cases": {
+     "format_timestamp('%H:%M', t)": "DATE_FORMAT(CAST(t AS TIMESTAMP), '%H:%i')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S%Y%d%m": {
+    "cases": {
+     "format_timestamp('%Y-%m-%d %H:%M:%S', t)": "DATE_FORMAT(CAST(t AS TIMESTAMP), '%Y-%m-%d %T')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%Y%d%m": {
+    "cases": {
+     "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": "DATE_FORMAT(CAST(cast(t as timestamp) AS TIMESTAMP), '%Y-%m-%d %H:%i')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%d%m": {
+    "cases": {
+     "format_date('%Y%m%d', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%Y%m%d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y%m": {
+    "cases": {
+     "format_date('%Y-%m', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%Y-%m')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %b%d": {
+    "cases": {
+     "format_date('%b %d', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%b %d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr time %H%M": {
+    "failures": {
+     "macro": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Unexpected parameters (time(3), varchar(5)) for function date_format. Expected: date_format(timestamp(p) with time zone, v",
+       "ok": false,
+       "sql": "DATE_FORMAT(CAST(cast(t as time) AS TIME), '%H:%i')"
+      }
+     },
+     "sqlglot": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Unexpected parameters (time(3), varchar(5)) for function date_format. Expected: date_format(timestamp(p) with time zone, v",
+       "ok": false,
+       "sql": "DATE_FORMAT(CAST(cast(t as time) AS TIME), '%H:%i')"
+      }
+     },
+     "unchanged": {
+      "format_time('%H:%M', cast(t as time))": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'format_time' not registered\", query_id=20261224_101308_00304_vqesn)",
+       "ok": false,
+       "sql": "format_time('%H:%M', cast(t as time))"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimeTrunc HOUR": {
+    "failures": {
+     "unchanged": {
+      "time_trunc(cast(t as time), hour)": {
+       "got": "error: TrinoUserError(type=USER_ERROR, name=COLUMN_NOT_FOUND, message=\"line 14:40: Column 'hour' cannot be resolved\", query_id=20261224_101308_00306_vqesn)",
+       "ok": false,
+       "sql": "time_trunc(cast(t as time), hour)"
+      }
+     }
+    },
+    "step": null
+   },
+   "TimestampAdd DAY number": {
+    "cases": {
+     "timestamp_add(t, interval 1 day)": "DATE_ADD('DAY', CAST('1' AS BIGINT), t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd HOUR number": {
+    "cases": {
+     "timestamp_add(t, interval 1 hour)": "DATE_ADD('HOUR', CAST('1' AS BIGINT), t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampAdd MINUTE number": {
+    "cases": {
+     "timestamp_add(t, interval 30 minute)": "DATE_ADD('MINUTE', CAST('30' AS BIGINT), t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff DAY boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, day)": "DATE_DIFF('DAY', u, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff HOUR boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, hour)": "DATE_DIFF('HOUR', u, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff MINUTE boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, minute)": "DATE_DIFF('MINUTE', u, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampDiff SECOND boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, second)": "DATE_DIFF('SECOND', u, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampSub MINUTE number": {
+    "cases": {
+     "timestamp_sub(t, interval 90 minute)": "DATE_ADD('MINUTE', -90, t)"
+    },
+    "step": "native"
+   },
+   "TimestampTrunc DAY": {
+    "cases": {
+     "timestamp_trunc(t, day)": "DATE_TRUNC('DAY', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc HOUR": {
+    "cases": {
+     "timestamp_trunc(t, hour)": "DATE_TRUNC('HOUR', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampTrunc MONTH": {
+    "cases": {
+     "timestamp_trunc(t, month)": "DATE_TRUNC('MONTH', t)"
+    },
+    "step": "sqlglot"
+   },
+   "ToBase64 bytes": {
+    "cases": {
+     "to_base64(cast(s as bytes))": "to_base64(CAST(s AS VARBINARY))"
+    },
+    "step": "macro"
+   },
+   "Trim": {
+    "cases": {
+     "trim(s)": "trim(s)"
+    },
+    "step": "unchanged"
+   },
+   "Trim expression leading": {
+    "cases": {
+     "ltrim(s, 'H')": "TRIM(LEADING 'H' FROM s)"
+    },
+    "step": "macro"
+   },
+   "Trunc": {
+    "cases": {
+     "trunc(x)": "TRUNCATE(x)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe DATE": {
+    "cases": {
+     "safe_cast(q as date)": "try_cast(q as date)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe DATETIME": {
+    "cases": {
+     "safe_cast(q as datetime)": "try_cast(q as timestamp)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe FLOAT64": {
+    "cases": {
+     "safe_cast(q as float64)": "TRY_CAST(q AS DOUBLE)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe INT64": {
+    "cases": {
+     "safe_cast(q as int64)": "try_cast(q as bigint)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe NUMERIC": {
+    "cases": {
+     "safe_cast(q as numeric)": "TRY_CAST(TRIM(CAST(q AS VARCHAR)) AS DECIMAL(28, 6))"
+    },
+    "step": "native"
+   },
+   "TryCast safe TIME": {
+    "cases": {
+     "safe_cast(q as time)": "TRY_CAST(q AS TIME)"
+    },
+    "step": "macro"
+   },
+   "TryCast safe TIMESTAMP": {
+    "cases": {
+     "safe_cast(q as timestamp)": "try_cast(q as timestamp)"
+    },
+    "step": "macro"
+   },
+   "TsOrDsToDatetime": {
+    "cases": {
+     "datetime(t)": "CAST(t AS TIMESTAMP)"
+    },
+    "step": "macro"
+   },
+   "TsOrDsToTime": {
+    "cases": {
+     "time(t)": "CAST(t AS TIME)"
+    },
+    "step": "macro"
+   },
+   "UnixMillis": {
+    "cases": {
+     "unix_millis(t)": "CAST(FLOOR(TO_UNIXTIME(t) * 1000) AS BIGINT)"
+    },
+    "step": "native"
+   },
+   "UnixSeconds": {
+    "cases": {
+     "unix_seconds(t)": "CAST(FLOOR(TO_UNIXTIME(t)) AS BIGINT)"
+    },
+    "step": "native"
+   },
+   "UnixToTime": {
+    "cases": {
+     "timestamp_seconds(e)": "CAST(FROM_UNIXTIME(e, 'UTC') AS TIMESTAMP(6))"
+    },
+    "step": "native"
+   },
+   "UnixToTime scale": {
+    "cases": {
+     "timestamp_millis(e)": "CAST(FROM_UNIXTIME(e / 1000e0, 'UTC') AS TIMESTAMP(6))"
+    },
+    "step": "native"
+   },
+   "Upper": {
+    "cases": {
+     "upper(s)": "upper(s)"
+    },
+    "step": "unchanged"
+   },
+   "call repeat": {
+    "failures": {
+     "unchanged": {
+      "repeat(s, 2)": {
+       "got": [
+        [
+         "Hello World",
+         "Hello World"
+        ],
+        [
+         "Été no 12",
+         "Été no 12"
+        ],
+        [
+         "",
+         ""
+        ],
+        [
+         null,
+         null
+        ],
+        [
+         "a.b-c_d",
+         "a.b-c_d"
+        ],
+        [
+         "O'Neil 7",
+         "O'Neil 7"
+        ]
+       ],
+       "ok": false,
+       "sql": "repeat(s, 2)"
+      }
+     }
+    },
+    "step": null
+   }
+  }
+ }
+}

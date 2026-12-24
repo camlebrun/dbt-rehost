@@ -1,0 +1,257 @@
+"""ClickHouse. Its text functions count bytes unless their name ends in UTF8, its tests return
+0 or 1 instead of a Bool, and several return '' or 0 where BigQuery returns NULL."""
+
+from __future__ import annotations
+
+from sqlglot import exp
+
+from dbt_portable.dialects import common as c
+
+D = "clickhouse"
+# %M is the month's name there, and %S isn't known by every version.
+_FORMAT = {"%Y": "%Y", "%m": "%m", "%d": "%d", "%H": "%H", "%M": "%i", "%S": "%s"}
+
+
+def _call(name: str) -> c.Rule:
+    return lambda n: f"{name}({n.this.sql(D)})"
+
+
+def _call2(name: str) -> c.Rule:
+    return lambda n: f"{name}({n.this.sql(D)}, {n.expression.sql(D)})"
+
+
+def _test(name: str) -> c.Rule:
+    return lambda n: f"toBool({name}({n.this.sql(D)}, {n.expression.sql(D)}))"
+
+
+def _week(date: str, start: str) -> str:
+    days = f"toDayOfWeek({date}) - 1" if start == "MONDAY" else f"toDayOfWeek({date}) % 7"
+    return f"({date} - ({days}))"
+
+
+def _date_trunc(n: exp.Expr) -> str | None:
+    unit = c.unit(n)
+    return _week(n.this.sql(D), unit) if unit in ("MONDAY", "SUNDAY") else None
+
+
+def _date_diff(n: exp.Expr) -> str | None:
+    unit = c.unit(n)
+    if unit not in ("MONDAY", "SUNDAY"):
+        return None
+    return f"intDiv(dateDiff('day', {_week(n.expression.sql(D), unit)}, {_week(n.this.sql(D), unit)}), 7)"
+
+
+def _timestamp_diff(n: exp.Expr) -> str | None:
+    # age counts whole units, dateDiff the boundaries crossed.
+    unit = c.unit(n)
+    return f"age('{unit.lower()}', {n.expression.sql(D)}, {n.this.sql(D)})" if unit in c.SECONDS and unit else None
+
+
+def _timestamp_trunc(n: exp.Expr) -> str | None:
+    unit = c.unit(n)
+    if unit not in {"MONTH", "QUARTER", "YEAR"} or n.args.get("zone"):
+        return None
+    return f"toDateTime64(dateTrunc('{unit}', {n.this.sql(D)}), 6, 'UTC')"  # a Date otherwise
+
+
+def _split(n: exp.Expr) -> str:
+    # An array can't be Nullable: NULL is put back around it.
+    return f"splitByString({n.expression.sql(D)}, assumeNotNull({n.this.sql(D)}))"
+
+
+def _bracket(n: exp.Expr) -> str | None:
+    if quantile := c.quantile(n):
+        return f"quantileExactLow({quantile[1]})({quantile[0].sql(D)})"
+    if item := c.split_item(n):
+        return f"if(isNull({item[0].sql(D)}), NULL, arrayElementOrNull({_split(n.this)}, {item[2] + 1}))"
+    if first := c.first_not_null(n):
+        value, function = first.value.sql(D), "argMax" if first.descending else "argMin"
+        return f"{function}IfOrNull({value}, {first.key.sql(D)}, isNotNull({value}))"
+    return None
+
+
+def _array_length(n: exp.Expr) -> str | None:
+    if not isinstance(n.this, exp.Split):
+        return None
+    return f"if(isNull({n.this.this.sql(D)}), NULL, length({_split(n.this)}))"
+
+
+def _string_agg(n: exp.Expr) -> str | None:
+    parts = c.text_list(n, D)
+    if parts is None:
+        return None
+    value = parts.value.sql(D)
+    texts = f"groupArray({value})"  # leaves NULLs out
+    if parts.key is not None:
+        pairs = f"groupArrayIf(({parts.key.sql(D)}, assumeNotNull({value})), isNotNull({value}))"
+        texts = f"arrayMap(x -> x.2, {'arrayReverseSort' if parts.descending else 'arraySort'}(x -> x.1, {pairs}))"
+    return f"if(count({value}) = 0, NULL, arrayStringConcat({texts}, {parts.separator}))"
+
+
+def _json(n: exp.Expr) -> str | None:
+    keys = c.json_keys(n)
+    if keys is None:
+        return None
+    text, path = f"assumeNotNull({n.this.sql(D)})", ", ".join(f"'{k}'" for k in keys)
+    kinds = "('String', 'Int64', 'UInt64', 'Double', 'Bool')"
+    return f"if(toString(JSONType({text}, {path})) IN {kinds}, JSON_VALUE({text}, '$.{'.'.join(keys)}'), NULL)"
+
+
+def _regexp_extract(n: exp.Expr) -> str | None:
+    if n.args.get("position") or n.args.get("occurrence"):
+        return None
+    text, pattern = n.this.sql(D), n.expression.sql(D)
+    return f"if(match({text}, {pattern}), extract({text}, {pattern}), NULL)"
+
+
+def _parse(function: str) -> c.Rule:
+    def _rule(n: exp.Expr) -> str | None:
+        layout = n.args.get("format")
+        if not isinstance(layout, exp.Literal):
+            return None
+        text = layout.this
+        for ours, theirs in _FORMAT.items():
+            text = text.replace(ours, theirs.replace("%", "\0"))
+        if "%" in text:
+            return None  # a directive that wasn't checked
+        parsed = f"parseDateTime({n.this.sql(D)}, '{text}', 'UTC')".replace("\0", "%")
+        return f"{function}({parsed})" if function else parsed
+
+    return _rule
+
+
+def _safe_cast(n: exp.Expr) -> str | None:
+    kind = n.args["to"].this.name
+    if kind == "DECIMAL" and not n.args["to"].expressions:
+        return f"toDecimal128OrNull(trim(toString({n.this.sql(D)})), 6)"
+    function = {"BIGINT": "toInt64OrNull", "DOUBLE": "toFloat64OrNull"}.get(kind)
+    return f"{function}(trim(toString({n.this.sql(D)})))" if function else None
+
+
+def _substring(n: exp.Expr) -> str | None:
+    start, length = n.args.get("start"), n.args.get("length")
+    if isinstance(start, exp.Neg):
+        return None if length else f"rightUTF8({n.this.sql(D)}, {start.this.sql(D)})"
+    parts = [n.this.sql(D), start.sql(D) if start else "1", *([length.sql(D)] if length else [])]
+    return f"substringUTF8({', '.join(parts)})"
+
+
+def _pad(n: exp.Expr) -> str | None:
+    fill = n.args.get("fill_pattern")
+    name = "leftPadUTF8" if n.args.get("is_left") else "rightPadUTF8"
+    return f"{name}({n.this.sql(D)}, {n.expression.sql(D)}, {fill.sql(D) if fill else repr(' ')})"
+
+
+def _extract(n: exp.Expr) -> str | None:
+    if n.name.upper() == "DATE":
+        return f"toDate32({n.expression.sql(D)})"
+    function = {"DAYOFYEAR": "toDayOfYear", "ISOWEEK": "toISOWeek"}.get(n.name.upper())
+    return f"{function}({n.expression.sql(D)})" if function else None
+
+
+def _round(n: exp.Expr) -> str | None:
+    if not n.args.get("decimals"):
+        return None
+    # Behind the NULL of `n / nullIf(m, 0)` there is an infinity, which toDecimal128 refuses.
+    value = n.this.sql(D)
+    return f"round(if(isNull({value}), NULL, toDecimal128(ifNull({value}, 0), 9)), {n.args['decimals'].sql(D)})"
+
+
+def _datetime_trunc(n: exp.Expr) -> str | None:
+    unit = c.unit(n)
+    if unit not in {*c.SECONDS, *c.DATE_UNITS} - {"WEEK"}:
+        return None
+    return f"toDateTime64(dateTrunc('{unit}', {n.this.sql(D)}), 6, 'UTC')"  # a Date otherwise
+
+
+def _datetime_add(n: exp.Expr) -> str | None:
+    unit = c.unit(n)
+    known = unit in {*c.SECONDS, *c.DATE_UNITS}
+    return f"({n.this.sql(D)} + toInterval{unit.capitalize()}({c.amount(n, D)}))" if unit and known else None
+
+
+def _datetime_diff(n: exp.Expr) -> str | None:
+    unit = c.unit(n)
+    known = unit in {*c.SECONDS, "MONTH", "QUARTER", "YEAR"}
+    return f"dateDiff('{unit.lower()}', {n.expression.sql(D)}, {n.this.sql(D)})" if unit and known else None
+
+
+def _array_agg(n: exp.Expr) -> str | None:
+    values = c.all_not_null(n)
+    if values is None:
+        return None
+    value = values.value.sql(D)
+    pairs = f"groupArrayIf(({values.key.sql(D)}, assumeNotNull({value})), isNotNull({value}))"
+    return f"arrayMap(x -> x.2, {'arrayReverseSort' if values.descending else 'arraySort'}(x -> x.1, {pairs}))"
+
+
+def _initcap(n: exp.Expr) -> str | None:
+    if not c.default_initcap(n):
+        return None
+    text, pattern = n.this.sql(D), f"{c.WORD}+|{c.NOT_WORD}+".replace("\\", "\\\\")
+    words = f"extractAll(lowerUTF8(assumeNotNull({text})), '{pattern}')"
+    capitals = f"arrayMap(w -> concat(upperUTF8(leftUTF8(w, 1)), substringUTF8(w, 2)), {words})"
+    return f"if(isNull({text}), NULL, arrayStringConcat({capitals}))"
+
+
+#: Its conditions are 0 or 1: fine in a WHERE, not as the value of a column.
+_CONDITIONS = (
+    exp.And, exp.Between, exp.EQ, exp.GT, exp.GTE, exp.In, exp.Is, exp.LT, exp.LTE, exp.Like, exp.NEQ, exp.Not, exp.Or,
+)  # fmt: skip
+
+RULES: c.Rules = {
+    **{condition: lambda n: f"toBool({n.sql(D)})" for condition in _CONDITIONS},
+    exp.ArraySize: _array_length,
+    exp.Bracket: _bracket,
+    exp.Contains: lambda n: (
+        f"toBool(positionUTF8(lowerUTF8({n.this.this.sql(D)}), lowerUTF8({n.expression.this.sql(D)})) > 0)"
+        if isinstance(n.this, exp.Lower) and isinstance(n.expression, exp.Lower)
+        else None
+    ),
+    exp.DateDiff: _date_diff,
+    exp.DateTrunc: _date_trunc,
+    exp.Datetime: lambda n: (
+        f"toDateTime64(toString(toTimeZone({n.this.sql(D)}, {n.expression.sql(D)})), 6, 'UTC')"
+        if isinstance(n.expression, exp.Literal)
+        else None
+    ),
+    exp.DatetimeAdd: _datetime_add,
+    exp.DatetimeDiff: _datetime_diff,
+    exp.DatetimeSub: _datetime_add,
+    exp.DatetimeTrunc: _datetime_trunc,
+    exp.EndsWith: _test("endsWith"),
+    exp.Extract: _extract,
+    exp.GroupConcat: _string_agg,
+    exp.Initcap: _initcap,
+    exp.IgnoreNulls: _array_agg,
+    exp.JSONExtractScalar: _json,
+    exp.Left: _call2("leftUTF8"),
+    exp.Length: _call("lengthUTF8"),
+    exp.LogicalAnd: lambda n: f"toBool(minOrNull({n.this.sql(D)}))",
+    exp.LogicalOr: lambda n: f"toBool(maxOrNull({n.this.sql(D)}))",
+    exp.Lower: _call("lowerUTF8"),
+    exp.Pad: _pad,
+    exp.RegexpExtract: _regexp_extract,
+    exp.RegexpLike: _test("match"),
+    exp.Reverse: _call("reverseUTF8"),
+    exp.Right: _call2("rightUTF8"),
+    # A Float64 is rounded half to even, a Decimal half away from zero like BigQuery.
+    exp.Round: _round,
+    # An array can't be NULL there, and BigQuery stores a NULL array as an empty one.
+    exp.Split: lambda n: f"if(isNull({n.this.sql(D)}), [], {_split(n)})" if isinstance(n.expression, exp.Literal) else None,
+    exp.StartsWith: _test("startsWith"),
+    exp.StrPosition: lambda n: (
+        None
+        if n.args.get("position") or n.args.get("occurrence")
+        else f"positionUTF8({n.this.sql(D)}, {n.args['substr'].sql(D)})"
+    ),
+    exp.StrToDate: _parse("toDate"),
+    exp.StrToTime: _parse(""),
+    exp.Substring: _substring,
+    exp.TimestampDiff: _timestamp_diff,
+    exp.TimestampTrunc: _timestamp_trunc,
+    exp.TryCast: _safe_cast,
+    exp.UnixMillis: lambda n: f"toUnixTimestamp64Milli(toDateTime64({n.this.sql(D)}, 3, 'UTC'))",
+    exp.UnixSeconds: lambda n: f"toInt64(toUnixTimestamp({n.this.sql(D)}))",
+    exp.Upper: _call("upperUTF8"),
+}

@@ -22,7 +22,7 @@ def snippets(sql, source="bigquery", target="duckdb"):
 
 @pytest.mark.parametrize("target", [d for d in DIALECTS if d != "bigquery"])
 def test_portable_sql_is_not_reported(target):
-    sql = "select sum(x), Count(*), coalesce(upper(a), b), row_number() over (order by a) from t where x in (1, 2)"
+    sql = "select sum(x), Count(*), coalesce(abs(a), b), row_number() over (order by a) from t where x in (1, 2)"
     assert snippets(sql, target=target) == []
 
 
@@ -55,7 +55,7 @@ def test_macro_with_risky_arguments_is_reported_only():
 
 
 @pytest.mark.parametrize("target", ["clickhouse", "trino"])
-@pytest.mark.parametrize("sql", ["approx_quantiles(p, 100)[offset(50)]", "cast(x as bignumeric(20, 4))"])
+@pytest.mark.parametrize("sql", ["approx_quantiles(distinct p, 100)[offset(50)]", "cast(x as bignumeric(20, 4))"])
 def test_translation_known_to_be_wrong_is_never_suggested(sql, target):
     (match,) = find(f"select {sql} from t", target=target)
     assert match.macro == NO_EQUIVALENT
@@ -65,7 +65,7 @@ def test_translation_known_to_be_wrong_is_never_suggested(sql, target):
 def test_snowflake_regexp_like_matches_the_whole_string(source, target):
     function = "regexp_contains" if source == "bigquery" else "regexp_like"
     (match,) = find(f"select {function}(a, 'x') from t", source, target)
-    assert match.macro == NO_EQUIVALENT
+    assert "REGEXP_INSTR" in match.macro if source == "bigquery" else match.macro == NO_EQUIVALENT
 
 
 def test_nested_problem_is_reported_once_where_it_is():

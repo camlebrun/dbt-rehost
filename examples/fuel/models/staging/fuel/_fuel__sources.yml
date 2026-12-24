@@ -1,0 +1,10 @@
+version: 2
+
+sources:
+  - name: fuel
+    description: The seeds, loaded in their own schema by `dbt seed`.
+    schema: "{{ target.schema }}_raw"
+    tables:
+      - name: raw_stations
+      - name: raw_prices
+      - name: raw_app_events

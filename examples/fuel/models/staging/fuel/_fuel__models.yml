@@ -1,0 +1,29 @@
+version: 2
+
+models:
+  - name: stg_fuel__stations
+    description: One row per station, typed.
+    columns:
+      - name: station_id
+        data_tests: [unique, not_null]
+      - name: latitude
+        description: NULL when the source sends something else than a number.
+  - name: stg_fuel__prices
+    description: One row per price sent, typed. Unreadable prices are NULL.
+    columns:
+      - name: price_id
+        data_tests: [not_null]
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_fuel__stations'), field: station_id}
+      - name: fuel_type
+        data_tests:
+          - accepted_values:
+              arguments: {values: [GAZOLE, SP95-E10, E85]}
+  - name: stg_fuel__app_events
+    description: One row per page opened.
+    columns:
+      - name: occurred_at
+        data_tests: [not_null]

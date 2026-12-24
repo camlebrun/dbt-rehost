@@ -4,8 +4,8 @@ For each expression, in this order and without skipping a step:
   1. the dbt cross-database macro, if its arguments map safely and it does the right
      thing on every dialect involved;
   2. sqlglot's translation, only once it has compiled on every dialect. Where a macro
-     exists but isn't safe, only the cases native.py allows;
-  3. a hand-written rewrite, only with evidence from a real execution (hardcoded.py);
+     exists but isn't safe, only what was executed (evidence.py);
+  3. a hand-written rewrite, only with evidence from a real execution (dialects/);
   4. a strategy registered by the project (registry.py), once it has compiled too.
 Otherwise it is only reported.
 
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import sqlglot
 from sqlglot import exp
@@ -28,7 +28,6 @@ from sqlglot.tokens import Token, TokenType
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
     CONFIDENCE_ORDER,
-    CONFIDENCE_RUN,
     CONFIDENCE_SQLGLOT,
     DECIMAL_KEEPS_FRACTION,
     SUPPORT_HARDCODED,
@@ -38,12 +37,25 @@ from dbt_portable.constants import (
     SUPPORT_REGISTERED,
     SUPPORT_SQLGLOT_FALLBACK,
 )
+from dbt_portable.dialects import dialect_sql
+from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, Verdict, bundled_evidence, function_key
 from dbt_portable.findings import Match
-from dbt_portable.hardcoded import hardcoded
 from dbt_portable.jinja_mask import MaskedSql, inside_spans, target_guarded_spans
-from dbt_portable.native import Native, native, proposal
+from dbt_portable.proposal import proposal
 from dbt_portable.rules_base import Rule, Strategy
-from dbt_portable.sql_detector import Problem, SqlDetector, expression_spans, generate, parse
+from dbt_portable.sql_detector import (
+    CONDITION,
+    DIVISION,
+    Problem,
+    SqlDetector,
+    condition_spans,
+    division_spans,
+    expression_spans,
+    generate,
+    parse,
+    star_spans,
+    window_spans,
+)
 
 _ABSTRACT_TYPES = {
     exp.DType.BIGINT: "int64",
@@ -74,8 +86,12 @@ _RESERVED = frozenset(
     unnest update user using value values variadic view when whenever where window with within
     """.split()  # noqa: SIM905
 )
+#: Read from each engine's documentation, and refused by the others when they run.
+_HAS_QUALIFY = frozenset({"bigquery", "clickhouse", "databricks", "duckdb", "redshift", "snowflake"})
+#: How each writes BigQuery's `* except (a)`. `* replace (...)` has the same name on all of them.
+_STAR_EXCEPT = {"clickhouse": "except", "duckdb": "exclude", "snowflake": "exclude"}
 #: Written only after `compile_check` accepted them.
-_COMPILED_FIRST = (SUPPORT_SQLGLOT_FALLBACK, SUPPORT_REGISTERED)
+_COMPILED_FIRST = (SUPPORT_SQLGLOT_FALLBACK, SUPPORT_HARDCODED, SUPPORT_REGISTERED)
 
 #: Rendered in the source dialect and in each target that needs its own version.
 Variants = dict[str, str]
@@ -118,6 +134,7 @@ class _Found:
     piece: Piece | None
     #: The targets that need another version.
     dialects: tuple[str, ...] = ()
+    evidence: dict[str, Verdict] = field(default_factory=dict)
 
 
 #: The fields of a _Found after its position.
@@ -134,7 +151,9 @@ class SqlRewriter(Rule):
         compile_check: CompileCheck | None = None,
         strategies: Iterable[Strategy] = (),
         render_calls: RenderCalls | None = None,
+        evidence: Evidence = bundled_evidence,
     ) -> None:
+        self._evidence = evidence
         self.source = source
         self.targets = [t for t in dict.fromkeys(targets) if t != source]
         self.coexist = coexist
@@ -164,6 +183,7 @@ class SqlRewriter(Rule):
                 start=f.start,
                 end=f.end,
                 dialects=f.dialects,
+                evidence=f.evidence,
             )
             for f in self._scan(rendering)
         ]
@@ -230,7 +250,7 @@ class SqlRewriter(Rule):
             rendering.add(rendering.masked.masked_offset(start), rendering.masked.masked_offset(end), None, None)
         found: list[_Found] = []
 
-        def _register(start: int, end: int, result: _Result | None) -> None:
+        def _register(start: int, end: int, result: _Result | None, verdicts: dict[str, Verdict] | None = None) -> None:
             original_start = rendering.masked.original_offset(start)
             original_end = rendering.masked.original_offset(end - 1) + 1
             item = _Found(original_start, original_end, *result) if result else None
@@ -241,19 +261,53 @@ class SqlRewriter(Rule):
             if item and inside_spans(original_start, guarded):
                 item = None
             if item:
-                found.append(item)
+                executed = {t: v for t, v in (verdicts or {}).items() if t in item.dialects}
+                found.append(replace(item, evidence=executed))
             rendering.add(start, end, item.piece if item and self.may_write(item) else None, item)
 
         for token in tokens:
             quoted = self._check_quotes(token, text, rendering)
             if quoted:
                 _register(token.start, token.end + 1, quoted)
+            elif token.token_type is TokenType.QUALIFY and (without := tuple(t for t in self.targets if t not in _HAS_QUALIFY)):
+                advice = f"{', '.join(without)} has no QUALIFY: filter on the window function in an outer SELECT"
+                _register(token.start, token.end + 1, ("QUALIFY", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, without))
+        for token, word in star_spans(tokens):
+            _register(token.start, token.end + 1, self._check_star(token.text, word))
         # Innermost first: what was already handled is a placeholder in the call
         # enclosing it, so each problem is reported once, where it is.
-        for start, end, name in sorted(expression_spans(tokens, text, self.source), key=lambda s: s[1] - s[0]):
+        calls = list(expression_spans(tokens, text, self.source))
+        windows = [(start, end, "") for start, end in window_spans(tokens, calls)]
+        columns = []
+        if self.source == "bigquery":  # only what was executed says how these differ
+            columns = [*division_spans(tokens, [w[:2] for w in windows]), *condition_spans(tokens, text, self.source)]
+        spans = sorted([*calls, *windows, *columns], key=lambda s: s[1] - s[0])
+        fused = _fused(spans, text) if self.source == "bigquery" else set()
+        for start, end, name in spans:
+            if (start, end) in fused:
+                continue
+            if not name:  # one value for the call around it, such as `round(sum(x) over (...), 2)`
+                rendering.add(start, end, None, None)
+                continue
             windowed = bool(_OVER.match(text, end))
-            _register(start, end, self._check_expression(rendering.fragment(start, end), name, rendering, windowed))
+            fragment = rendering.fragment(start, end)
+            result = self._check_expression(fragment, name, rendering, windowed)
+            _register(start, end, result, self._verdicts(fragment, windowed) if result else None)
         return sorted(found, key=lambda f: (f.start, f.end))
+
+    def _check_star(self, written: str, word: str) -> _Result | None:
+        if self.source != "bigquery":
+            return None
+        kind = f"* {word} (...)"
+        without = tuple(t for t in self.targets if t not in _STAR_EXCEPT)
+        if without:
+            advice = f"{', '.join(without)} can't leave out or replace a column of `*`: list the columns"
+            return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, without
+        others = {t: _STAR_EXCEPT[t] for t in self.targets if word == "EXCEPT" and _STAR_EXCEPT[t] != "except"}
+        if not others:
+            return None
+        piece = Piece(written, {self.source: written, **others})
+        return kind, "", SUPPORT_SQLGLOT_FALLBACK, CONFIDENCE_SQLGLOT, piece, tuple(others)
 
     def _check_quotes(
         self, token: Token, text: str, rendering: _Rendering
@@ -302,18 +356,40 @@ class SqlRewriter(Rule):
         """`migrate` leaves dbt macros behind, so it doesn't suggest any."""
         if self.coexist:
             return problem.advice(target)
-        direct = self._native(problem, target, windowed)
-        return direct.sql if direct else proposal(problem.node, target)
+        return self._by_hand(problem, target, windowed) or proposal(problem.node, target)
 
-    def _native(self, problem: Problem, target: str, windowed: bool) -> Native | None:
-        if problem.node is None:
-            return None
-        return native(problem.node, self._trusted_translation(problem, target), self.source, target, windowed)
+    def _by_hand(self, problem: Problem, target: str, windowed: bool) -> str | None:
+        # The rules compare with BigQuery only.
+        return dialect_sql(problem.node, target, windowed) if problem.node and self.source == "bigquery" else None
 
     def _check_expression(
         self, fragment: str, name: str, rendering: _Rendering, windowed: bool = False
     ) -> _Result | None:
-        problems = {t: p for t, d in self._detectors.items() if (p := d.check(fragment, name))}
+        verdicts = self._verdicts(fragment, windowed)
+        problems = {}
+        for t, detector in self._detectors.items():
+            verdict = verdicts.get(t)
+            if verdict and verdict.step == UNCHANGED:
+                continue
+            if name in (DIVISION, CONDITION):
+                # Reads the same everywhere: a problem only where it was seen to differ.
+                p = detector.problem(fragment, name)
+                if p.node is None:  # a division of something that can't be read
+                    division = self._evidence(t, function_key(parse("a / b", "bigquery")) or "")
+                    differs = bool(division and division.step != UNCHANGED)
+                else:
+                    # `a / 2.0` needs nothing: its translation is the same.
+                    same = name == DIVISION and p.translated == generate(p.node, self.source)
+                    differs = bool(verdict and (name == DIVISION or not verdict.portable)) and not same
+                if differs:
+                    problems[t] = p
+                continue
+            # Reads the same everywhere, but was seen to return another value.
+            found = detector.check(fragment, name)
+            if found is None and verdict and not verdict.portable:
+                found = detector.problem(fragment, name)
+            if found:
+                problems[t] = found
         if not problems:
             return None
         target, problem = next(iter(problems.items()))
@@ -321,23 +397,32 @@ class SqlRewriter(Rule):
 
         # 1. dbt macro
         manual = False
-        if problem.macro and problem.node is not None:
+        macro_fits = all(v is None or v.step == MACRO for v in map(verdicts.get, problems))
+        if problem.macro and problem.node is not None and not macro_fits:
+            manual = True
+        elif problem.macro and problem.node is not None:
             call = self._macro_call(problem.node, rendering) if writable else None
             macro = self._macro(call[0]) if call else None
-            if call and macro and macro.works:
+            executed = all(verdicts.get(t) for t in problems)  # says more than having compiled
+            if call and macro and (macro.works or executed):
                 template = self._macro_call(problem.node, rendering, keep_placeholders=True)
                 piece = Piece(rendering.masked.stash("{{ " + call[1] + " }}"), call=template[1] if template else None)
-                return problem.kind, "", SUPPORT_NATIVE, macro.confidence, piece, tuple(problems)
+                tiers = [v.confidence if (v := verdicts.get(t)) else macro.confidence for t in problems]
+                return problem.kind, "", SUPPORT_NATIVE, _weakest(tiers), piece, tuple(problems)
             if problem.macro not in ("cast", "safe_cast"):
                 manual = True
 
         # 2. sqlglot, 3. hand-written, 4. registered: every target that needs a rewrite
-        # must get one. With a macro a human has to apply, only what native.py allows or
+        # must get one. With a macro a human has to apply, only what was executed or
         # the project registered may replace it.
         variants: Variants = {self.source: fragment}
-        supports, tiers = set(), set()
+        supports, tiers_used = set(), set()
         for t, p in problems.items():
-            version = self._version(p, t, manual, windowed) if writable else None
+            verdict = verdicts.get(t)
+            if writable and verdict and verdict.step == MACRO:
+                version = self._macro_version(p, t, rendering, verdict)
+            else:
+                version = self._version(p, t, manual, windowed, verdict) if writable else None
             if version is None:
                 if manual and problem.macro:
                     tier = self._macro(problem.macro).confidence
@@ -348,25 +433,48 @@ class SqlRewriter(Rule):
                 return problem.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(problems)
             variants[t], support, tier = version
             supports.add(support)
-            tiers.add(tier)
-        support = next(s for s in (SUPPORT_REGISTERED, SUPPORT_HARDCODED, SUPPORT_SQLGLOT_FALLBACK) if s in supports)
-        # A mix is only as sure as its least verified part.
-        confidence = min(tiers, key=CONFIDENCE_ORDER.index)
-        return problem.kind, "", support, confidence, Piece(fragment, variants), tuple(problems)
+            tiers_used.add(tier)
+        order = (SUPPORT_REGISTERED, SUPPORT_HARDCODED, SUPPORT_SQLGLOT_FALLBACK, SUPPORT_NATIVE)
+        support = next(s for s in order if s in supports)
+        return problem.kind, "", support, _weakest(tiers_used), Piece(fragment, variants), tuple(problems)
 
-    def _version(self, problem: Problem, target: str, manual: bool, windowed: bool) -> tuple[str, str, str] | None:
-        """(SQL for `target`, support, confidence), from the first step that has one."""
+    def _verdicts(self, fragment: str, windowed: bool) -> dict[str, Verdict]:
+        """What was executed for this function, for each target that has evidence."""
+        key = function_key(parse(fragment, self.source), windowed, fragment) if self.source == "bigquery" else None
+        return {t: v for t in self.targets if (v := self._evidence(t, key))} if key else {}
+
+    def _macro_version(
+        self, problem: Problem, target: str, rendering: _Rendering, verdict: Verdict
+    ) -> tuple[str, str, str] | None:
+        """For a target where the macro was right, when another one needs something else: the
+        macro in its own branch."""
+        if problem.node is None:
+            return None
+        call = self._macro_call(problem.node, rendering, only=target)
+        if call:
+            return rendering.masked.stash("{{ " + call[1] + " }}"), SUPPORT_NATIVE, verdict.confidence
         translated = self._trusted_translation(problem, target)
-        direct = self._native(problem, target, windowed)
-        if direct and direct.writable:
-            return direct.sql, SUPPORT_SQLGLOT_FALLBACK, CONFIDENCE_SQLGLOT
-        # `direct` without evidence: sqlglot's own version is known to differ, a human decides.
-        if not manual and direct is None:
-            if translated is not None:
-                return translated, SUPPORT_SQLGLOT_FALLBACK, CONFIDENCE_SQLGLOT
-            by_hand = hardcoded(problem.node, target)
-            if by_hand is not None:
-                return by_hand, SUPPORT_HARDCODED, CONFIDENCE_RUN
+        if translated is None or problem.macro not in (None, "cast", "safe_cast"):
+            return None
+        return translated, SUPPORT_SQLGLOT_FALLBACK, verdict.confidence
+
+    def _version(
+        self, problem: Problem, target: str, manual: bool, windowed: bool, verdict: Verdict | None
+    ) -> tuple[str, str, str] | None:
+        """(SQL for `target`, support, confidence): from the step that was executed, else from
+        the first one that has something."""
+        translated = self._trusted_translation(problem, target)
+        by_hand = self._by_hand(problem, target, windowed)
+        if verdict and verdict.step == SQLGLOT:
+            executed = translated or _any_translation(problem, target)
+            return (executed, SUPPORT_SQLGLOT_FALLBACK, verdict.confidence) if executed else None
+        if verdict and verdict.step == NATIVE:
+            return (by_hand, SUPPORT_HARDCODED, verdict.confidence) if by_hand else None
+        if verdict and verdict.step is None:
+            manual = True  # every one returned another value
+        # `by_hand` without evidence: sqlglot's own version is known to differ, a human decides.
+        if not manual and by_hand is None and translated is not None:
+            return translated, SUPPORT_SQLGLOT_FALLBACK, CONFIDENCE_SQLGLOT
         if problem.node is None:
             return None
         for strategy in self._strategies:
@@ -394,10 +502,11 @@ class SqlRewriter(Rule):
     # -- dbt macros ------------------------------------------------------------
 
     def _macro_call(
-        self, node: exp.Expr, rendering: _Rendering, keep_placeholders: bool = False
+        self, node: exp.Expr, rendering: _Rendering, keep_placeholders: bool = False, only: str | None = None
     ) -> tuple[str, str] | None:
         """(macro name, Jinja call) for the macros whose arguments map one to one.
-        The others are left to a human: a swapped argument breaks data, not the build."""
+        The others are left to a human: a swapped argument breaks data, not the build.
+        `only`: it is written in the branch of this target alone."""
 
         def _arg(arg: exp.Expr) -> str:
             return rendering.as_jinja(arg.sql(self.source), keep_placeholders)
@@ -407,8 +516,12 @@ class SqlRewriter(Rule):
                 abstract = None if node.to.expressions else _ABSTRACT_TYPES.get(node.to.this)
                 if abstract is None or node.args.get("format"):
                     return None
-                if abstract == "float64" and not DECIMAL_KEEPS_FRACTION.issuperset([self.source, *self.targets]):
-                    return None
+                if abstract == "float64":
+                    dialects = [only] if only else [self.source, *self.targets]
+                    # On BigQuery itself, a FLOAT64 has no reason to become a NUMERIC.
+                    on_source = self.coexist and self.source == "bigquery" and not only
+                    if on_source or not DECIMAL_KEEPS_FRACTION.issuperset(dialects):
+                        return None
                 macro = "safe_cast" if isinstance(node, exp.TryCast) else "cast"
                 return macro, f"dbt.{macro}({_arg(node.this)}, {CAST_TYPE_CANDIDATES[abstract]})"
             if isinstance(node, exp.Concat):
@@ -417,7 +530,7 @@ class SqlRewriter(Rule):
             if not isinstance(unit, exp.Var):
                 return None
             part = _jinja_string(unit.name.lower())
-            whole_units = isinstance(node, exp.TimestampDiff) and self.source == "bigquery"  # see native.py
+            whole_units = isinstance(node, exp.TimestampDiff) and self.source == "bigquery"  # see dialects/
             if isinstance(node, (exp.DateDiff, exp.DatetimeDiff, exp.TimestampDiff)) and not whole_units:
                 # sqlglot's node is `this - expression`, dbt's macro is (from, to).
                 return "datediff", f"dbt.datediff({_arg(node.expression)}, {_arg(node.this)}, {part})"
@@ -489,13 +602,18 @@ class _Rendering:
         source = self._rewriter.source
         if dialect is not None:
             return self.as_sql(piece.variants.get(dialect, piece.variants[source]), dialect)
-        *others, last = [d for d in piece.variants if d != source]
-        # Targets that read the original as is stay on the source's branch.
-        unchanged = [source, *(t for t in self._rewriter.targets if t not in piece.variants)]
-        sql = "{% if " + _is_target(unchanged) + " %}" + self.as_sql(piece.variants[source], source)
+        written = {d: self.as_sql(piece.variants.get(d, piece.variants[source]), d) for d in (source, *self._rewriter.targets)}
+        # Targets that read the original as is stay on the source's branch, unless something
+        # inside is written differently for them.
+        unchanged = [d for d, sql in written.items() if sql == written[source]]
+        rest = [d for d in written if d not in unchanged]
+        if not rest:
+            return written[source]
+        *others, last = rest
+        sql = "{% if " + _is_target(unchanged) + " %}" + written[source]
         for d in others:
-            sql += "{% elif " + _is_target([d]) + " %}" + self.as_sql(piece.variants[d], d)
-        return sql + "{% else %}" + self.as_sql(piece.variants[last], last) + "{% endif %}"
+            sql += "{% elif " + _is_target([d]) + " %}" + written[d]
+        return sql + "{% else %}" + written[last] + "{% endif %}"
 
     def as_jinja(self, sql: str, keep_placeholders: bool = False) -> str:
         """The same SQL as a Jinja expression, to pass to a dbt macro. With
@@ -550,6 +668,31 @@ class _Rendering:
                         expression = f"{self.as_jinja(version, keep_placeholders)} if {_is_target([dialect])} else {expression}"
                 chunks.append(Piece(f"({expression})"))
         return chunks
+
+
+def _fused(spans: list[tuple[int, int, str]], text: str) -> set[tuple[int, int]]:
+    """Calls read together with the one around them: `md5` in `to_hex(md5(x))`."""
+    inner = {("to_hex", "md5"), ("to_hex", "sha256"), ("array_length", "split")}
+    names = {(start, end): name.lower() for start, end, name in spans}
+    fused = set()
+    for (start, end), name in names.items():
+        for (inner_start, inner_end), inner_name in names.items():
+            before, after = text[start + len(name) : inner_start], text[inner_end:end]
+            if (name, inner_name) in inner and start < inner_start and before.strip() == "(" and after.strip() == ")":
+                fused.add((inner_start, inner_end))
+    return fused
+
+
+def _weakest(tiers: Iterable[str]) -> str:
+    """A mix is only as sure as its least verified part."""
+    return min(tiers, key=CONFIDENCE_ORDER.index)
+
+
+def _any_translation(problem: Problem, target: str) -> str | None:
+    """sqlglot's version even if it doesn't read back the same: only for what was executed."""
+    if problem.node is None or problem.translated is None:
+        return None
+    return _enclosed(problem.translated, parse(problem.translated, target), target)
 
 
 def _enclosed(sql: str, node: exp.Expr | None, dialect: str) -> str:

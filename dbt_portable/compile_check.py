@@ -45,7 +45,15 @@ def render_calls(config: ProjectConfig, calls: list[str], dialect: str) -> list[
     """The SQL each Jinja call (`dbt.cast('a', ...)`) renders to on `dialect`, from one
     `dbt compile`. None when that SQL would be read as Jinja once in a model."""
     blocks = [f"/* CALL_START:{i} */{{{{ {call} }}}}/* CALL_END:{i} */" for i, call in enumerate(calls)]
-    compiled = compile_probe(config, _PROBE_NAME, "select 1\n" + "\n".join(blocks) + "\n", dialect, error_label="macros")
+    try:
+        compiled = compile_probe(config, _PROBE_NAME, "select 1\n" + "\n".join(blocks) + "\n", dialect, error_label="macros")
+    except RuntimeError:
+        # A macro can refuse its arguments (`datediff` by isoweek on Postgres): it must not
+        # take the others down with it.
+        if len(calls) == 1:
+            return [None]
+        half = len(calls) // 2
+        return render_calls(config, calls[:half], dialect) + render_calls(config, calls[half:], dialect)
     rendered: list[str | None] = []
     for i in range(len(calls)):
         m = re.search(rf"/\* CALL_START:{i} \*/(.*?)/\* CALL_END:{i} \*/", compiled, re.DOTALL)

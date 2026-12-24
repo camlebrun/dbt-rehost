@@ -69,7 +69,6 @@ CONTRACT_COLUMN_BLOCK_PATTERN = re.compile(
     r"^[ \t]*-\s*name:\s*(?P<col>\w+)\s*\n(?P<body>(?:(?!^[ \t]*-\s*name:).)*)",
     re.MULTILINE | re.DOTALL,
 )
-BARE_DECIMAL_DATA_TYPE_PATTERN = re.compile(r"data_type:\s*(?:\"[^\"]*?)?'?(decimal|numeric)'?(?!\()", re.IGNORECASE)
 # Every fix in this module deliberately touches only the `target.type ==
 # 'duckdb'` branch of a contract's `data_type:` ternary, leaving the
 # `bigquery` (`else`) branch byte-for-byte untouched (see DECIMAL_DIVISION_RULE
@@ -354,7 +353,11 @@ def _yml_for_sql(sql_path: Path) -> Path | None:
     return None
 
 
-DECIMAL_TYPE_MENTIONED_PATTERN = re.compile(r"data_type:.*?\b(?:decimal|numeric)\b", re.IGNORECASE | re.DOTALL)
+# Plain, or in the DuckDB branch of a ternary: `decimal` for another target says nothing here.
+DECIMAL_TYPE_MENTIONED_PATTERN = re.compile(
+    r"data_type:[ \t]*(?:['\"]?(?:decimal|numeric)\b|\"[^\"\n]*'(?:decimal|numeric)\b[^']*'\s+if\s+target\.type\s*==\s*'duckdb')",
+    re.IGNORECASE,
+)
 
 
 def _decimal_columns(yml_text: str) -> set[str]:

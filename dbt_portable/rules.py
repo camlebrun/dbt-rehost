@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import re
 
+from sqlglot import exp
+from sqlglot.errors import SqlglotError
+
 from dbt_portable.constants import (
-    CAST_TYPE_CANDIDATES,
     CONFIDENCE_SQLGLOT,
     DECIMAL_KEEPS_FRACTION,
     SUPPORT_HARDCODED,
+    SUPPORT_NO_MACRO,
     SUPPORT_TARGET_TERNARY,
 )
 from dbt_portable.rules_base import RegexRule, Rule
@@ -27,18 +30,18 @@ def _target_ternary(source_type: str, target_types: dict[str, str], coexist: boo
     return f"\"{{{{ {branches}'{source_type}' }}}}\""
 
 
-STRAY_TYPE_FLOAT_RULE = RegexRule(
-    # An already-applied `dbt.type_float()` call, found directly in .sql source
-    # (not wrapped in a `cast(...)` — that's build_cast_rule). Looked like the
-    # "correct" cross-database choice by name, but measured to lose precision on
-    # DuckDB — rewritten to the same `api.Column.translate_type('numeric')` used
-    # everywhere else `float64` appears (CAST_TYPE_CANDIDATES).
-    pattern=re.compile(r"dbt\.type_float\(\)"),
-    kind="dbt.type_float()",
-    describe=lambda m: CAST_TYPE_CANDIDATES["float64"],
-    # Already inside `{{ ... }}`: no braces of its own.
-    replacement=lambda m: CAST_TYPE_CANDIDATES["float64"],
-)
+def build_type_float_rule(coexist: bool) -> Rule:
+    """`dbt.type_float()` already in a file. On DuckDB, and only there, it renders a 4-byte
+    FLOAT: about 7 significant digits instead of 15."""
+    fixed = "('double' if target.type == 'duckdb' else dbt.type_float())" if coexist else "'double'"
+    return RegexRule(
+        pattern=re.compile(r"dbt\.type_float\(\)"),
+        kind="dbt.type_float()",
+        describe=lambda m: fixed,
+        # Already inside `{{ ... }}`: no braces of its own.
+        replacement=lambda m: fixed,
+        idempotent_marker="'double' if target.type == 'duckdb' else ",
+    )
 
 
 # Generic, not tied to any specific file/macro: on DuckDB, `/` between a
@@ -137,9 +140,18 @@ def build_contract_data_type_rule(
     written = {name: name for name in contract_types}
     if source != "bigquery":
         written |= {literal.lower(): name for name, literal in contract_types.items()}
+    # What the casts of the .sql files become: BigQuery keeps its FLOAT64.
+    as_written = source == "bigquery" or not DECIMAL_KEEPS_FRACTION.issuperset([source, *target_types])
+    floats = {
+        d: types["float64"] if d in DECIMAL_KEEPS_FRACTION else exp.DataType.build("double", nullable=False).sql(d)
+        for d, types in target_types.items()
+        if "float64" in types
+    }
 
     def _ternary(m: re.Match) -> str:
         name = written[m.group("type").lower()]
+        if name == "float64" and as_written:
+            return _target_ternary(m.group("type"), floats, coexist)
         return _target_ternary(contract_types[name], {d: types[name] for d, types in target_types.items()}, coexist)
 
     return RegexRule(
@@ -154,38 +166,123 @@ def build_contract_data_type_rule(
     )
 
 
-def build_seed_column_type_rule(
+def build_other_contract_types_rules(source: str, targets: list[str], coexist: bool) -> list[Rule]:
+    """The contract types dbt has no macro for: `datetime`, `json`, `array<string>`,
+    `numeric(10, 2)`... As sqlglot writes them; a wrong one fails the build, it doesn't
+    change a value."""
+
+    def _types(written: str) -> dict[str, str] | None:
+        try:
+            kind = exp.DataType.build(written, dialect=source)
+        except SqlglotError:
+            return None
+        if kind.is_type("userdefined", "unknown", "bigdecimal"):
+            return None
+        return {t: kind.sql(t) for t in targets}
+
+    def _differs(m: re.Match) -> bool:
+        types = _types(m.group("type"))
+        written = m.group("type").lower().replace(" ", "")
+        return types is None or any(t.lower().replace(" ", "") != written for t in types.values())
+
+    def _value(m: re.Match) -> str:
+        value = _target_ternary(m.group("type"), _types(m.group("type")) or {}, coexist)
+        return value if value.startswith('"') else f'"{value}"'
+
+    def _replacement(m: re.Match) -> str:
+        known = _types(m.group("type")) is not None and _differs(m)
+        return f"{m.group('indent')}data_type: {_value(m)}" if known else m.group(0)
+
+    # Only what follows is left to the other rule; quotes are allowed around `array<string>`.
+    known = "string|float64|int64|date|timestamp|numeric|bool"
+    pattern = re.compile(
+        rf"^(?P<indent>[ \t]*)data_type:[ \t]*(?P<q>['\"]?)(?!(?:{known})(?P=q)[ \t]*$)"
+        r"(?P<type>[A-Za-z]\w*(?:[ \t]*[(<][^{}'\"\n]*[)>])?)(?P=q)[ \t]*$",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    return [
+        RegexRule(
+            pattern=pattern,
+            kind=lambda m: f"data_type: {m.group('type').lower()}",
+            describe=_value,
+            replacement=_replacement,
+            support=SUPPORT_TARGET_TERNARY,
+            confidence=CONFIDENCE_SQLGLOT,
+            applies=lambda m: _types(m.group("type")) is not None and _differs(m),
+        ),
+        RegexRule(
+            pattern=pattern,
+            kind=lambda m: f"data_type: {m.group('type').lower()}",
+            describe=lambda m: "no reliable equivalent of this type, choose one by hand",
+            support=SUPPORT_NO_MACRO,
+            confidence=CONFIDENCE_SQLGLOT,
+            fixable=False,
+            applies=lambda m: _types(m.group("type")) is None,
+        ),
+    ]
+
+
+def build_seed_column_type_rules(
     source_types: dict[str, str], target_types: dict[str, dict[str, str]], coexist: bool
-) -> Rule | None:
+) -> list[Rule]:
     """dbt seed `config.column_types.<col>: <type>` has the same portability trap as
     contract `data_type:`, but the literal can appear in *either* direction: the
-    source's probed literal, or a target's. None when every dialect agrees on every
-    literal: nothing to fix, and a no-op ternary would only add noise."""
+    source's probed literal, or a target's. No rule when every dialect agrees on every
+    literal: nothing to fix, and a no-op ternary would only add noise.
+
+    One rule for a column per line, one for `column_types: {a: int64, b: string}`."""
+    # A seed column isn't cast by a macro: a float is a float, and `decimal` an exact number.
+    if source_types.get("float64") == "decimal":
+        source_types = {**source_types, "float64": "float64"}
+        target_types = {
+            d: {**types, "float64": exp.DataType.build("double", nullable=False).sql(d)} for d, types in target_types.items()
+        }
     abstract_by_literal: dict[str, str] = {}
+    as_source: set[str] = set()  # the author's own words, kept as they are for the source
     for name, source_literal in _exclude_date_timestamp(source_types).items():
         literals = {source_literal, *(types[name] for types in target_types.values())}
-        if len({literal.lower() for literal in literals}) > 1:
-            for literal in literals:
+        # ClickHouse has `String`, not `string`. The others don't mind the case.
+        if len({literal if "clickhouse" in target_types else literal.lower() for literal in literals}) > 1:
+            names = {name, "decimal"} if name == "numeric" else {name}
+            as_source |= {n.lower() for n in names}
+            for literal in literals | names:
                 abstract_by_literal.setdefault(literal.lower(), name)
     if not abstract_by_literal:
-        return None
+        return []
 
     def _ternary(m: re.Match) -> str:
-        name = abstract_by_literal[m.group("type").lower()]
-        return _target_ternary(source_types[name], {d: types[name] for d, types in target_types.items()}, coexist)
+        written = m.group("type")
+        name = abstract_by_literal[written.lower()]
+        source_type = written if written.lower() in as_source else source_types[name]
+        return _target_ternary(source_type, {d: types[name] for d, types in target_types.items()}, coexist)
 
-    return RegexRule(
-        pattern=re.compile(
-            r"^(?P<indent>[ \t]*)(?P<col>\w+):[ \t]*(?P<type>"
-            + "|".join(re.escape(k) for k in abstract_by_literal)
-            + r")[ \t]*$",
-            re.IGNORECASE | re.MULTILINE,
+    # Longest first: `numeric(28,6)` before `numeric`.
+    types = "|".join(re.escape(k) for k in sorted(abstract_by_literal, key=len, reverse=True))
+    in_braces = re.compile(rf"(?P<before>[{{,]\s*(?P<col>\w+):\s*)(?P<type>{types})(?=\s*[,}}])", re.IGNORECASE)
+
+    def _inline(m: re.Match) -> str:
+        return in_braces.sub(lambda c: c.group("before") + _quoted(_ternary(c)), m.group(0))
+
+    def _quoted(value: str) -> str:
+        return f'"{value}"' if "," in value and not value.startswith('"') else value  # `Decimal(28, 6)`
+
+    return [
+        RegexRule(
+            pattern=re.compile(rf"^(?P<indent>[ \t]*)(?P<col>\w+):[ \t]*(?P<type>{types})[ \t]*$", re.IGNORECASE | re.MULTILINE),
+            kind=lambda m: f"column_types.{m.group('col')}: {m.group('type').lower()}",
+            describe=_ternary,
+            replacement=lambda m: f"{m.group('indent')}{m.group('col')}: {_ternary(m)}",
+            support=SUPPORT_TARGET_TERNARY,
         ),
-        kind=lambda m: f"column_types.{m.group('col')}: {m.group('type').lower()}",
-        describe=_ternary,
-        replacement=lambda m: f"{m.group('indent')}{m.group('col')}: {_ternary(m)}",
-        support=SUPPORT_TARGET_TERNARY,
-    )
+        RegexRule(
+            pattern=re.compile(r"\+?column_types:[ \t]*\{[^{}]*\}"),
+            kind="column_types on one line",
+            describe=_inline,
+            replacement=_inline,
+            support=SUPPORT_TARGET_TERNARY,
+            applies=lambda m: _inline(m) != m.group(0),
+        ),
+    ]
 
 
 # `seed_scraping__stations_brands`/`_recovered` have no `column_types` config at
@@ -392,10 +489,8 @@ def build_source_external_location_rules(coexist: bool) -> list[Rule]:
 def build_jinja_rules(source: str, targets: list[str], coexist: bool) -> list[Rule]:
     """Repairs to dbt macro calls already present in .sql files."""
     rules: list[Rule] = []
-    # `decimal` instead of type_float() would drop decimals on the other dialects.
-    if DECIMAL_KEEPS_FRACTION.issuperset([source, *targets]):
-        rules.append(STRAY_TYPE_FLOAT_RULE)
     if "duckdb" in targets:
+        rules.append(build_type_float_rule(coexist))
         rules.append(build_decimal_division_rule(coexist))
         rules.append(STALE_APPROX_QUANTILE_MEDIAN_RULE)
     return rules
