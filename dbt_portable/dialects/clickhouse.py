@@ -267,6 +267,9 @@ RULES: c.Rules = {
     exp.Cast: lambda n: (
         f"CAST({n.this.sql(D)} AS Nullable(Decimal(76, 38)))"
         if n.args["to"].this == exp.DataType.Type.BIGDECIMAL and not n.args["to"].expressions
+        # `Decimal` alone has no decimals.
+        else f"CAST({n.this.sql(D)} AS Nullable(Decimal(28, 6)))"
+        if n.args["to"].this == exp.DataType.Type.DECIMAL and not n.args["to"].expressions
         else None
     ),
     exp.LowerHex: lambda n: f"lower({text})" if (text := _bytes("hex")(n)) else None,

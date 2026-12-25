@@ -37,8 +37,8 @@
 - {case: "parse_timestamp('%Y%m%d', ymd)", duckdb: "strptime(ymd, '%Y%m%d')", trino: "date_parse(ymd, '%Y%m%d')"}
 - {case: "parse_date('%Y%m%d', ymd)", snowflake: "to_date(ymd, 'YYYYMMDD')", postgres: "to_date(ymd, 'YYYYMMDD')"}
 - {case: "unix_seconds(t)", clickhouse: "toUnixTimestamp(t)", snowflake: ["date_part(epoch_second, t)", "extract(epoch_second from t)"]}
-- {duckdb: ["epoch(t)", "extract(epoch from t)"], postgres: ["extract(epoch from t)", "date_part('epoch', t)"], trino: "to_unixtime(t)", snowflake: "date_part(epoch_microsecond, t) / 1000000", clickhouse: "toUnixTimestamp64Micro(t) / 1000000"}
-- {case: "timestamp_seconds(e)", trino: "cast(from_unixtime(e) as timestamp(6))", clickhouse: "toDateTime(e, 'UTC')", postgres: ["to_timestamp(e) at time zone 'UTC'"]}
+- {duckdb: ["epoch(t)", "extract(epoch from t)"], postgres: ["extract(epoch from t)", "date_part('epoch', t)"], trino: "to_unixtime(with_timezone(t, 'UTC'))", snowflake: "date_part(epoch_microsecond, t) / 1000000", clickhouse: "toUnixTimestamp64Micro(t) / 1000000"}
+- {case: "timestamp_seconds(e)", trino: "cast(from_unixtime(e, 'UTC') as timestamp(6))", clickhouse: "toDateTime(e, 'UTC')", postgres: ["to_timestamp(e) at time zone 'UTC'"]}
 - {case: "last_day(d)", trino: "last_day_of_month(d)", clickhouse: "toLastDayOfMonth(d)", duckdb: "last_day(d)", snowflake: "last_day(d)"}
 - {case: "safe_cast(q as int64)", clickhouse: "toInt64OrNull(trim(q))"}
 - {clickhouse: "toInt64OrNull(q)", trino: "if(regexp_like(q, '^[+-]?[0-9]+$'), try_cast(q as bigint))", duckdb: "case when regexp_matches(q, '^[+-]?[0-9]+$') then try_cast(q as bigint) end", postgres: "case when q ~ '^[+-]?[0-9]+$' then cast(q as bigint) end", snowflake: "iff(regexp_like(q, '[+-]?[0-9]+'), try_cast(q as bigint), null)"}
@@ -74,6 +74,7 @@
 - {clickhouse: "multiIf(n > 5, 'a', n > 0, 'b', 'c')", duckdb: "case when n > 5 then 'a' when n > 0 then 'b' else 'c' end", postgres: "case when n > 5 then 'a' when n > 0 then 'b' else 'c' end", snowflake: "case when n > 5 then 'a' when n > 0 then 'b' else 'c' end", trino: "case when n > 5 then 'a' when n > 0 then 'b' else 'c' end"}
 - {duckdb: "n / m", snowflake: "n / nullif(m, 0)", clickhouse: "n / nullIf(m, 0)", postgres: "cast(n as double precision) / nullif(m, 0)", trino: "cast(n as double) / nullif(m, 0)"}
 - {trino: "from_unixtime(e)", postgres: "to_timestamp(e)", duckdb: "to_timestamp(e)"}
+- {postgres: "n::numeric / 2", snowflake: "cast(n as number(28, 6)) / 2"}
 - {postgres: "date_trunc('month', d)", duckdb: "cast(date_trunc('month', d) as timestamptz)", snowflake: "cast(date_trunc('month', d) as timestamp_tz)", trino: "cast(date_trunc('month', d) as timestamp(6) with time zone)"}
 - {case: "array_to_string(split(p, ','), '|')", snowflake: "replace(p, ',', '|')", clickhouse: "replace(p, ',', '|')"}
 - {postgres: "initcap(s)", snowflake: "initcap(s)", clickhouse: "initcapUTF8(s)", trino: "regexp_replace(lower(s), '([\\p{L}\\p{N}]+)', x -> upper(substr(x[1], 1, 1)) || substr(x[1], 2))"}

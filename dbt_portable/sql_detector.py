@@ -14,6 +14,7 @@ which DuckDB itself rejects. This errs on the side of reporting.
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from functools import lru_cache
@@ -466,12 +467,38 @@ def generate(node: exp.Expr, dialect: str) -> str | None:
     if dialect == "duckdb" and node.find(exp.CountIf):
         # COUNT_IF returns a HUGEINT there, which a BIGINT contract refuses.
         node = node.copy().transform(_count_case)
+    if dialect in _LETTERS_ARE_PATTERNS and any(_has_text(n) for n in node.find_all(*_WITH_A_FORMAT)):
+        node = node.copy().transform(_quote_the_text)
     try:
         return node.sql(dialect, unsupported_level=ErrorLevel.RAISE)
     except (SqlglotError, AttributeError, TypeError):  # sqlglot fails on `datetime(a)` for DuckDB
         return None
     finally:
         logger.setLevel(level)
+
+
+#: Where a letter of a date format is a pattern: `DDTHH24` is read as the day with its suffix, `DDTH`, then `H24`.
+_LETTERS_ARE_PATTERNS = frozenset({"postgres", "redshift", "snowflake"})
+_WITH_A_FORMAT = (exp.StrToDate, exp.StrToTime, exp.ParseDatetime, exp.TimeToStr)
+#: A directive, a text already in quotes, or letters.
+_FORMAT_PARTS = re.compile(r'%[-EO]?.|"[^"]*"|[^\W\d_]+')
+
+
+def format_text(pattern: str) -> list[str]:
+    """The letters of a date format that aren't a directive: `T` and `Z` in `%Y-%m-%dT%H:%M:%SZ`."""
+    return [part for part in _FORMAT_PARTS.findall(pattern) if part[0] != "%"]
+
+
+def _has_text(node: exp.Expr) -> bool:
+    pattern = node.args.get("format")
+    return isinstance(pattern, exp.Literal) and bool(format_text(pattern.name))
+
+
+def _quote_the_text(node: exp.Expr) -> exp.Expr:
+    if isinstance(node, _WITH_A_FORMAT) and _has_text(node):
+        quoted = _FORMAT_PARTS.sub(lambda m: m[0] if m[0][0] in '%"' else f'"{m[0]}"', node.args["format"].name)
+        node.set("format", exp.Literal.string(quoted))
+    return node
 
 
 def _is_null(node: exp.Expr) -> exp.Expr:

@@ -36,6 +36,9 @@ HERE = Path(__file__).parent
 EXPECTED = HERE / "expected.json"
 CASES = yaml.safe_load((HERE / "cases.yml").read_text(encoding="utf-8"))
 
+#: Not UTC: a rewrite that reads the time zone of the session would look right otherwise.
+SESSION = "Europe/Paris"
+
 _NOWHERE = {"host": "127.0.0.1", "port": 1, "user": "x", "schema": "x"}
 OUTPUTS: dict[str, dict] = {  # to render the macros: nothing connects
     "bigquery": {"method": "oauth-secrets", "token": "fake", "project": "x", "dataset": "x"},
@@ -92,7 +95,7 @@ def _duckdb() -> tuple[Run, str]:
     import duckdb
 
     con = duckdb.connect()
-    con.execute("set timezone = 'UTC'")
+    con.execute(f"set timezone = '{SESSION}'")
     return lambda sql: con.execute(sql).fetchall(), f"DuckDB {duckdb.__version__}"
 
 
@@ -115,7 +118,7 @@ def _postgres() -> tuple[Run, str]:
     con = psycopg2.connect(host="127.0.0.1", port=55432, user="postgres", password=os.environ.get("CONFORMANCE_PASSWORD", "pw"))
     con.autocommit = True
     cursor = con.cursor()
-    cursor.execute("set timezone = 'UTC'")
+    cursor.execute(f"set timezone = '{SESSION}'")
 
     def _run(sql: str) -> list[tuple]:
         cursor.execute(sql)
@@ -127,7 +130,9 @@ def _postgres() -> tuple[Run, str]:
 def _trino() -> tuple[Run, str]:
     import trino
 
-    con = trino.dbapi.connect(host="127.0.0.1", port=58080, user="conformance", catalog="iceberg", schema="shop", timezone="UTC")
+    con = trino.dbapi.connect(
+        host="127.0.0.1", port=58080, user="conformance", catalog="iceberg", schema="shop", timezone=SESSION
+    )
 
     def _run(sql: str) -> list[tuple]:
         cursor = con.cursor()

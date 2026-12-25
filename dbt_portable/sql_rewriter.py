@@ -136,6 +136,11 @@ _HAS_QUALIFY = frozenset({"bigquery", "clickhouse", "databricks", "duckdb", "red
 _STAR_EXCEPT = {"clickhouse": "except", "duckdb": "exclude", "snowflake": "exclude"}
 _ORDER = "order by"
 _QUALIFY = "qualify"
+#: 867.285 rounds to 867.29 as a NUMERIC and to 867.28 as a FLOAT64, which holds a little less.
+HALFWAY = (
+    "BigQuery divides a NUMERIC exactly and a FLOAT64 approximately, this target not always the same way: "
+    "a value exactly halfway can be rounded to the other side, 0.01 apart for 2 decimals."
+)
 _UNNEST = "unnest as"
 #: Not reserved everywhere, but alone they are a value, not a column.
 _WITHOUT_PARENTHESES = frozenset({"current_catalog", "current_role", "current_schema", "system_user"})
@@ -499,10 +504,27 @@ class SqlRewriter(Rule):
                 _register(start, end, self._chain_result(fragment, name, kinds))
             else:
                 result = self._check_expression(fragment, name, rendering, windowed, text[start:end], types)
-                _register(start, end, result, self._verdicts(fragment, windowed) if result else None)
+                verdicts = self._verdicts(fragment, windowed) if result else None
+                if self.source == "bigquery" and name.upper() == "ROUND" and _rounds_a_division(text[start:end]):
+                    result, verdicts = self._with_a_tie(fragment, result, self._verdicts(fragment, windowed))
+                _register(start, end, result, verdicts)
             if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
                 kinds[rendering.last_placeholder] = kind
         return sorted(found, key=lambda f: (f.start, f.end))
+
+    def _with_a_tie(
+        self, fragment: str, result: _Result | None, verdicts: dict[str, Verdict]
+    ) -> tuple[_Result | None, dict[str, Verdict] | None]:
+        """`round(a / b, 2)`: what was executed is right, but a value halfway depends on the types."""
+        if result and result[4] is None:  # by hand already
+            return result, verdicts
+        verdicts = {t: replace(v, caveat=f"{v.caveat} {HALFWAY}".strip()) for t, v in verdicts.items()}
+        if not verdicts:
+            return result, None
+        confidence = _weakest(v.confidence for v in verdicts.values())
+        # The report lists every target, even those that keep the text as it is.
+        kind, advice, support, tier, piece, _ = result or ("ROUND(...)", "", SUPPORT_HARDCODED, confidence, Piece(fragment), ())
+        return (kind, advice, support, tier, piece, tuple(verdicts)), verdicts
 
     def _check_qualify(
         self, query: Qualify, rendering: _Rendering, without: tuple[str, ...]
@@ -1169,6 +1191,11 @@ def _fused(spans: list[tuple[int, int, str]], text: str, source: str, targets: l
             if start < inner_start and before.strip() == "(" and (whole or item):
                 fused.add((inner_start, inner_end))
     return fused
+
+
+def _rounds_a_division(sql: str) -> bool:
+    node = parse(sql, "bigquery")
+    return isinstance(node, exp.Round) and node.find(exp.Div, exp.SafeDivide, exp.Avg) is not None
 
 
 def _weakest(tiers: Iterable[str]) -> str:

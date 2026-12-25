@@ -247,6 +247,10 @@ def build_seed_column_type_rules(
             as_source |= {n.lower() for n in names}
             for literal in literals | names:
                 abstract_by_literal.setdefault(literal.lower(), name)
+        elif name.lower() not in {literal.lower() for literal in literals}:
+            # `int64`: every cast gives `bigint`, but a seed is created with the author's word, and only BigQuery has it.
+            as_source.add(name.lower())
+            abstract_by_literal.setdefault(name.lower(), name)
     if not abstract_by_literal:
         return []
 

@@ -3,6 +3,37 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-25: values that differed without a word
+
+OpenSpec changes: `example-retail`, `fix-silent-values`. `examples/retail`, a larger project, found values that `v1.1.0` gets wrong
+and calls `run-verified`.
+
+| SQL | Right | `v1.1.0` gave | On |
+|---|---|---|---|
+| `parse_timestamp('%Y-%m-%dT%H:%M:%SZ', x)` | 05:44:10 | 00:04:10 | Postgres |
+| `cast(price as numeric)` | 74.23 | 74 | ClickHouse |
+| `unix_seconds(t)`, session in Paris | the epoch | an hour less | Trino |
+| `datetime(t, 'Europe/Paris')`, session in Paris | the time in Paris | the time in UTC | DuckDB |
+
+**Why it was missed.** One case per function: a format without letters, a NUMERIC without decimals. And every session was in UTC.
+Sessions are now in Paris on DuckDB, Postgres and Trino, and letters in a format need their own case.
+
+**Said, not changed**: `round` over a division or an average. BigQuery divides a NUMERIC exactly and two INT64 approximately, so a
+value exactly halfway can go to the other side. It is listed in "Rewritten, but to check".
+
+| Check | Result |
+|---|---|
+| The cases, `conformance/run.py --bigquery` | 277 cases. BigQuery gave again the 270 values already stored |
+| Test suite | 1120 pass, 1 skipped |
+| The 20 pairs, `conformance/pairs.py` | no wrong value, 95.8 % at worst with the types |
+| `examples/fuel` with `migrate` | same tables on the five engines, 100 % automatic |
+| `examples/retail` with `migrate` | no value differs without a line in the report, on DuckDB, Postgres, ClickHouse and Trino |
+
+**Still refused by the target without a line in the report**: an alias named as its column and used again (ClickHouse),
+`date_diff(..., year)` in a contract (Postgres), `partition_by` with a field and a granularity (DuckDB).
+
+**Not seen**: what reads the time zone of the session on Snowflake, whose emulator only has UTC, and on ClickHouse.
+
 ## 2026-12-25: `coexist --rewrite-qualify`
 
 OpenSpec change: `coexist-rewrite-qualify`.

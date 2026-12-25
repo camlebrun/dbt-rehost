@@ -3,7 +3,7 @@
  "pairs": {
   "clickhouse -> duckdb": {
    "cases, no types": {
-    "cases": 250,
+    "cases": 257,
     "loud": [
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
@@ -49,7 +49,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 250,
+    "cases": 257,
     "loud": [
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
@@ -96,7 +96,7 @@
   },
   "clickhouse -> postgres": {
    "cases, no types": {
-    "cases": 250,
+    "cases": 257,
     "loud": [
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
@@ -143,7 +143,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 250,
+    "cases": 257,
     "loud": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "safe_cast(q as datetime)",
@@ -189,11 +189,13 @@
   },
   "clickhouse -> snowflake": {
    "cases, no types": {
-    "cases": 250,
+    "cases": 257,
     "loud": [
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
      "date_trunc(d, week)",
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "safe_cast(q as date)",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
@@ -224,10 +226,12 @@
      "div(n, 2)",
      "extract(week from d)",
      "format_date('%U', d)",
+     "format_date('Day %d', d)",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
      "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "json_value_array(j, '$.a')",
      "time_diff(cast(t as time), cast(u as time), minute)",
      "timestamp_add(t, interval 1 day)",
@@ -239,8 +243,10 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 250,
+    "cases": 257,
     "loud": [
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
     ],
@@ -287,7 +293,7 @@
   },
   "clickhouse -> trino": {
    "cases, no types": {
-    "cases": 250,
+    "cases": 257,
     "loud": [
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
@@ -330,7 +336,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 250,
+    "cases": 257,
     "loud": [
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
@@ -379,7 +385,7 @@
   },
   "duckdb -> clickhouse": {
    "cases, no types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "(select max(v) from unnest(split(p, ',')) as v)",
      "cast(b as string)",
@@ -408,7 +414,6 @@
      "date_trunc(d, week(monday))",
      "date_trunc(d, week)",
      "date_trunc(d, year)",
-     "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
      "extract(week from d)",
      "format_date('%U', d)",
@@ -429,7 +434,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "(select max(v) from unnest(split(p, ',')) as v)"
     ],
@@ -474,7 +479,7 @@
   },
   "duckdb -> postgres": {
    "cases, no types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
@@ -498,7 +503,6 @@
      "date_trunc(d, week(monday))",
      "date_trunc(d, week)",
      "date_trunc(d, year)",
-     "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
      "extract(week from d)",
      "format_date('%U', d)",
@@ -514,7 +518,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [],
     "manual": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
@@ -546,7 +550,7 @@
   },
   "duckdb -> snowflake": {
    "cases, no types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "(select max(v) from unnest(split(p, ',')) as v)",
      "array_agg(s ignore nulls order by id)"
@@ -572,10 +576,13 @@
      "date_trunc(d, week(monday))",
      "date_trunc(d, week)",
      "date_trunc(d, year)",
-     "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
      "extract(week from d)",
+     "format_date('Day %d', d)",
      "format_time('%H:%M', cast(t as time))",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)",
      "timestamp_add(t, interval 1 day)",
@@ -588,12 +595,14 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "(select max(v) from unnest(split(p, ',')) as v)",
      "array_agg(s ignore nulls order by id)"
     ],
     "manual": [
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
     ],
@@ -626,7 +635,7 @@
   },
   "duckdb -> trino": {
    "cases, no types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -654,7 +663,6 @@
      "date_trunc(d, week(monday))",
      "date_trunc(d, week)",
      "date_trunc(d, year)",
-     "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
      "extract(week from d)",
      "format_date('%U', d)",
@@ -676,7 +684,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -721,7 +729,7 @@
   },
   "postgres -> clickhouse": {
    "cases, no types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "(select max(v) from unnest(split(p, ',')) as v)",
      "cast(b as string)",
@@ -756,13 +764,17 @@
      "datetime_trunc(cast(t as datetime), month)",
      "extract(week from d)",
      "format_date('%U', d)",
+     "format_date('Day %d', d)",
      "format_time('%H:%M', cast(t as time))",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d)",
      "last_day(d, month)",
      "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
+     "parse_datetime('%Y-%m-%dT%H:%M:%S', replace(moment, ' ', 'T'))",
      "parse_time('%H:%M:%S', substr(moment, 12))",
      "parse_timestamp('%Y%m%d', ymd)",
      "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "round(safe_divide(n, m), 2)",
      "round(safe_divide(x, m), 2)",
      "time(t)",
@@ -781,7 +793,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "(select max(v) from unnest(split(p, ',')) as v)"
     ],
@@ -831,7 +843,7 @@
   },
   "postgres -> duckdb": {
    "cases, no types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "format_time('%H:%M', cast(t as time))"
     ],
@@ -850,11 +862,15 @@
      "datetime_trunc(cast(t as datetime), month)",
      "extract(week from d)",
      "format_date('%U', d)",
+     "format_date('Day %d', d)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d)",
      "last_day(d, month)",
      "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
+     "parse_datetime('%Y-%m-%dT%H:%M:%S', replace(moment, ' ', 'T'))",
      "parse_timestamp('%Y%m%d', ymd)",
      "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "round(safe_divide(n, m), 2)",
      "round(safe_divide(x, m), 2)",
      "timestamp_diff(t, u, day)",
@@ -868,7 +884,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [],
     "manual": [
      "cast('43.30551' as float64)",
@@ -907,7 +923,7 @@
   },
   "postgres -> snowflake": {
    "cases, no types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "(select max(v) from unnest(split(p, ',')) as v)",
      "array_agg(s ignore nulls order by id)",
@@ -928,11 +944,16 @@
      "datetime_trunc(cast(t as datetime), month)",
      "extract(week from d)",
      "format_date('%U', d)",
+     "format_date('Day %d', d)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d)",
      "last_day(d, month)",
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))",
      "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
+     "parse_datetime('%Y-%m-%dT%H:%M:%S', replace(moment, ' ', 'T'))",
      "parse_timestamp('%Y%m%d', ymd)",
      "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "round(safe_divide(n, m), 2)",
      "round(safe_divide(x, m), 2)",
      "safe_cast(q as datetime)",
@@ -950,7 +971,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "(select max(v) from unnest(split(p, ',')) as v)",
      "array_agg(s ignore nulls order by id)"
@@ -959,6 +980,8 @@
      "cast('43.30551' as float64)",
      "cast(n as bignumeric)",
      "cast(n as float64)",
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
     ],
@@ -977,7 +1000,6 @@
      "j::json ->> 'a'",
      "n / 2",
      "n / nullif(m, 0)",
-     "n::numeric / 2",
      "regexp_replace(s, '[aeo]', '_')",
      "to_char(d, 'YYYY-MM')",
      "to_char(t, 'YYYY-MM-DD HH24:MI')",
@@ -990,9 +1012,9 @@
     "cases": 118,
     "loud": [],
     "manual": [
+     "date_trunc('month', d)",
      "initcap(p)",
      "j::json ->> 'a'",
-     "n::numeric / 2",
      "regexp_replace(s, '[aeo]', '_')",
      "to_timestamp(e)"
     ],
@@ -1001,7 +1023,7 @@
   },
   "postgres -> trino": {
    "cases, no types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -1038,11 +1060,15 @@
      "datetime_trunc(cast(t as datetime), month)",
      "extract(week from d)",
      "format_date('%U', d)",
+     "format_date('Day %d', d)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d)",
      "last_day(d, month)",
      "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
+     "parse_datetime('%Y-%m-%dT%H:%M:%S', replace(moment, ' ', 'T'))",
      "parse_timestamp('%Y%m%d', ymd)",
      "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "repeat(s, 2)",
      "round(safe_divide(n, m), 2)",
      "round(safe_divide(x, m), 2)",
@@ -1059,7 +1085,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 254,
+    "cases": 261,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -1107,7 +1133,7 @@
   },
   "snowflake -> clickhouse": {
    "cases, no types": {
-    "cases": 250,
+    "cases": 255,
     "loud": [
      "date_diff(d, d2, week)",
      "div(n, 2)",
@@ -1144,11 +1170,13 @@
      "format_date('%Y-%m', d)",
      "format_date('%b %d', d)",
      "format_date('%j', d)",
+     "format_date('Day %d', d)",
      "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
      "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d, month)",
      "split(p, ',')[offset(0)]",
      "split(p, ',')[safe_offset(1)]",
@@ -1164,7 +1192,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 250,
+    "cases": 255,
     "loud": [
      "parse_time('%H:%M:%S', substr(moment, 12))"
     ],
@@ -1204,7 +1232,7 @@
   },
   "snowflake -> duckdb": {
    "cases, no types": {
-    "cases": 250,
+    "cases": 255,
     "loud": [
      "date_diff(d, d2, isoweek)"
     ],
@@ -1228,11 +1256,13 @@
      "format_date('%Y-%m', d)",
      "format_date('%b %d', d)",
      "format_date('%j', d)",
+     "format_date('Day %d', d)",
      "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
      "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d, month)",
      "split(p, ',')[offset(0)]",
      "split(p, ',')[safe_offset(1)]",
@@ -1243,7 +1273,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 250,
+    "cases": 255,
     "loud": [],
     "manual": [],
     "wrong": []
@@ -1270,7 +1300,7 @@
   },
   "snowflake -> postgres": {
    "cases, no types": {
-    "cases": 250,
+    "cases": 255,
     "loud": [
      "date_diff(d, d2, isoweek)"
     ],
@@ -1295,11 +1325,13 @@
      "format_date('%Y-%m', d)",
      "format_date('%b %d', d)",
      "format_date('%j', d)",
+     "format_date('Day %d', d)",
      "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
      "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d)",
      "last_day(d, month)",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
@@ -1312,7 +1344,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 250,
+    "cases": 255,
     "loud": [],
     "manual": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
@@ -1348,7 +1380,7 @@
   },
   "snowflake -> trino": {
    "cases, no types": {
-    "cases": 250,
+    "cases": 255,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -1382,11 +1414,13 @@
      "format_date('%Y-%m', d)",
      "format_date('%b %d', d)",
      "format_date('%j', d)",
+     "format_date('Day %d', d)",
      "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
      "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d)",
      "last_day(d, month)",
      "repeat(s, 2)",
@@ -1398,7 +1432,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 250,
+    "cases": 255,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -1435,7 +1469,7 @@
   },
   "trino -> clickhouse": {
    "cases, no types": {
-    "cases": 251,
+    "cases": 258,
     "loud": [
      "cast(b as string)",
      "cast(d as string)",
@@ -1490,7 +1524,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 251,
+    "cases": 258,
     "loud": [],
     "manual": [
      "(select max(v) from unnest(split(p, ',')) as v)",
@@ -1525,6 +1559,7 @@
      "last_day_of_month(d)",
      "n / 2",
      "n / nullif(m, 0)",
+     "to_unixtime(t)",
      "x / nullif(m, 0)"
     ],
     "wrong": []
@@ -1536,14 +1571,15 @@
      "array_join(array_agg(s order by id), ',')",
      "date_diff('month', d2, d)",
      "from_iso8601_timestamp(replace(moment, ' ', 'T') || '.123987+02:00')",
-     "from_unixtime(e)"
+     "from_unixtime(e)",
+     "to_unixtime(t)"
     ],
     "wrong": []
    }
   },
   "trino -> duckdb": {
    "cases, no types": {
-    "cases": 251,
+    "cases": 258,
     "loud": [
      "format_time('%H:%M', cast(t as time))"
     ],
@@ -1589,7 +1625,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 251,
+    "cases": 258,
     "loud": [],
     "manual": [
      "row_number() over (order by n desc, id)",
@@ -1617,6 +1653,7 @@
      "n / 2",
      "n / nullif(m, 0)",
      "t + interval '1' day",
+     "to_unixtime(t)",
      "x / nullif(m, 0)"
     ],
     "wrong": []
@@ -1626,14 +1663,15 @@
     "loud": [],
     "manual": [
      "array_join(array_agg(s order by id), ',')",
-     "concat(s, '-', p)"
+     "concat(s, '-', p)",
+     "to_unixtime(t)"
     ],
     "wrong": []
    }
   },
   "trino -> postgres": {
    "cases, no types": {
-    "cases": 251,
+    "cases": 258,
     "loud": [
      "format_time('%H:%M', cast(t as time))",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
@@ -1679,7 +1717,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 251,
+    "cases": 258,
     "loud": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
     ],
@@ -1707,7 +1745,8 @@
      "date_trunc('week', d)",
      "from_unixtime(e)",
      "last_day_of_month(d)",
-     "t + interval '1' day"
+     "t + interval '1' day",
+     "to_unixtime(t)"
     ],
     "wrong": []
    },
@@ -1719,17 +1758,19 @@
     "manual": [
      "array_join(array_agg(s order by id), ',')",
      "concat(s, '-', p)",
-     "date_diff('month', d2, d)"
+     "date_diff('month', d2, d)",
+     "to_unixtime(t)"
     ],
     "wrong": []
    }
   },
   "trino -> snowflake": {
    "cases, no types": {
-    "cases": 251,
+    "cases": 258,
     "loud": [
      "array_agg(s ignore nulls order by id)",
-     "format_time('%H:%M', cast(t as time))"
+     "format_time('%H:%M', cast(t as time))",
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))"
     ],
     "manual": [
      "(select max(v) from unnest(split(p, ',')) as v)",
@@ -1754,8 +1795,11 @@
      "datetime_diff(cast(t as datetime), cast(u as datetime), hour)",
      "extract(week from d)",
      "format_date('%U', d)",
+     "format_date('Day %d', d)",
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)",
      "last_day(d)",
      "last_day(d, month)",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "safe_cast(q as datetime)",
      "safe_cast(q as time)",
      "safe_cast(q as timestamp)",
@@ -1767,12 +1811,14 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 251,
+    "cases": 258,
     "loud": [
-     "array_agg(s ignore nulls order by id)"
+     "array_agg(s ignore nulls order by id)",
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))"
     ],
     "manual": [
      "(select max(v) from unnest(split(p, ',')) as v)",
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "safe_cast(q as datetime)",
      "safe_cast(q as time)",
      "safe_cast(q as timestamp)"
@@ -1797,6 +1843,7 @@
      "n / 2",
      "n / nullif(m, 0)",
      "t + interval '1' day",
+     "to_unixtime(t)",
      "x / nullif(m, 0)"
     ],
     "wrong": []
@@ -1807,7 +1854,8 @@
     "manual": [
      "array_join(array_agg(s order by id), ',')",
      "from_iso8601_timestamp(replace(moment, ' ', 'T') || '.123987+02:00')",
-     "from_unixtime(e)"
+     "from_unixtime(e)",
+     "to_unixtime(t)"
     ],
     "wrong": []
    }

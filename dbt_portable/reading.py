@@ -155,6 +155,10 @@ def _known_to_differ(node: exp.Expr, whole: exp.Expr | None, name: str, source: 
         return target == "trino"  # with a time zone there
     if isinstance(node, exp.ToChar):
         return True  # a format sqlglot didn't read
+    if isinstance(node, exp.TimeToUnix):
+        return source == "trino"  # in the time zone of the session there, when the TIMESTAMP has none
+    if isinstance(node, (exp.TimeToStr, exp.StrToTime, exp.StrToDate)) and '"' in node.text("format"):
+        return True  # `"T"` is a T on Postgres and Snowflake only, and Snowflake's emulator prints the quotes
     if isinstance(node, exp.StringToArray):
         return target == "snowflake"  # STRTOK_TO_ARRAY leaves empty items out
     if isinstance(node, exp.TimeToStr) and target == "snowflake":

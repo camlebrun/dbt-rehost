@@ -1,0 +1,25 @@
+id,sku,title,category_path,price,attributes,is_active
+1,B653-001,Item n°1,Shoes > City,74.23,"{""color"": ""blue"", ""weight_g"": 878, ""maker"": {""country"": ""IT""}}",true
+2,B931-002,Item n°2,Shoes > Running,103.49,"{""color"": ""red"", ""weight_g"": 447, ""maker"": {""country"": ""IT""}}",true
+3,A766-003,Item n°3,Clothes > Tops > T-shirts,95.24,"{""color"": null, ""weight_g"": 729, ""maker"": {""country"": ""IT""}}",true
+4,B183-004,Item n°4,Bags,106.84,"{""color"": ""blue"", ""weight_g"": 2314, ""maker"": {""country"": ""PT""}}",true
+5,C769-005,Item n°5,Shoes > City,23.45,"{""color"": ""blue"", ""weight_g"": 426, ""maker"": {""country"": ""PT""}}",true
+6,C325-006,Item n°6,Clothes > Tops > T-shirts,135.51,"{""color"": null, ""weight_g"": 1808, ""maker"": {""country"": ""PT""}}",true
+7,B926-007,Item n°7,Bags,64.18,"{""color"": ""blue"", ""weight_g"": 1695, ""maker"": {""country"": ""IT""}}",true
+8,C732-008,Item n°8,Shoes > Running,28.93,"{""color"": ""blue"", ""weight_g"": 2280, ""maker"": {""country"": ""PT""}}",false
+9,B953-009,Item n°9,Shoes > Running,137.48,"{""color"": null, ""weight_g"": 1510, ""maker"": {""country"": ""PT""}}",false
+10,C110-010,Item n°10,Shoes > Running,172.61,"{""color"": null, ""weight_g"": 179, ""maker"": {""country"": ""IT""}}",false
+11,C484-011,Item n°11,Shoes > City,166.62,"{""color"": ""red"", ""weight_g"": 1086, ""maker"": {""country"": ""PT""}}",false
+12,B160-012,Item n°12,Clothes > Tops > T-shirts,40.76,"{""color"": ""blue"", ""weight_g"": 2247, ""maker"": {""country"": ""IT""}}",false
+13,A871-013,Item n°13,Clothes > Tops > T-shirts,132.88,"{""color"": ""blue"", ""weight_g"": 716, ""maker"": {""country"": ""PT""}}",true
+14,A288-014,Item n°14,Bags,107.21,"{""color"": ""red"", ""weight_g"": 1360, ""maker"": {""country"": ""PT""}}",true
+15,B289-015,Item n°15,Bags,107.96,"{""color"": null, ""weight_g"": 2012, ""maker"": {""country"": ""PT""}}",false
+16,B596-016,Item n°16,Clothes > Tops > T-shirts,35.19,"{""color"": ""blue"", ""weight_g"": 2325, ""maker"": {""country"": ""IT""}}",false
+17,B150-017,Item n°17,Shoes > City,120.54,"{""color"": ""red"", ""weight_g"": 2056, ""maker"": {""country"": ""PT""}}",true
+18,A773-018,Item n°18,Shoes > City,145.25,"{""color"": ""blue"", ""weight_g"": 2240, ""maker"": {""country"": ""IT""}}",true
+19,C531-019,Item n°19,Clothes > Coats,157.96,"{""color"": ""blue"", ""weight_g"": 1923, ""maker"": {""country"": ""PT""}}",true
+20,C234-020,Item n°20,Clothes > Coats,77.76,"{""color"": ""blue"", ""weight_g"": 672, ""maker"": {""country"": ""IT""}}",false
+21,A309-021,Item n°21,Shoes > City,95.29,"{""color"": ""red"", ""weight_g"": 697, ""maker"": {""country"": ""PT""}}",true
+22,B810-022,Item n°22,Clothes > Tops > T-shirts,19.42,"{""color"": ""blue"", ""weight_g"": 2242, ""maker"": {""country"": ""PT""}}",true
+23,A908-023,Item n°23,Shoes > City,172.21,"{""color"": null, ""weight_g"": 2305, ""maker"": {""country"": ""IT""}}",false
+24,A138-024,Item n°24,Clothes > Coats,38.79,"{""color"": null, ""weight_g"": 452, ""maker"": {""country"": ""IT""}}",false

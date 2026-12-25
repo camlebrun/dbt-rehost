@@ -49,7 +49,7 @@ def test_seed_type_is_rewritten_from_either_side():
 
 
 def test_seed_rule_is_absent_when_literals_agree():
-    assert build_seed_column_type_rules({"int64": "bigint"}, {"duckdb": {"int64": "BIGINT"}}, True) == []
+    assert build_seed_column_type_rules({"string": "string"}, {"trino": {"string": "STRING"}}, True) == []
 
 
 def test_missing_seed_column_types_are_inserted():
@@ -118,6 +118,14 @@ def seed(text, coexist=False):
     for rule in build_seed_column_type_rules(PROBED, {"duckdb": ON_DUCKDB}, coexist):
         text = rule.fix(text)
     return text
+
+
+def test_seed_word_that_only_bigquery_reads():
+    """Every probe gives `bigint`, but a seed is created with the word itself: Postgres refused `int64`."""
+    assert seed("  id: int64") == "  id: bigint"
+    assert seed("  id: int64", coexist=True) == "  id: \"{{ 'bigint' if target.type == 'duckdb' else 'int64' }}\""
+    assert seed("  id: bigint") == "  id: bigint"
+    assert seed("  +column_types: {id: int64}") == "  +column_types: {id: bigint}"
 
 
 def test_seed_float_and_decimal_are_not_confused():

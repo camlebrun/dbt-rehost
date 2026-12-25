@@ -105,6 +105,11 @@ def _safe_cast(n: exp.Expr) -> str | None:
     return f"TRY_CAST(TRIM(CAST({n.this.sql(D)} AS VARCHAR)) AS DECIMAL(28, 6))"
 
 
+def _epoch(n: exp.Expr) -> str:
+    # A TIMESTAMP is read in the time zone of the session otherwise.
+    return f"TO_UNIXTIME(WITH_TIMEZONE({n.this.sql(D)}, 'UTC'))"
+
+
 RULES: c.Rules = {
     exp.ArrayToString: lambda n: c.replaced(n, D),
     exp.ParseTime: _parse_time,
@@ -146,7 +151,7 @@ RULES: c.Rules = {
     exp.TimestampAdd: _add,
     exp.TimestampSub: _add,
     exp.TryCast: _safe_cast,
-    exp.UnixMillis: lambda n: f"CAST(FLOOR(TO_UNIXTIME({n.this.sql(D)}) * 1000) AS BIGINT)",
+    exp.UnixMillis: lambda n: f"CAST(FLOOR({_epoch(n)} * 1000) AS BIGINT)",
     exp.UnixToTime: lambda n: (
         f"CAST(FROM_UNIXTIME({n.this.sql(D)} / 1000e0, 'UTC') AS TIMESTAMP(6))"
         if c.milliseconds(n)
@@ -154,5 +159,5 @@ RULES: c.Rules = {
         if n.args.get("scale")
         else f"CAST(FROM_UNIXTIME({n.this.sql(D)}, 'UTC') AS TIMESTAMP(6))"
     ),
-    exp.UnixSeconds: lambda n: f"CAST(FLOOR(TO_UNIXTIME({n.this.sql(D)})) AS BIGINT)",
+    exp.UnixSeconds: lambda n: f"CAST(FLOOR({_epoch(n)}) AS BIGINT)",
 }
