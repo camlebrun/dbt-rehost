@@ -25,6 +25,7 @@
 - [x] 4.5 What else the new rows showed, corrected: `round` of a FLOAT64 (2.5 gave 2) on Postgres and ClickHouse, `first_value` and `last_value` that skip NULL on ClickHouse, `format_date('%U')`, `array_agg(a order by b)` on ClickHouse, `unnest(...) with offset` now reported
 - [x] 4.6 `from unnest([..]) as x` on Trino, ClickHouse and Snowflake, `approx_quantiles` on ClickHouse, `last_value` without a frame for Snowflake (reported), `first_value` from ClickHouse
 - [x] 4.7 Between the others: a part of a date divided, from Trino to Postgres and back (`day_of_year(d) / 7`): reported
+- [x] 4.8 `regexp_replace` from DuckDB and Postgres: the first match, or all of them with `'g'`
 
 ## 5. Nothing silent from BigQuery
 

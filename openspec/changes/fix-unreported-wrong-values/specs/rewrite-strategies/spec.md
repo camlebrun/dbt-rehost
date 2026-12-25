@@ -65,6 +65,17 @@ From BigQuery to ClickHouse, `first_value` and `last_value` SHALL be written, by
 - **WHEN** the last row of a group is NULL and the target is ClickHouse
 - **THEN** `last_value` returns NULL
 
+### Requirement: `regexp_replace` replaces as many matches as the source
+From DuckDB and Postgres, `regexp_replace` SHALL replace the first match without the flag `g`, and all of them with it, on every target. It SHALL be written by the hand-written step where it was executed, and reported elsewhere, as well as with any other flag.
+
+#### Scenario: The first match on ClickHouse
+- **WHEN** `regexp_replace(a, 'x', 'y')` is converted from DuckDB to ClickHouse
+- **THEN** it becomes `replaceRegexpOne(a, 'x', 'y')`
+
+#### Scenario: The first match on Trino
+- **WHEN** `regexp_replace(a, 'x', 'y')` is converted from Postgres to Trino
+- **THEN** the finding is manual, and says that Trino replaces every match
+
 ### Requirement: Nothing right means reported
 When every step of a function returned another value or was refused on the target, the system SHALL report it even if the target reads the same text.
 

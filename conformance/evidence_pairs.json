@@ -444,7 +444,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 118,
+    "cases": 122,
     "loud": [
      "cast(d as varchar)",
      "cast(n as varchar)",
@@ -463,7 +463,7 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 118,
+    "cases": 122,
     "loud": [],
     "manual": [
      "j ->> '$.a'",
@@ -522,7 +522,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 118,
+    "cases": 122,
     "loud": [],
     "manual": [
      "date_trunc('day', t)",
@@ -535,7 +535,7 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 118,
+    "cases": 122,
     "loud": [],
     "manual": [
      "j ->> '$.a'",
@@ -600,7 +600,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 118,
+    "cases": 122,
     "loud": [],
     "manual": [
      "d + interval 1 day",
@@ -609,15 +609,18 @@
      "date_trunc('day', t)",
      "date_trunc('month', d)",
      "date_trunc('month', t)",
+     "regexp_replace(s, '[aeo]', '_')",
      "strftime(d, '%Y-%m')",
      "strftime(t, '%Y-%m-%d %H:%M')"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 118,
+    "cases": 122,
     "loud": [],
-    "manual": [],
+    "manual": [
+     "regexp_replace(s, '[aeo]', '_')"
+    ],
     "wrong": []
    }
   },
@@ -686,7 +689,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 118,
+    "cases": 122,
     "loud": [],
     "manual": [
      "d + interval 1 day",
@@ -698,16 +701,20 @@
      "date_trunc('month', t)",
      "j ->> '$.a'",
      "json_extract_string(j, '$.k')",
-     "last_day(d)"
+     "last_day(d)",
+     "regexp_replace(s, '([lo])', '<\\1>', 'g')",
+     "regexp_replace(s, '[aeo]', '_')"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 118,
+    "cases": 122,
     "loud": [],
     "manual": [
      "j ->> '$.a'",
-     "json_extract_string(j, '$.k')"
+     "json_extract_string(j, '$.k')",
+     "regexp_replace(s, '([lo])', '<\\1>', 'g')",
+     "regexp_replace(s, '[aeo]', '_')"
     ],
     "wrong": []
    }
@@ -788,7 +795,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 114,
+    "cases": 118,
     "loud": [
      "d - d2",
      "n::text"
@@ -810,7 +817,7 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 114,
+    "cases": 118,
     "loud": [],
     "manual": [
      "current_date is not null",
@@ -871,7 +878,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 114,
+    "cases": 118,
     "loud": [],
     "manual": [
      "date_trunc('day', t)",
@@ -888,7 +895,7 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 114,
+    "cases": 118,
     "loud": [],
     "manual": [
      "initcap(p)",
@@ -958,7 +965,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 114,
+    "cases": 118,
     "loud": [],
     "manual": [
      "d + interval '1 month'",
@@ -971,6 +978,7 @@
      "n / 2",
      "n / nullif(m, 0)",
      "n::numeric / 2",
+     "regexp_replace(s, '[aeo]', '_')",
      "to_char(d, 'YYYY-MM')",
      "to_char(t, 'YYYY-MM-DD HH24:MI')",
      "to_timestamp(e)",
@@ -979,12 +987,13 @@
     "wrong": []
    },
    "natural, types": {
-    "cases": 114,
+    "cases": 118,
     "loud": [],
     "manual": [
      "initcap(p)",
      "j::json ->> 'a'",
      "n::numeric / 2",
+     "regexp_replace(s, '[aeo]', '_')",
      "to_timestamp(e)"
     ],
     "wrong": []
@@ -1065,7 +1074,7 @@
     "wrong": []
    },
    "natural, no types": {
-    "cases": 114,
+    "cases": 118,
     "loud": [
      "d + 7"
     ],
@@ -1078,16 +1087,20 @@
      "date_trunc('month', d)::date",
      "j::json ->> 'a'",
      "n::numeric / 2",
+     "regexp_replace(s, '([lo])', '<\\1>', 'g')",
+     "regexp_replace(s, '[aeo]', '_')",
      "to_timestamp(e)"
     ],
     "wrong": []
    },
    "natural, types": {
-    "cases": 114,
+    "cases": 118,
     "loud": [],
     "manual": [
      "j::json ->> 'a'",
-     "n::numeric / 2"
+     "n::numeric / 2",
+     "regexp_replace(s, '([lo])', '<\\1>', 'g')",
+     "regexp_replace(s, '[aeo]', '_')"
     ],
     "wrong": []
    }

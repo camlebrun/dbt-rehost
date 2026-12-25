@@ -33,7 +33,7 @@ def from_unnest(node: exp.Expr, alias: str, target: str) -> str | None:
     if not isinstance(node, exp.Unnest) or len(node.expressions) != 1:
         return None
     array = node.expressions[0]
-    if target == "trino":
+    if target in ("duckdb", "trino"):  # DuckDB before 2 gives a row, `{'unnest': 1}`, for the alias alone
         return f"UNNEST({array.sql(target)}) AS _{alias}({alias})"
     # In a subquery, which can't read the columns of the other tables.
     if not isinstance(array, exp.Array) or not array.expressions or array.find(exp.Column):

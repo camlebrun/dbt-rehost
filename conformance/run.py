@@ -335,6 +335,9 @@ def assess(target: str, wanted: dict[str, list]) -> dict:
         steps = ev.STEPS if portable else (*ev.STEPS[1:], ev.UNCHANGED)
         if emulator and not portable and not all(case in CASES["documented_on_snowflake"] for case in cases):
             steps = ev.STEPS[1:]  # it also reads BigQuery's SQL: that proves nothing
+        older = any(case in CASES["rewritten_anyway"].get(target, ()) for case in cases)
+        if older:
+            steps = (ev.NATIVE,)
         for step in steps:
             results = attempts[step] = {case: _try(step, case) for case in cases}
             if all(r["ok"] for r in results.values()):
@@ -346,7 +349,7 @@ def assess(target: str, wanted: dict[str, list]) -> dict:
             tried = {s: r for s, r in attempts.items() if any(x["sql"] for x in r.values())}
             failures = {s: {c: x for c, x in r.items() if not x["ok"] and x["sql"]} for s, r in tried.items()}
             functions[key] = {"step": None, "failures": failures}
-        if read_the_same and not all(_try(ev.UNCHANGED, case)["ok"] for case in read_the_same):
+        if older or read_the_same and not all(_try(ev.UNCHANGED, case)["ok"] for case in read_the_same):
             functions[key]["portable"] = False
     for case, caveat in CASES["caveats"].items():
         function = functions.get(ev.function_key(parse(case, "bigquery")) or "")

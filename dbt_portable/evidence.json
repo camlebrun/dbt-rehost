@@ -3187,15 +3187,17 @@
    },
    "Unnest computed": {
     "cases": {
-     "(select max(v) from unnest(split(p, ',')) as v)": "(select max(v) from UNNEST(STR_SPLIT(p, ',')) as v)"
+     "(select max(v) from unnest(split(p, ',')) as v)": "(select max(v) from UNNEST(STR_SPLIT(p, ',')) AS _v(v))"
     },
-    "step": "macro"
+    "portable": false,
+    "step": "native"
    },
    "Unnest list": {
     "cases": {
-     "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from unnest([3, 9]) as v)"
+     "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from UNNEST([3, 9]) AS _v(v))"
     },
-    "step": "unchanged"
+    "portable": false,
+    "step": "native"
    },
    "Upper": {
     "cases": {

@@ -40,6 +40,10 @@ caveats:
 documented_on_snowflake:
   repeat(s, 2): https://docs.snowflake.com/en/sql-reference/functions/repeat
 
+# What the engine executed here takes as it is, and an older version that people use doesn't: written by hand all the same.
+rewritten_anyway:
+  duckdb: ["(select max(v) from unnest([3, 9]) as v)", "(select max(v) from unnest(split(p, ',')) as v)"]  # before 2.0
+
 # Cases about a function inside another: what its result can be used for.
 counts_for:
   "(select max(v) from unnest([3, 9]) as v)": unnest([3, 9])

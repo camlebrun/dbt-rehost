@@ -1,6 +1,6 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-1049%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-1067%20passing-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-93%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
@@ -222,7 +222,7 @@ and Trino. The rest stays with you, mostly JSON written back to text, `TIME` on 
 [What was tested before each merge](docs/verification.md), and what wasn't.
 [How the tool works](docs/architecture.md), as C4 diagrams.
 
-## What `migrate` promises
+## The 95 % promise
 
 In 25 directions, at least 95 % **of the cases measured** need nothing by hand, and the rest is reported with the reason.
 Your project may use other functions: the ones that were never executed are left to you, and the report says so.
@@ -239,7 +239,10 @@ A test fails when one of them goes under 95 %. What the promise doesn't cover:
 - Settings and SQL in a Jinja string, such as an incremental strategy: they are listed apart, and yours to decide.
 - Your data. The tool never compares it: run your dbt tests on both sides.
 
-For your own project, `analyze` and `migrate --report` give the share of SQL expressions with nothing to do by hand.
+For your own project, `analyze` and `migrate --report` give the share of SQL expressions with nothing to do by hand. To raise it:
+run `types` first, then register a strategy for what comes back often.
+
+[How it is counted, and how it is kept](docs/promise-95.md).
 
 ## From another source than BigQuery
 
@@ -252,8 +255,8 @@ With the [types of the columns](#types-of-the-columns):
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
 | ClickHouse | – | 98.0 / 95.7 | 98.4 / 95.7 | 98.0 / 95.7 | 96.4 / 95.7 |
-| DuckDB | 97.2 / 98.3 | – | 99.6 / 98.3 | 98.4 / 100.0 | 98.0 / 98.3 |
-| Postgres | 97.6 / 95.6 | 98.8 / 97.3 | – | 97.2 / 96.4 | 97.2 / 98.2 |
+| DuckDB | 97.2 / 98.3 | – | 99.6 / 98.3 | 98.4 / 99.1 | 98.0 / 96.7 |
+| Postgres | 97.6 / 95.7 | 98.8 / 97.4 | – | 97.2 / 95.7 | 97.2 / 96.6 |
 | Snowflake | 98.0 / 96.5 | 100.0 / 99.1 | 99.6 / 97.4 | – | 98.4 / 96.5 |
 | Trino | 96.8 / 96.6 | 99.2 / 98.3 | 99.2 / 96.6 | 98.0 / 97.4 | – |
 
@@ -262,8 +265,8 @@ Without them, more is left to you:
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
 | ClickHouse | – | 84.8 / 88.9 | 84.4 / 88.9 | 83.2 / 88.1 | 86.0 / 90.6 |
-| DuckDB | 83.4 / 90.6 | – | 87.4 / 94.9 | 86.6 / 93.2 | 83.4 / 91.5 |
-| Postgres | 79.5 / 87.7 | 88.5 / 91.2 | – | 86.2 / 87.7 | 80.3 / 91.2 |
+| DuckDB | 83.4 / 90.9 | – | 87.4 / 95.0 | 86.6 / 92.6 | 83.4 / 90.1 |
+| Postgres | 79.5 / 88.1 | 88.5 / 91.5 | – | 86.2 / 87.2 | 80.3 / 89.8 |
 | Snowflake | 80.4 / 94.0 | 87.6 / 96.5 | 86.4 / 94.0 | – | 83.2 / 95.7 |
 | Trino | 81.2 / 85.7 | 84.8 / 85.7 | 84.8 / 87.3 | 86.8 / 87.3 | – |
 
@@ -315,6 +318,7 @@ What stays with you, even with the types:
 | `concat`, `date_diff('month', ...)`, `array_join(array_agg(...))` | Trino | NULLs, or months that aren't whole |
 | A `TIME` as a result | all, to ClickHouse | Left to you by decision |
 | `last_value(a) over (order by b)`, without `rows between ...` | to or from Snowflake | It reads the whole group, the others stop at the current row |
+| `regexp_replace(a, b, c)` without `'g'` | DuckDB, Postgres to Snowflake and Trino | It replaces every match there, not the first one |
 | `last_value(... ignore nulls)`, `repeat`, `ltrim(s, 'H')`, a cast of an invalid date | depends on the target | Missing or not proven there |
 
 ### Converted before this version?
@@ -328,6 +332,7 @@ Up to `v1.0.0`, these could give another value without being reported. In a proj
 | `substr(s, 0, n)` | all |
 | `first_value`, `last_value` with a NULL, `approx_quantiles` | ClickHouse |
 | `last_value` without `rows between ...` | Snowflake |
+| `regexp_replace(a, b, c)` without `'g'`, from DuckDB or Postgres | ClickHouse, Snowflake, Trino |
 
 ## Limits
 

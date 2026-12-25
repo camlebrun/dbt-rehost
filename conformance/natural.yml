@@ -160,6 +160,10 @@ duckdb:
     - regexp_matches(s, '[0-9]+')
     - regexp_extract(s, '[0-9]+')
     - regexp_replace(s, '[aeo]', '_', 'g')
+    - regexp_replace(s, '[aeo]', '_')
+    - regexp_replace(s, 'l', 'L', 'g')
+    - regexp_replace(s, '([lo])', '<\1>', 'g')
+    - regexp_replace(s, '\d+', '#', 'g')
     - starts_with(s, 'H')
     - contains(s, 'o')
     - json_extract_string(j, '$.k')
@@ -207,6 +211,10 @@ postgres:
     - s ~ '[0-9]+'
     - s ilike 'h%'
     - regexp_replace(s, '[aeo]', '_', 'g')
+    - regexp_replace(s, '[aeo]', '_')
+    - regexp_replace(s, 'l', 'L', 'g')
+    - regexp_replace(s, '([lo])', '<\1>', 'g')
+    - regexp_replace(s, '\d+', '#', 'g')
     - substring(s from '[0-9]+')
     - lpad(s, 5, '*')
     - initcap(p)

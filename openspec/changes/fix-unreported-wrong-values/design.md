@@ -71,7 +71,7 @@ All are step 3, hand-written, `run-verified` once executed (`emulator-verified` 
 | `substr(s, 0, n)` | Start at 1, as BigQuery's documentation says |
 | `x in unnest([a, b])` | `x in (a, b)` for a list written there. An array column stays manual |
 | `format_date('%U', d)` | The same number, on two digits, on Postgres, Trino and ClickHouse |
-| `from unnest([a, b]) as x` | `UNNEST(...) AS _x(x)` on Trino, a subquery on ClickHouse and Snowflake for a list of literals |
+| `from unnest([a, b]) as x` | `UNNEST(...) AS _x(x)` on Trino and DuckDB (1.x gives a row for `as x`), a subquery on ClickHouse and Snowflake for a list of literals |
 | `round(f)` | Through a NUMERIC on Postgres and ClickHouse: a float is rounded to the even number there |
 | `first_value`, `last_value` on ClickHouse | `first_value_respect_nulls`, `last_value_respect_nulls` |
 | `approx_quantiles` on ClickHouse | `quantileExactWeighted(q)(x, 1)`, which takes BigQuery's rank |

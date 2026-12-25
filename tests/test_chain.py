@@ -228,6 +228,26 @@ def test_a_part_of_a_date_is_an_integer_on_trino_only(source, target, sql, manua
     assert any(m.kind == "a / b" and "manual" in m.support for m in found) is manual
 
 
+@pytest.mark.parametrize("source", ["duckdb", "postgres"])
+@pytest.mark.parametrize(
+    ("target", "sql", "expected"),
+    [
+        ("clickhouse", "regexp_replace(a, 'x', 'y', 'g')", "replaceRegexpAll(a, 'x', 'y')"),
+        ("clickhouse", "regexp_replace(a, 'x', 'y')", "replaceRegexpOne(a, 'x', 'y')"),
+        ("snowflake", "regexp_replace(a, 'x', 'y', 'g')", "REGEXP_REPLACE(a, 'x', 'y')"),
+        ("snowflake", "regexp_replace(a, 'x', 'y')", "manual"),
+        ("trino", "regexp_replace(a, 'x', 'y', 'g')", "REGEXP_REPLACE(a, 'x', 'y')"),
+        ("trino", "regexp_replace(a, 'x', 'y')", "manual"),
+        ("trino", "regexp_replace(a, '(x)', '\\1', 'g')", "manual"),
+        ("clickhouse", "regexp_replace(a, 'x', 'y', 'gi')", "manual"),
+        ("clickhouse", "regexp_replace(a, 'x', b, 'g')", "manual"),
+    ],
+)
+def test_the_first_match_or_all_of_them(source, target, sql, expected):
+    """`regexp_replace('hello', 'l', 'L')` is heLlo on DuckDB and Postgres, heLLo on the others."""
+    assert convert(source, target, sql) == expected
+
+
 def test_a_zero_is_not_any_number():
     """`substr(a, 0)` is the whole text on DuckDB, but `substr(a, 0, 2)` has one character: BigQuery
     gives two."""

@@ -26,6 +26,7 @@ The new rows and cases then showed others, silent too:
 | `last_value(n)`, `first_value(n)` on a NULL | NULL | the last or first value that isn't | ClickHouse |
 | `approx_quantiles(x, 4)[offset(1)]` of 4 rows | the first | the second | ClickHouse |
 | `last_value(a) over (order by b)`, without a frame | up to the current row | the whole group | Snowflake |
+| `regexp_replace('hello', 'l', 'L')`, from DuckDB and Postgres | `heLlo` | `heLLo` | ClickHouse, Snowflake, Trino |
 | `day_of_year(d) / 7`, from Trino | an integer | decimals | Postgres |
 
 ## What Changes

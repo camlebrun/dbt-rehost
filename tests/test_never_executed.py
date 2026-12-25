@@ -97,7 +97,7 @@ def test_a_list_searched_for_a_value_is_written_as_a_list(coexist):
         ("clickhouse", "(SELECT arrayJoin([1, 2]) AS x) AS _x"),
         ("snowflake", "(SELECT value::BIGINT AS x FROM TABLE(FLATTEN(INPUT => [1, 2]))) AS _x"),
         ("postgres", "UNNEST(ARRAY[1, 2]) as x"),
-        ("duckdb", "unnest([1, 2]) as x"),
+        ("duckdb", "UNNEST([1, 2]) AS _x(x)"),
     ],
 )
 def test_the_items_of_a_list(target, expected):
