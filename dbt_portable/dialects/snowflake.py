@@ -60,6 +60,8 @@ def _bracket(n: exp.Expr) -> str | None:
     if item := c.split_item(n):
         # An array holds VARIANTs: without the cast, the text keeps its double quotes.
         return f"CAST(SPLIT({item[0].sql(D)}, {item[1].sql(D)})[{item[2]}] AS VARCHAR)"
+    if found := c.last_item(n):
+        return f"SPLIT_PART({found[0].sql(D)}, {found[1].sql(D)}, -1)"
     if first := c.first_not_null(n):
         value, function = first.value.sql(D), "MAX_BY" if first.descending else "MIN_BY"
         return f"{function}({value}, IFF({value} IS NULL, NULL, {first.key.sql(D)}))"
@@ -67,6 +69,9 @@ def _bracket(n: exp.Expr) -> str | None:
 
 
 def _string_agg(n: exp.Expr) -> str | None:
+    if found := c.distinct_texts(n, D):
+        texts = f"LISTAGG(DISTINCT {found[0]}, {found[1]}) WITHIN GROUP (ORDER BY {found[0]})"
+        return f"IFF(COUNT({found[0]}) > 0, {texts}, NULL)"
     parts = c.text_list(n, D)
     if parts is None:
         return None
@@ -173,6 +178,8 @@ def _safe_cast(n: exp.Expr) -> str | None:
 
 
 RULES: c.Rules = {
+    exp.Format: lambda n: c.printed(n, D, "VARCHAR"),
+    exp.Timestamp: lambda n: c.as_timestamp(n, D),
     exp.ArrayToString: lambda n: c.replaced(n, D),
     exp.ParseDatetime: _parse_datetime,
     exp.ParseTime: _parse_time,

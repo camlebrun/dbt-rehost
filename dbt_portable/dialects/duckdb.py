@@ -42,6 +42,8 @@ def _bracket(n: exp.Expr) -> str | None:
     if quantile := c.quantile(n):
         # Not quantile_cont: BigQuery returns a value of the column, not one in between.
         return f"QUANTILE_DISC({quantile[0].sql(D)}, {quantile[1]})"
+    if every := c.first_of_all(n, D):
+        return f"(ARRAY_AGG({every[0]} ORDER BY {every[1]}))[1]"
     if first := c.first_not_null(n):
         value = first.value.sql(D)
         order = f"{first.key.sql(D)} DESC NULLS LAST" if first.descending else f"{first.key.sql(D)} NULLS FIRST"
@@ -78,7 +80,18 @@ def _bytes(function: str) -> c.Rule:
     return lambda n: f"{function}(ENCODE({text.sql(D)}))" if (text := c.encoded(n)) is not None else None
 
 
+def _days(n: exp.Expr) -> str | None:
+    found = c.days(n)
+    if found is None:
+        return None
+    start, end = (f"CAST({value.sql(D)} AS DATE)" for value in (found.start, found.end))
+    return f"CAST(GENERATE_SERIES({start}, {end}, INTERVAL {found.step} DAY) AS DATE[])"
+
+
 RULES: c.Rules = {
+    exp.Format: lambda n: c.printed(n, D, "TEXT"),
+    exp.GenerateDateArray: _days,
+    exp.Timestamp: lambda n: c.as_timestamp(n, D),
     exp.Datetime: lambda n: (
         # A TIMESTAMP is read in the time zone of the session otherwise.
         f"(({n.this.sql(D)} AT TIME ZONE 'UTC') AT TIME ZONE {n.expression.sql(D)})"

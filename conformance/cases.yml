@@ -26,6 +26,7 @@ rows:
 # Known differences that depend on the type of a column, which SQL alone doesn't show. They
 # don't block the function: the report mentions them.
 caveats:
+  "timestamp('2024-01-01 10:00:00+02')": BigQuery reads the time zone written in the text, this target leaves it out.
   cast(x as string): The text of a NUMERIC can have other decimals on this target, 10.250000 for 10.25.
   cast(f as string): The text of a FLOAT64 can differ on this target, 1.0 for 1.
   cast(f as int64): BigQuery rounds a FLOAT64 half away from zero, this target doesn't.
@@ -42,12 +43,27 @@ documented_on_snowflake:
 
 # What the engine executed here takes as it is, and an older version that people use doesn't: written by hand all the same.
 rewritten_anyway:
-  duckdb: ["(select max(v) from unnest([3, 9]) as v)", "(select max(v) from unnest(split(p, ',')) as v)"]  # before 2.0
+  snowflake: ["format('%d-%s', n, s)"]  # the emulator has a FORMAT, Snowflake doesn't
+  postgres: ["date_diff(d, d2, year)", "date_diff(d, d2, quarter)", "date_diff(d, d2, month)"]  # a double, for a contract
+  # A column that isn't Nullable, which the rows here can't be, gives 0 instead of NULL.
+  clickhouse: ["lag(id) over (order by n, id)", "lag(n) over (order by id)", "lead(n) over (order by id)", "lag(n, 2) over (order by id)", "lag(n, 2, 0) over (order by id)"]
+  duckdb:  # before 2.0
+    - "(select max(v) from unnest([3, 9]) as v)"
+    - "(select max(v) from unnest(split(p, ',')) as v)"
+    - "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)"
+    - "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)"
+    - "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)"
 
 # Cases about a function inside another: what its result can be used for.
 counts_for:
   "(select max(v) from unnest([3, 9]) as v)": unnest([3, 9])
   "(select max(v) from unnest(split(p, ',')) as v)": unnest(split(p, ','))
+  "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": unnest(generate_date_array(d, d2))
+  "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "unnest(generate_date_array(d, d2, interval 1 week))"
+  "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": unnest(generate_date_array(d, d2))
+  n / sum(m) over (): n / 2
+  "n / nullif(sum(m) over (), 0)": n / 2
+  "round(100 * n / sum(m) over (partition by g), 2)": n / 2
   round(safe_divide(x, m), 2): safe_divide(x, m)
   round(safe_divide(n, m), 2): safe_divide(n, m)
 
@@ -165,6 +181,9 @@ scalar:
   - split(p, ',')[offset(0)]
   - split(p, ',')[safe_offset(1)]
   - array_length(split(p, ','))
+  - array_length(split(replace(p, ',', ' > '), ' > '))
+  - array_reverse(split(p, ','))[offset(0)]
+  - n / nullif(sum(m) over (), 0)
   - regexp_contains(s, r'o')
   - regexp_contains(s, r'^\w+$')
   - regexp_extract(s, r'o (\w)')
@@ -211,6 +230,7 @@ scalar:
   - date_diff(d, d2, week)
   - date_diff(d, d2, isoweek)
   - date_diff(d, d2, month)
+  - date_diff(d, d2, quarter)
   - date_diff(d, d2, year)
   - timestamp_add(t, interval 1 hour)
   - timestamp_sub(t, interval 90 minute)
@@ -235,6 +255,12 @@ scalar:
   - format_date('%Y-%m', d)
   - format_date('%Y%m%d', d)
   - format_date('%b %d', d)
+  - format_date('%b %Y', d)
+  - format_date('%B', d)
+  - format_date('%m', d)
+  - format_date('%d/%m', d)
+  - format_timestamp('%H', t)
+  - format_date('%a', d)
   - format_date('%A', d)
   - format_date('%B %Y', d)
   - format_date('%j', d)
@@ -244,6 +270,11 @@ scalar:
   - format_timestamp('%H:%M:%S', t)
   - format_timestamp('%Y-%m-%d %H:%M:%S', t)
   - parse_date('%Y%m%d', ymd)
+  - timestamp(moment)
+  - format('%d-%s', n, s)
+  - "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)"
+  - "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)"
+  - "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)"
   - parse_timestamp('%Y%m%d', ymd)
   # letters in a format: `DDTH` is a pattern on Postgres
   - parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))
@@ -288,6 +319,8 @@ aggregate: # grouped by g; group 3 has only NULLs
   - string_agg(s, '|' order by id)
   - string_agg(s, '|' order by id desc)
   - string_agg(label)
+  - string_agg(distinct s, ',' order by s)
+  - array_agg(s order by n desc, id limit 1)[offset(0)]
   - count(distinct m)
   - approx_count_distinct(m)
   - sum(n)
@@ -321,6 +354,15 @@ order: # where NULLs go
 window:
   - row_number() over (partition by g order by id)
   - lag(n) over (order by id)
+  - lag(n, 2) over (order by id)
+  - lag(n, 2, 0) over (order by id)
+  - ntile(5) over (order by id)
+  - percent_rank() over (order by g)
+  - cume_dist() over (order by g)
+  - nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)
+  - n / sum(m) over ()
+  - round(100 * n / sum(m) over (partition by g), 2)
+  - countif(b) over (order by id)
   - rank() over (order by g)
   - dense_rank() over (order by g)
   - lead(n) over (order by id)

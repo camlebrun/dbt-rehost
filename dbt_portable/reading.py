@@ -19,6 +19,8 @@ from dbt_portable.sql_detector import CONDITION, DIVISION, INTERVAL, SUBTRACTION
 
 #: `regexp_replace(a, b, c)` replaces one match there, all of them on the others.
 _REPLACE_THE_FIRST = frozenset({"duckdb", "postgres"})
+#: `array_agg(a)` has no NULL there.
+_LEAVES_NULLS_OUT = frozenset({"clickhouse", "snowflake"})
 #: `7 / 2` is 3 there, 3.5 on the others.
 _DROPS_DECIMALS = frozenset({"postgres", "trino"})
 #: One name for a DATE and a TIMESTAMP, and the result depends on which: the SQL doesn't say.
@@ -100,6 +102,8 @@ def difference(
         return Difference()  # `parse_json(j):a::varchar`: the text of an object there
     if node is not None and _known_to_differ(node, written, name, source, target):
         return Difference()
+    if source == "clickhouse" and isinstance(node, (exp.Lag, exp.Lead)):
+        return None  # the same for a Nullable column, and the report says so: see sql_rewriter.py
     meaning = _in_bigquery(node)
     key = function_key(meaning, windowed, fragment)
     kind, _, rest = (key or "").partition(" ")
@@ -155,6 +159,8 @@ def _known_to_differ(node: exp.Expr, whole: exp.Expr | None, name: str, source: 
         return target == "trino"  # with a time zone there
     if isinstance(node, exp.ToChar):
         return True  # a format sqlglot didn't read
+    if isinstance(node, exp.ArrayAgg):
+        return (source in _LEAVES_NULLS_OUT) != (target in _LEAVES_NULLS_OUT)
     if isinstance(node, exp.TimeToUnix):
         return source == "trino"  # in the time zone of the session there, when the TIMESTAMP has none
     if isinstance(node, (exp.TimeToStr, exp.StrToTime, exp.StrToDate)) and '"' in node.text("format"):

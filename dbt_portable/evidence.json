@@ -39,7 +39,8 @@
    },
    "ArraySize Split": {
     "cases": {
-     "array_length(split(p, ','))": "if(isNull(p), NULL, length(splitByString(',', assumeNotNull(p))))"
+     "array_length(split(p, ','))": "if(isNull(p), NULL, length(splitByString(',', assumeNotNull(p))))",
+     "array_length(split(replace(p, ',', ' > '), ' > '))": "if(isNull(replace(p, ',', ' > ')), NULL, length(splitByString(' > ', assumeNotNull(replace(p, ',', ' > ')))))"
     },
     "step": "native"
    },
@@ -74,6 +75,38 @@
      "approx_quantiles(id, 4)[offset(1)]": "quantileExactWeighted(0.25)(id, 1)",
      "approx_quantiles(n, 10)[offset(9)]": "quantileExactWeighted(0.9)(n, 1)",
      "approx_quantiles(n, 2)[offset(1)]": "quantileExactWeighted(0.5)(n, 1)"
+    },
+    "step": "native"
+   },
+   "Bracket ArrayAgg": {
+    "failures": {
+     "macro": {
+      "array_agg(s order by n desc, id limit 1)[offset(0)]": {
+       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 9927 (ORDER) (line 26, col 23): ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1] as r fro",
+       "ok": false,
+       "sql": "ARRAY_AGG(s ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1]"
+      }
+     },
+     "sqlglot": {
+      "array_agg(s order by n desc, id limit 1)[offset(0)]": {
+       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 9927 (ORDER) (line 26, col 23): ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1] as r fro",
+       "ok": false,
+       "sql": "ARRAY_AGG(s ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1]"
+      }
+     },
+     "unchanged": {
+      "array_agg(s order by n desc, id limit 1)[offset(0)]": {
+       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 9927 (order) (line 26, col 23): order by n desc, id limit 1)[offset(0)] as r from sr",
+       "ok": false,
+       "sql": "array_agg(s order by n desc, id limit 1)[offset(0)]"
+      }
+     }
+    },
+    "step": null
+   },
+   "Bracket ArrayReverse": {
+    "cases": {
+     "array_reverse(split(p, ','))[offset(0)]": "if(isNull(p), NULL, arrayElement(splitByString(',', assumeNotNull(p)), -1))"
     },
     "step": "native"
    },
@@ -236,6 +269,47 @@
     "portable": false,
     "step": "macro"
    },
+   "CountIf over": {
+    "cases": {
+     "countif(b) over (order by id)": "countIf(b) over (order by id nulls first)"
+    },
+    "portable": false,
+    "step": "macro"
+   },
+   "CumeDist over": {
+    "failures": {
+     "macro": {
+      "cume_dist() over (order by g)": {
+       "got": "error: Received ClickHouse exception, code: 63, server response: Code: 63. DB::Exception: Aggregate function with name 'CUME_DIST' does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS",
+       "ok": false,
+       "sql": "CUME_DIST() over (order by g nulls first)"
+      }
+     },
+     "native": {
+      "cume_dist() over (order by g)": {
+       "got": "error: Received ClickHouse exception, code: 63, server response: Code: 63. DB::Exception: Aggregate function with name 'cume_dist' does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS",
+       "ok": false,
+       "sql": "cume_dist() over (order by g nulls first)"
+      }
+     },
+     "sqlglot": {
+      "cume_dist() over (order by g)": {
+       "got": "error: Received ClickHouse exception, code: 63, server response: Code: 63. DB::Exception: Aggregate function with name 'CUME_DIST' does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS",
+       "ok": false,
+       "sql": "CUME_DIST() over (order by g nulls first)"
+      }
+     },
+     "unchanged": {
+      "cume_dist() over (order by g)": {
+       "got": "error: Received ClickHouse exception, code: 63, server response: Code: 63. DB::Exception: Aggregate function with name 'cume_dist' does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS",
+       "ok": false,
+       "sql": "cume_dist() over (order by g)"
+      }
+     }
+    },
+    "portable": false,
+    "step": null
+   },
    "Date": {
     "cases": {
      "date(t)": "date(t)"
@@ -288,6 +362,12 @@
    "DateDiff MONTH date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, month)": "datediff(\n        month,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateDiff QUARTER date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, quarter)": "datediff(\n        quarter,\n        d2,\n        d\n        )"
     },
     "step": "macro"
    },
@@ -435,6 +515,9 @@
      "n / (m + 1)": "n / (m + 1)",
      "n / 2": "n / 2",
      "n / 2 / 5": "n / 2 / 5",
+     "n / nullif(sum(m) over (), 0)": "n / nullif(sum(m) over (), 0)",
+     "n / sum(m) over ()": "n / sum(m) over ()",
+     "round(100 * n / sum(m) over (partition by g), 2)": "round(100 * n / sum(m) over (partition by g), 2)",
      "x / 4": "x / 4"
     },
     "step": "unchanged"
@@ -548,6 +631,13 @@
     },
     "step": "unchanged"
    },
+   "Format": {
+    "cases": {
+     "format('%d-%s', n, s)": "(CAST(n AS Nullable(String)) || '-' || CAST(s AS Nullable(String)))"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "GT expression": {
     "cases": {
      "n > m": "toBool(n > m)"
@@ -572,6 +662,12 @@
    "GroupConcat": {
     "cases": {
      "string_agg(label)": "if(count(label) = 0, NULL, arrayStringConcat(groupArray(label), ','))"
+    },
+    "step": "native"
+   },
+   "GroupConcat Order Distinct separator": {
+    "cases": {
+     "string_agg(distinct s, ',' order by s)": "if(count(s) = 0, NULL, arrayStringConcat(arraySort(groupUniqArray(s)), ','))"
     },
     "step": "native"
    },
@@ -867,11 +963,26 @@
     "portable": false,
     "step": "native"
    },
+   "Lag default offset over": {
+    "cases": {
+     "lag(n, 2, 0) over (order by id)": "lag(toNullable(n), 2, 0) over (order by id nulls first)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Lag offset over": {
+    "cases": {
+     "lag(n, 2) over (order by id)": "lag(toNullable(n), 2) over (order by id nulls first)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Lag over": {
     "cases": {
-     "lag(n) over (order by id)": "lag(n) over (order by id)"
+     "lag(n) over (order by id)": "lag(toNullable(n)) over (order by id nulls first)"
     },
-    "step": "unchanged"
+    "portable": false,
+    "step": "native"
    },
    "LastDay": {
     "cases": {
@@ -894,9 +1005,10 @@
    },
    "Lead over": {
     "cases": {
-     "lead(n) over (order by id)": "lead(n) over (order by id)"
+     "lead(n) over (order by id)": "lead(toNullable(n)) over (order by id nulls first)"
     },
-    "step": "unchanged"
+    "portable": false,
+    "step": "native"
    },
    "Least": {
     "cases": {
@@ -1027,6 +1139,18 @@
     "portable": false,
     "step": "native"
    },
+   "NthValue offset over": {
+    "cases": {
+     "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)": "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Ntile over": {
+    "cases": {
+     "ntile(5) over (order by id)": "ntile(5) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Nullif expression": {
     "cases": {
      "nullif(n, 0)": "nullif(n, 0)"
@@ -1042,7 +1166,7 @@
    },
    "OrderBy nulls": {
     "cases": {
-     "lag(id) over (order by n, id)": "lag(id) over (order by n nulls first, id nulls first)",
+     "lag(id) over (order by n, id)": "lag(toNullable(id)) over (order by n nulls first, id nulls first)",
      "row_number() over (order by n desc, id)": "row_number() over (order by n desc, id nulls first)",
      "row_number() over (order by n, id)": "row_number() over (order by n nulls first, id nulls first)"
     },
@@ -1114,6 +1238,12 @@
      }
     },
     "step": null
+   },
+   "PercentRank over": {
+    "cases": {
+     "percent_rank() over (order by g)": "percent_rank() over (order by g)"
+    },
+    "step": "unchanged"
    },
    "Pow expression": {
     "cases": {
@@ -1346,9 +1476,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %B": {
+    "cases": {
+     "format_date('%B', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%M')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %B%Y": {
     "cases": {
      "format_date('%B %Y', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%M %Y')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H": {
+    "cases": {
+     "format_timestamp('%H', t)": "formatDateTime(t, '%H')"
     },
     "step": "macro"
    },
@@ -1394,6 +1536,12 @@
     },
     "step": "macro"
    },
+   "TimeToStr %Y%b": {
+    "cases": {
+     "format_date('%b %Y', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%b %Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
      "format_date('%F', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y-%m-%d')",
@@ -1404,6 +1552,12 @@
    "TimeToStr %Y%m": {
     "cases": {
      "format_date('%Y-%m', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y-%m')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %a": {
+    "cases": {
+     "format_date('%a', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%a')"
     },
     "step": "macro"
    },
@@ -1419,9 +1573,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %d%m": {
+    "cases": {
+     "format_date('%d/%m', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%d/%m')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %j": {
     "cases": {
      "format_date('%j', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%j')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %m": {
+    "cases": {
+     "format_date('%m', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%m')"
     },
     "step": "macro"
    },
@@ -1442,6 +1608,13 @@
      }
     },
     "step": null
+   },
+   "Timestamp with_tz": {
+    "cases": {
+     "timestamp(moment)": "timestamp(moment)"
+    },
+    "caveat": "BigQuery reads the time zone written in the text, this target leaves it out.",
+    "step": "unchanged"
    },
    "TimestampAdd DAY number": {
     "cases": {
@@ -1695,6 +1868,21 @@
     },
     "step": null
    },
+   "Unnest dates DAY": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": "(select count(v) from (SELECT arrayJoin(arrayMap(i -> addDays(assumeNotNull(toDate32(CAST('2024-03-02' AS Nullable(DATE)))), i * 1), range(toUInt32(greatest(intDiv(ifNull(dateDiff('day', toDate32(CAST('2024-03-02' AS Nullable(DATE))), toDate32(CAST('2024-02-27' AS Nullable(DATE)))), -1), 1) + 1, 0))))) AS v) AS _v)",
+     "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": "(select max(v) from (SELECT arrayJoin(arrayMap(i -> addDays(assumeNotNull(toDate32(CAST('2024-02-27' AS Nullable(DATE)))), i * 1), range(toUInt32(greatest(intDiv(ifNull(dateDiff('day', toDate32(CAST('2024-02-27' AS Nullable(DATE))), toDate32(CAST('2024-03-02' AS Nullable(DATE)))), -1), 1) + 1, 0))))) AS v) AS _v)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Unnest dates WEEK": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "(select count(v) from (SELECT arrayJoin(arrayMap(i -> addDays(assumeNotNull(toDate32(CAST('2024-02-27' AS Nullable(DATE)))), i * 7), range(toUInt32(greatest(intDiv(ifNull(dateDiff('day', toDate32(CAST('2024-02-27' AS Nullable(DATE))), toDate32(CAST('2024-03-20' AS Nullable(DATE)))), -7), 7) + 1, 0))))) AS v) AS _v)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Unnest list": {
     "cases": {
      "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from (SELECT arrayJoin([3, 9]) AS v) AS _v)"
@@ -1761,7 +1949,8 @@
    },
    "ArraySize Split": {
     "cases": {
-     "array_length(split(p, ','))": "ARRAY_LENGTH(STR_SPLIT(p, ','))"
+     "array_length(split(p, ','))": "ARRAY_LENGTH(STR_SPLIT(p, ','))",
+     "array_length(split(replace(p, ',', ' > '), ' > '))": "ARRAY_LENGTH(STR_SPLIT(replace(p, ',', ' > '), ' > '))"
     },
     "step": "macro"
    },
@@ -1797,6 +1986,18 @@
      "approx_quantiles(n, 2)[offset(1)]": "QUANTILE_DISC(n, 0.5)"
     },
     "step": "native"
+   },
+   "Bracket ArrayAgg": {
+    "cases": {
+     "array_agg(s order by n desc, id limit 1)[offset(0)]": "(ARRAY_AGG(s ORDER BY n DESC NULLS LAST, id NULLS FIRST))[1]"
+    },
+    "step": "native"
+   },
+   "Bracket ArrayReverse": {
+    "cases": {
+     "array_reverse(split(p, ','))[offset(0)]": "ARRAY_REVERSE(STR_SPLIT(p, ','))[1]"
+    },
+    "step": "macro"
    },
    "Bracket IgnoreNulls ArrayAgg safe": {
     "cases": {
@@ -1942,6 +2143,18 @@
     },
     "step": "macro"
    },
+   "CountIf over": {
+    "cases": {
+     "countif(b) over (order by id)": "COUNT(CASE WHEN b THEN 1 END) over (order by id nulls first)"
+    },
+    "step": "macro"
+   },
+   "CumeDist over": {
+    "cases": {
+     "cume_dist() over (order by g)": "cume_dist() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Date": {
     "cases": {
      "date(t)": "date(t)"
@@ -1994,6 +2207,12 @@
    "DateDiff MONTH date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, month)": "(date_diff('month', d2::timestamp, d::timestamp ))"
+    },
+    "step": "macro"
+   },
+   "DateDiff QUARTER date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, quarter)": "(date_diff('quarter', d2::timestamp, d::timestamp ))"
     },
     "step": "macro"
    },
@@ -2141,6 +2360,9 @@
      "n / (m + 1)": "n / (m + 1)",
      "n / 2": "n / 2",
      "n / 2 / 5": "n / 2 / 5",
+     "n / nullif(sum(m) over (), 0)": "n / nullif(sum(m) over (), 0)",
+     "n / sum(m) over ()": "n / sum(m) over ()",
+     "round(100 * n / sum(m) over (partition by g), 2)": "round(100 * n / sum(m) over (partition by g), 2)",
      "x / 4": "x / 4"
     },
     "step": "unchanged"
@@ -2249,6 +2471,12 @@
     },
     "step": "unchanged"
    },
+   "Format": {
+    "cases": {
+     "format('%d-%s', n, s)": "PRINTF('%d-%s', n, s)"
+    },
+    "step": "macro"
+   },
    "GT expression": {
     "cases": {
      "n > m": "n > m"
@@ -2270,6 +2498,12 @@
    "GroupConcat": {
     "cases": {
      "string_agg(label)": "LISTAGG(label, ',')"
+    },
+    "step": "sqlglot"
+   },
+   "GroupConcat Order Distinct separator": {
+    "cases": {
+     "string_agg(distinct s, ',' order by s)": "LISTAGG(DISTINCT s, ',' ORDER BY s NULLS FIRST)"
     },
     "step": "sqlglot"
    },
@@ -2494,6 +2728,18 @@
     },
     "step": "unchanged"
    },
+   "Lag default offset over": {
+    "cases": {
+     "lag(n, 2, 0) over (order by id)": "lag(n, 2, 0) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Lag offset over": {
+    "cases": {
+     "lag(n, 2) over (order by id)": "lag(n, 2) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Lag over": {
     "cases": {
      "lag(n) over (order by id)": "lag(n) over (order by id)"
@@ -2646,6 +2892,18 @@
     },
     "step": "unchanged"
    },
+   "NthValue offset over": {
+    "cases": {
+     "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)": "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Ntile over": {
+    "cases": {
+     "ntile(5) over (order by id)": "ntile(5) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Nullif expression": {
     "cases": {
      "nullif(n, 0)": "nullif(n, 0)"
@@ -2703,6 +2961,12 @@
      "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(STRPTIME(SUBSTRING(moment, 12), '%H:%M:%S') AS TIME)"
     },
     "step": "macro"
+   },
+   "PercentRank over": {
+    "cases": {
+     "percent_rank() over (order by g)": "percent_rank() over (order by g)"
+    },
+    "step": "unchanged"
    },
    "Pow expression": {
     "cases": {
@@ -2925,9 +3189,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %B": {
+    "cases": {
+     "format_date('%B', d)": "STRFTIME(CAST(d AS DATE), '%B')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %B%Y": {
     "cases": {
      "format_date('%B %Y', d)": "STRFTIME(CAST(d AS DATE), '%B %Y')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H": {
+    "cases": {
+     "format_timestamp('%H', t)": "STRFTIME(CAST(t AS TIMESTAMP), '%H')"
     },
     "step": "macro"
    },
@@ -2973,6 +3249,12 @@
     },
     "step": "macro"
    },
+   "TimeToStr %Y%b": {
+    "cases": {
+     "format_date('%b %Y', d)": "STRFTIME(CAST(d AS DATE), '%b %Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
      "format_date('%F', d)": "STRFTIME(CAST(d AS DATE), '%Y-%m-%d')",
@@ -2983,6 +3265,12 @@
    "TimeToStr %Y%m": {
     "cases": {
      "format_date('%Y-%m', d)": "STRFTIME(CAST(d AS DATE), '%Y-%m')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %a": {
+    "cases": {
+     "format_date('%a', d)": "STRFTIME(CAST(d AS DATE), '%a')"
     },
     "step": "macro"
    },
@@ -2998,9 +3286,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %d%m": {
+    "cases": {
+     "format_date('%d/%m', d)": "STRFTIME(CAST(d AS DATE), '%d/%m')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %j": {
     "cases": {
      "format_date('%j', d)": "STRFTIME(CAST(d AS DATE), '%j')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %m": {
+    "cases": {
+     "format_date('%m', d)": "STRFTIME(CAST(d AS DATE), '%m')"
     },
     "step": "macro"
    },
@@ -3014,6 +3314,13 @@
     "cases": {
      "time_trunc(cast(t as time), hour)": "CAST(DATE_TRUNC('HOUR', DATE '2000-01-01' + cast(t as time)) AS TIME)"
     },
+    "step": "native"
+   },
+   "Timestamp with_tz": {
+    "cases": {
+     "timestamp(moment)": "CAST(moment AS TIMESTAMP)"
+    },
+    "caveat": "BigQuery reads the time zone written in the text, this target leaves it out.",
     "step": "native"
    },
    "TimestampAdd DAY number": {
@@ -3256,6 +3563,21 @@
     "portable": false,
     "step": "native"
    },
+   "Unnest dates DAY": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": "(select count(v) from UNNEST(CAST(GENERATE_SERIES(CAST(CAST('2024-03-02' AS DATE) AS DATE), CAST(CAST('2024-02-27' AS DATE) AS DATE), INTERVAL 1 DAY) AS DATE[])) AS _v(v))",
+     "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": "(select max(v) from UNNEST(CAST(GENERATE_SERIES(CAST(CAST('2024-02-27' AS DATE) AS DATE), CAST(CAST('2024-03-02' AS DATE) AS DATE), INTERVAL 1 DAY) AS DATE[])) AS _v(v))"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Unnest dates WEEK": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "(select count(v) from UNNEST(CAST(GENERATE_SERIES(CAST(CAST('2024-02-27' AS DATE) AS DATE), CAST(CAST('2024-03-20' AS DATE) AS DATE), INTERVAL 7 DAY) AS DATE[])) AS _v(v))"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Unnest list": {
     "cases": {
      "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from UNNEST([3, 9]) AS _v(v))"
@@ -3321,7 +3643,8 @@
    },
    "ArraySize Split": {
     "cases": {
-     "array_length(split(p, ','))": "(LENGTH(p) - LENGTH(REPLACE(p, ',', '')) + 1)"
+     "array_length(split(p, ','))": "(LENGTH(p) - LENGTH(REPLACE(p, ',', '')) + 1)",
+     "array_length(split(replace(p, ',', ' > '), ' > '))": "((LENGTH(replace(p, ',', ' > ')) - LENGTH(REPLACE(replace(p, ',', ' > '), ' > ', ''))) / 3 + 1)"
     },
     "step": "native"
    },
@@ -3356,6 +3679,18 @@
      "approx_quantiles(id, 4)[offset(1)]": "PERCENTILE_DISC(0.25) WITHIN GROUP (ORDER BY id)",
      "approx_quantiles(n, 10)[offset(9)]": "PERCENTILE_DISC(0.9) WITHIN GROUP (ORDER BY n)",
      "approx_quantiles(n, 2)[offset(1)]": "PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY n)"
+    },
+    "step": "native"
+   },
+   "Bracket ArrayAgg": {
+    "cases": {
+     "array_agg(s order by n desc, id limit 1)[offset(0)]": "(ARRAY_AGG(s ORDER BY n DESC NULLS LAST, id NULLS FIRST))[1]"
+    },
+    "step": "native"
+   },
+   "Bracket ArrayReverse": {
+    "cases": {
+     "array_reverse(split(p, ','))[offset(0)]": "SPLIT_PART(p, ',', -1)"
     },
     "step": "native"
    },
@@ -3497,6 +3832,18 @@
     },
     "step": "macro"
    },
+   "CountIf over": {
+    "cases": {
+     "countif(b) over (order by id)": "SUM(CASE WHEN b THEN 1 ELSE 0 END) over (order by id nulls first)"
+    },
+    "step": "macro"
+   },
+   "CumeDist over": {
+    "cases": {
+     "cume_dist() over (order by g)": "cume_dist() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Date": {
     "cases": {
      "date(t)": "date(t)"
@@ -3548,9 +3895,17 @@
    },
    "DateDiff MONTH date_part_boundary expression": {
     "cases": {
-     "date_diff(d, d2, month)": "(\n        (date_part('year', (d)::date) - date_part('year', (d2)::date))\n     * 12 + date_part('month', (d)::date) - date_part('month', (d2)::date))"
+     "date_diff(d, d2, month)": "CAST((EXTRACT(YEAR FROM d) - EXTRACT(YEAR FROM d2)) * 12 + EXTRACT(MONTH FROM d) - EXTRACT(MONTH FROM d2) AS BIGINT)"
     },
-    "step": "macro"
+    "portable": false,
+    "step": "native"
+   },
+   "DateDiff QUARTER date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, quarter)": "CAST((EXTRACT(YEAR FROM d) - EXTRACT(YEAR FROM d2)) * 4 + EXTRACT(QUARTER FROM d) - EXTRACT(QUARTER FROM d2) AS BIGINT)"
+    },
+    "portable": false,
+    "step": "native"
    },
    "DateDiff WEEK(MONDAY) date_part_boundary expression": {
     "cases": {
@@ -3566,9 +3921,10 @@
    },
    "DateDiff YEAR date_part_boundary expression": {
     "cases": {
-     "date_diff(d, d2, year)": "(date_part('year', (d)::date) - date_part('year', (d2)::date))"
+     "date_diff(d, d2, year)": "CAST((EXTRACT(YEAR FROM d) - EXTRACT(YEAR FROM d2)) AS BIGINT)"
     },
-    "step": "macro"
+    "portable": false,
+    "step": "native"
    },
    "DateSub DAY computed": {
     "cases": {
@@ -3696,6 +4052,9 @@
      "n / (m + 1)": "(CAST(n AS DOUBLE PRECISION) / (m + 1))",
      "n / 2": "(CAST(n AS DOUBLE PRECISION) / 2)",
      "n / 2 / 5": "(CAST(n AS DOUBLE PRECISION) / 2) / 5",
+     "n / nullif(sum(m) over (), 0)": "(CAST(n AS DOUBLE PRECISION) / nullif(sum(m) over (), 0))",
+     "n / sum(m) over ()": "(CAST(n AS DOUBLE PRECISION) / sum(m) over ())",
+     "round(100 * n / sum(m) over (partition by g), 2)": "ROUND(CAST(100 * (CAST(n AS DOUBLE PRECISION) / sum(m) over (partition by g)) AS NUMERIC), 2)",
      "x / 4": "(CAST(x AS DOUBLE PRECISION) / 4)"
     },
     "step": "macro"
@@ -3806,6 +4165,13 @@
     },
     "step": "unchanged"
    },
+   "Format": {
+    "cases": {
+     "format('%d-%s', n, s)": "(CAST(n AS TEXT) || '-' || CAST(s AS TEXT))"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "GT expression": {
     "cases": {
      "n > m": "n > m"
@@ -3830,6 +4196,12 @@
      "string_agg(label)": "STRING_AGG(label, ',')"
     },
     "portable": false,
+    "step": "sqlglot"
+   },
+   "GroupConcat Order Distinct separator": {
+    "cases": {
+     "string_agg(distinct s, ',' order by s)": "STRING_AGG(DISTINCT s, ',' ORDER BY s NULLS FIRST)"
+    },
     "step": "sqlglot"
    },
    "GroupConcat Order separator": {
@@ -4100,6 +4472,18 @@
     },
     "step": "unchanged"
    },
+   "Lag default offset over": {
+    "cases": {
+     "lag(n, 2, 0) over (order by id)": "lag(n, 2, 0) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Lag offset over": {
+    "cases": {
+     "lag(n, 2) over (order by id)": "lag(n, 2) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Lag over": {
     "cases": {
      "lag(n) over (order by id)": "lag(n) over (order by id)"
@@ -4253,6 +4637,18 @@
     },
     "step": "macro"
    },
+   "NthValue offset over": {
+    "cases": {
+     "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)": "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Ntile over": {
+    "cases": {
+     "ntile(5) over (order by id)": "ntile(5) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Nullif expression": {
     "cases": {
      "nullif(n, 0)": "nullif(n, 0)"
@@ -4309,6 +4705,12 @@
      "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(TO_TIMESTAMP(SUBSTRING(moment FROM 12), 'HH24:MI:SS') AS TIME)"
     },
     "step": "native"
+   },
+   "PercentRank over": {
+    "cases": {
+     "percent_rank() over (order by g)": "percent_rank() over (order by g)"
+    },
+    "step": "unchanged"
    },
    "Pow expression": {
     "cases": {
@@ -4534,9 +4936,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %B": {
+    "cases": {
+     "format_date('%B', d)": "TO_CHAR(CAST(d AS DATE), 'TMMonth')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %B%Y": {
     "cases": {
      "format_date('%B %Y', d)": "TO_CHAR(CAST(d AS DATE), 'TMMonth YYYY')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H": {
+    "cases": {
+     "format_timestamp('%H', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'HH24')"
     },
     "step": "macro"
    },
@@ -4582,6 +4996,12 @@
     },
     "step": "macro"
    },
+   "TimeToStr %Y%b": {
+    "cases": {
+     "format_date('%b %Y', d)": "TO_CHAR(CAST(d AS DATE), 'TMMon YYYY')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
      "format_date('%F', d)": "TO_CHAR(CAST(d AS DATE), 'YYYY-MM-DD')",
@@ -4592,6 +5012,12 @@
    "TimeToStr %Y%m": {
     "cases": {
      "format_date('%Y-%m', d)": "TO_CHAR(CAST(d AS DATE), 'YYYY-MM')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %a": {
+    "cases": {
+     "format_date('%a', d)": "TO_CHAR(CAST(d AS DATE), 'TMDy')"
     },
     "step": "macro"
    },
@@ -4607,9 +5033,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %d%m": {
+    "cases": {
+     "format_date('%d/%m', d)": "TO_CHAR(CAST(d AS DATE), 'DD/MM')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %j": {
     "cases": {
      "format_date('%j', d)": "TO_CHAR(CAST(d AS DATE), 'DDD')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %m": {
+    "cases": {
+     "format_date('%m', d)": "TO_CHAR(CAST(d AS DATE), 'MM')"
     },
     "step": "macro"
    },
@@ -4623,6 +5061,13 @@
     "cases": {
      "time_trunc(cast(t as time), hour)": "CAST(DATE_TRUNC('HOUR', cast(t as time)) AS TIME)"
     },
+    "step": "native"
+   },
+   "Timestamp with_tz": {
+    "cases": {
+     "timestamp(moment)": "CAST(moment AS TIMESTAMP)"
+    },
+    "caveat": "BigQuery reads the time zone written in the text, this target leaves it out.",
     "step": "native"
    },
    "TimestampAdd DAY number": {
@@ -4824,6 +5269,19 @@
     "portable": false,
     "step": "macro"
    },
+   "Unnest dates DAY": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": "(select count(v) from UNNEST(ARRAY(SELECT CAST(_day AS DATE) FROM GENERATE_SERIES(CAST(CAST('2024-03-02' AS DATE) AS TIMESTAMP), CAST(CAST('2024-02-27' AS DATE) AS TIMESTAMP), INTERVAL '1 DAY') AS _days(_day))) AS _v(v))",
+     "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": "(select max(v) from UNNEST(ARRAY(SELECT CAST(_day AS DATE) FROM GENERATE_SERIES(CAST(CAST('2024-02-27' AS DATE) AS TIMESTAMP), CAST(CAST('2024-03-02' AS DATE) AS TIMESTAMP), INTERVAL '1 DAY') AS _days(_day))) AS _v(v))"
+    },
+    "step": "native"
+   },
+   "Unnest dates WEEK": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "(select count(v) from GENERATE_SERIES(CAST('2024-02-27' AS DATE), CAST('2024-03-20' AS DATE), INTERVAL '1 WEEK') as v)"
+    },
+    "step": "macro"
+   },
    "Unnest list": {
     "cases": {
      "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from UNNEST(ARRAY[3, 9]) as v)"
@@ -4889,7 +5347,8 @@
    },
    "ArraySize Split": {
     "cases": {
-     "array_length(split(p, ','))": "ARRAY_SIZE(SPLIT(p, ','))"
+     "array_length(split(p, ','))": "ARRAY_SIZE(SPLIT(p, ','))",
+     "array_length(split(replace(p, ',', ' > '), ' > '))": "ARRAY_SIZE(SPLIT(replace(p, ',', ' > '), ' > '))"
     },
     "step": "macro"
    },
@@ -4924,6 +5383,31 @@
      "approx_quantiles(id, 4)[offset(1)]": "PERCENTILE_DISC(0.25) WITHIN GROUP (ORDER BY id)",
      "approx_quantiles(n, 10)[offset(9)]": "PERCENTILE_DISC(0.9) WITHIN GROUP (ORDER BY n)",
      "approx_quantiles(n, 2)[offset(1)]": "PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY n)"
+    },
+    "step": "native"
+   },
+   "Bracket ArrayAgg": {
+    "failures": {
+     "macro": {
+      "array_agg(s order by n desc, id limit 1)[offset(0)]": {
+       "got": "error: 001003 (42000): Parser Error: syntax error at or near \"LIMIT\" LINE 1: ... G, (TO_JSON(ARRAY_AGG(S ORDER BY N DESC, ID NULLS FIRST LIMIT 1) FILTER(WHERE S ORDER BY N DESC, ID NULLS FIRST... ^^^^^",
+       "ok": false,
+       "sql": "ARRAY_AGG(s ORDER BY n DESC NULLS LAST, id NULLS FIRST LIMIT 1)[0]"
+      }
+     },
+     "sqlglot": {
+      "array_agg(s order by n desc, id limit 1)[offset(0)]": {
+       "got": "error: 001003 (42000): Parser Error: syntax error at or near \"LIMIT\" LINE 1: ... G, (TO_JSON(ARRAY_AGG(S ORDER BY N DESC, ID NULLS FIRST LIMIT 1) FILTER(WHERE S ORDER BY N DESC, ID NULLS FIRST... ^^^^^",
+       "ok": false,
+       "sql": "ARRAY_AGG(s ORDER BY n DESC NULLS LAST, id NULLS FIRST LIMIT 1)[0]"
+      }
+     }
+    },
+    "step": null
+   },
+   "Bracket ArrayReverse": {
+    "cases": {
+     "array_reverse(split(p, ','))[offset(0)]": "SPLIT_PART(p, ',', -1)"
     },
     "step": "native"
    },
@@ -5063,6 +5547,18 @@
     },
     "step": "macro"
    },
+   "CountIf over": {
+    "cases": {
+     "countif(b) over (order by id)": "COUNT_IF(b) over (order by id nulls first)"
+    },
+    "step": "macro"
+   },
+   "CumeDist over": {
+    "cases": {
+     "cume_dist() over (order by g)": "cume_dist() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Date": {
     "cases": {
      "date(t)": "DATE(t)"
@@ -5115,6 +5611,12 @@
    "DateDiff MONTH date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, month)": "datediff(\n        month,\n        d2,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateDiff QUARTER date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, quarter)": "datediff(\n        quarter,\n        d2,\n        d\n        )"
     },
     "step": "macro"
    },
@@ -5262,6 +5764,9 @@
      "n / (m + 1)": "n / (m + 1)",
      "n / 2": "n / 2",
      "n / 2 / 5": "n / 2 / 5",
+     "n / nullif(sum(m) over (), 0)": "n / nullif(sum(m) over (), 0)",
+     "n / sum(m) over ()": "n / sum(m) over ()",
+     "round(100 * n / sum(m) over (partition by g), 2)": "round(100 * n / sum(m) over (partition by g), 2)",
      "x / 4": "x / 4"
     },
     "step": "unchanged"
@@ -5368,6 +5873,13 @@
     },
     "step": "unchanged"
    },
+   "Format": {
+    "cases": {
+     "format('%d-%s', n, s)": "(CAST(n AS VARCHAR) || '-' || CAST(s AS VARCHAR))"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "GT expression": {
     "cases": {
      "n > m": "n > m"
@@ -5391,6 +5903,12 @@
      "string_agg(label)": "IFF(COUNT(label) > 0, LISTAGG(label, ','), NULL)"
     },
     "step": "native"
+   },
+   "GroupConcat Order Distinct separator": {
+    "cases": {
+     "string_agg(distinct s, ',' order by s)": "LISTAGG(DISTINCT s, ',') WITHIN GROUP (ORDER BY s NULLS FIRST)"
+    },
+    "step": "sqlglot"
    },
    "GroupConcat Order separator": {
     "cases": {
@@ -5627,6 +6145,18 @@
     },
     "step": "unchanged"
    },
+   "Lag default offset over": {
+    "cases": {
+     "lag(n, 2, 0) over (order by id)": "lag(n, 2, 0) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Lag offset over": {
+    "cases": {
+     "lag(n, 2) over (order by id)": "lag(n, 2) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Lag over": {
     "cases": {
      "lag(n) over (order by id)": "lag(n) over (order by id)"
@@ -5779,6 +6309,18 @@
     },
     "step": "unchanged"
    },
+   "NthValue offset over": {
+    "cases": {
+     "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)": "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Ntile over": {
+    "cases": {
+     "ntile(5) over (order by id)": "ntile(5) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Nullif expression": {
     "cases": {
      "nullif(n, 0)": "nullif(n, 0)"
@@ -5835,6 +6377,12 @@
      "parse_time('%H:%M:%S', substr(moment, 12))": "TO_TIME(SUBSTRING(moment, 12), 'HH24:MI:SS')"
     },
     "step": "native"
+   },
+   "PercentRank over": {
+    "cases": {
+     "percent_rank() over (order by g)": "percent_rank() over (order by g)"
+    },
+    "step": "unchanged"
    },
    "Pow expression": {
     "cases": {
@@ -5982,7 +6530,7 @@
      },
      "sqlglot": {
       "parse_date('Day %Y%m%d', concat('Day ', ymd))": {
-       "got": "error: Invalid Input Error: Could not parse string \"Day 20240229\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240229 ^ Error: Literal does not match, expected \"Day\"",
+       "got": "error: Invalid Input Error: Could not parse string \"Day 20240106\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240106 ^ Error: Literal does not match, expected \"Day\"",
        "ok": false,
        "sql": "DATE(concat('Day ', ymd), '\"Day\" yyyymmDD')"
       }
@@ -6083,9 +6631,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %B": {
+    "cases": {
+     "format_date('%B', d)": "TO_CHAR(TO_DATE(d), 'mmmm')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %B%Y": {
     "cases": {
      "format_date('%B %Y', d)": "TO_CHAR(TO_DATE(d), 'mmmm yyyy')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H": {
+    "cases": {
+     "format_timestamp('%H', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'hh24')"
     },
     "step": "macro"
    },
@@ -6131,6 +6691,12 @@
     },
     "step": "macro"
    },
+   "TimeToStr %Y%b": {
+    "cases": {
+     "format_date('%b %Y', d)": "TO_CHAR(TO_DATE(d), 'mon yyyy')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
      "format_date('%F', d)": "TO_CHAR(TO_DATE(d), 'yyyy-mm-DD')",
@@ -6141,6 +6707,12 @@
    "TimeToStr %Y%m": {
     "cases": {
      "format_date('%Y-%m', d)": "TO_CHAR(TO_DATE(d), 'yyyy-mm')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %a": {
+    "cases": {
+     "format_date('%a', d)": "TO_CHAR(TO_DATE(d), 'DY')"
     },
     "step": "macro"
    },
@@ -6156,9 +6728,21 @@
     },
     "step": "native"
    },
+   "TimeToStr %d%m": {
+    "cases": {
+     "format_date('%d/%m', d)": "TO_CHAR(TO_DATE(d), 'DD/mm')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %j": {
     "cases": {
      "format_date('%j', d)": "TO_CHAR(TO_DATE(d), '%j')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %m": {
+    "cases": {
+     "format_date('%m', d)": "TO_CHAR(TO_DATE(d), 'mm')"
     },
     "step": "macro"
    },
@@ -6172,6 +6756,13 @@
     "cases": {
      "time_trunc(cast(t as time), hour)": "TIME_FROM_PARTS(HOUR(cast(t as time)), 0, 0)"
     },
+    "step": "native"
+   },
+   "Timestamp with_tz": {
+    "cases": {
+     "timestamp(moment)": "CAST(moment AS TIMESTAMP)"
+    },
+    "caveat": "BigQuery reads the time zone written in the text, this target leaves it out.",
     "step": "native"
    },
    "TimestampAdd DAY number": {
@@ -6300,7 +6891,7 @@
      },
      "sqlglot": {
       "safe_cast(q as datetime)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMP)"
       }
@@ -6331,7 +6922,7 @@
     "failures": {
      "sqlglot": {
       "safe_cast(q as time)": {
-       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"8\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"7\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIME)"
       }
@@ -6350,7 +6941,7 @@
      },
      "sqlglot": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"8\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMPTZ)"
       }
@@ -6405,6 +6996,19 @@
      }
     },
     "step": null
+   },
+   "Unnest dates DAY": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": "(select count(v) from (SELECT DATEADD(DAY, value::INT * 1, TO_DATE(CAST('2024-03-02' AS DATE)))::DATE AS v FROM TABLE(FLATTEN(INPUT => ARRAY_GENERATE_RANGE(0, GREATEST(FLOOR(DATEDIFF(DAY, TO_DATE(CAST('2024-03-02' AS DATE)), TO_DATE(CAST('2024-02-27' AS DATE))) / 1) + 1, 0)::INT)))) AS _v)",
+     "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": "(select max(v) from (SELECT DATEADD(DAY, value::INT * 1, TO_DATE(CAST('2024-02-27' AS DATE)))::DATE AS v FROM TABLE(FLATTEN(INPUT => ARRAY_GENERATE_RANGE(0, GREATEST(FLOOR(DATEDIFF(DAY, TO_DATE(CAST('2024-02-27' AS DATE)), TO_DATE(CAST('2024-03-02' AS DATE))) / 1) + 1, 0)::INT)))) AS _v)"
+    },
+    "step": "native"
+   },
+   "Unnest dates WEEK": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "(select count(v) from (SELECT DATEADD(DAY, value::INT * 7, TO_DATE(CAST('2024-02-27' AS DATE)))::DATE AS v FROM TABLE(FLATTEN(INPUT => ARRAY_GENERATE_RANGE(0, GREATEST(FLOOR(DATEDIFF(DAY, TO_DATE(CAST('2024-02-27' AS DATE)), TO_DATE(CAST('2024-03-20' AS DATE))) / 7) + 1, 0)::INT)))) AS _v)"
+    },
+    "step": "native"
    },
    "Unnest list": {
     "cases": {
@@ -6470,7 +7074,8 @@
    },
    "ArraySize Split": {
     "cases": {
-     "array_length(split(p, ','))": "CARDINALITY(SPLIT(p, ','))"
+     "array_length(split(p, ','))": "CARDINALITY(SPLIT(p, ','))",
+     "array_length(split(replace(p, ',', ' > '), ' > '))": "CARDINALITY(SPLIT(replace(p, ',', ' > '), ' > '))"
     },
     "step": "macro"
    },
@@ -6527,23 +7132,35 @@
      },
      "unchanged": {
       "approx_quantiles(id, 4)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_181700_00027_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_185811_00028_hpubt)",
        "ok": false,
        "sql": "approx_quantiles(id, 4)[offset(1)]"
       },
       "approx_quantiles(n, 10)[offset(9)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_181700_00029_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_185811_00030_hpubt)",
        "ok": false,
        "sql": "approx_quantiles(n, 10)[offset(9)]"
       },
       "approx_quantiles(n, 2)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_181700_00025_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_185811_00026_hpubt)",
        "ok": false,
        "sql": "approx_quantiles(n, 2)[offset(1)]"
       }
      }
     },
     "step": null
+   },
+   "Bracket ArrayAgg": {
+    "cases": {
+     "array_agg(s order by n desc, id limit 1)[offset(0)]": "ELEMENT_AT(ARRAY_AGG(s ORDER BY n DESC NULLS LAST, id NULLS FIRST), 1)"
+    },
+    "step": "native"
+   },
+   "Bracket ArrayReverse": {
+    "cases": {
+     "array_reverse(split(p, ','))[offset(0)]": "ELEMENT_AT(SPLIT(p, ','), -1)"
+    },
+    "step": "native"
    },
    "Bracket IgnoreNulls ArrayAgg safe": {
     "cases": {
@@ -6567,7 +7184,7 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 26:12: Unknown type: bignumeric\", query_id=20261225_181701_00038_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 26:12: Unknown type: bignumeric\", query_id=20261225_185812_00049_hpubt)",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
@@ -6688,6 +7305,18 @@
     },
     "step": "macro"
    },
+   "CountIf over": {
+    "cases": {
+     "countif(b) over (order by id)": "COUNT_IF(b) over (order by id nulls first)"
+    },
+    "step": "macro"
+   },
+   "CumeDist over": {
+    "cases": {
+     "cume_dist() over (order by g)": "cume_dist() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Date": {
     "cases": {
      "date(t)": "date(t)"
@@ -6740,6 +7369,12 @@
    "DateDiff MONTH date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, month)": "((year(CAST(d AS TIMESTAMP)) - year(CAST(d2 AS TIMESTAMP))) * 12) + month(CAST(d AS TIMESTAMP)) - month(CAST(d2 AS TIMESTAMP))"
+    },
+    "step": "macro"
+   },
+   "DateDiff QUARTER date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, quarter)": "((year(CAST(d AS TIMESTAMP)) - year(CAST(d2 AS TIMESTAMP))) * 4) + quarter(CAST(d AS TIMESTAMP)) - quarter(CAST(d2 AS TIMESTAMP))"
     },
     "step": "macro"
    },
@@ -6887,6 +7522,9 @@
      "n / (m + 1)": "(CAST(n AS DOUBLE) / (m + 1))",
      "n / 2": "(CAST(n AS DOUBLE) / 2)",
      "n / 2 / 5": "(CAST(n AS DOUBLE) / 2) / 5",
+     "n / nullif(sum(m) over (), 0)": "(CAST(n AS DOUBLE) / nullif(sum(m) over (), 0))",
+     "n / sum(m) over ()": "(CAST(n AS DOUBLE) / sum(m) over ())",
+     "round(100 * n / sum(m) over (partition by g), 2)": "round(100 * (CAST(n AS DOUBLE) / sum(m) over (partition by g)), 2)",
      "x / 4": "(CAST(x AS DOUBLE) / 4)"
     },
     "step": "macro"
@@ -6996,6 +7634,13 @@
     },
     "step": "unchanged"
    },
+   "Format": {
+    "cases": {
+     "format('%d-%s', n, s)": "(CAST(n AS VARCHAR) || '-' || CAST(s AS VARCHAR))"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "GT expression": {
     "cases": {
      "n > m": "n > m"
@@ -7019,6 +7664,12 @@
      "string_agg(label)": "ARRAY_JOIN(ARRAY_AGG(label) FILTER (WHERE label IS NOT NULL), ',')"
     },
     "step": "native"
+   },
+   "GroupConcat Order Distinct separator": {
+    "cases": {
+     "string_agg(distinct s, ',' order by s)": "LISTAGG(DISTINCT s, ',') WITHIN GROUP (ORDER BY s NULLS FIRST)"
+    },
+    "step": "sqlglot"
    },
    "GroupConcat Order separator": {
     "cases": {
@@ -7158,17 +7809,17 @@
      },
      "unchanged": {
       "json_query('{\"a\": 1.50}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_181714_00237_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_185827_00261_hpubt)",
        "ok": false,
        "sql": "json_query('{\"a\": 1.50}', '$.a')"
       },
       "json_query('{\"a\": null}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_181714_00235_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_185827_00259_hpubt)",
        "ok": false,
        "sql": "json_query('{\"a\": null}', '$.a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:27: missing {'lax', 'strict'} at '$'\", query_id=20261225_181714_00232_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:27: missing {'lax', 'strict'} at '$'\", query_id=20261225_185827_00256_hpubt)",
        "ok": false,
        "sql": "json_query(j, '$.a')"
       }
@@ -7189,21 +7840,21 @@
     "failures": {
      "macro": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_181715_00245_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_185827_00269_hpubt)",
        "ok": false,
        "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_181715_00247_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_185827_00271_hpubt)",
        "ok": false,
        "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:27: Function 'parse_json' not registered\", query_id=20261225_181715_00249_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:27: Function 'parse_json' not registered\", query_id=20261225_185827_00273_hpubt)",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -7215,21 +7866,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_181715_00251_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_185827_00275_hpubt)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_181715_00253_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_185827_00277_hpubt)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'json_value_array' not registered\", query_id=20261225_181715_00255_bzu6a)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'json_value_array' not registered\", query_id=20261225_185827_00279_hpubt)",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -7246,6 +7897,18 @@
    "LTE expression": {
     "cases": {
      "n <= m": "n <= m"
+    },
+    "step": "unchanged"
+   },
+   "Lag default offset over": {
+    "cases": {
+     "lag(n, 2, 0) over (order by id)": "lag(n, 2, 0) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Lag offset over": {
+    "cases": {
+     "lag(n, 2) over (order by id)": "lag(n, 2) over (order by id)"
     },
     "step": "unchanged"
    },
@@ -7401,6 +8064,18 @@
     },
     "step": "unchanged"
    },
+   "NthValue offset over": {
+    "cases": {
+     "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)": "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Ntile over": {
+    "cases": {
+     "ntile(5) over (order by id)": "ntile(5) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Nullif expression": {
     "cases": {
      "nullif(n, 0)": "nullif(n, 0)"
@@ -7458,6 +8133,12 @@
      "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(DATE_PARSE(substr(moment, 12), '%H:%i:%s') AS TIME)"
     },
     "step": "native"
+   },
+   "PercentRank over": {
+    "cases": {
+     "percent_rank() over (order by g)": "percent_rank() over (order by g)"
+    },
+    "step": "unchanged"
    },
    "Pow expression": {
     "cases": {
@@ -7682,9 +8363,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %B": {
+    "cases": {
+     "format_date('%B', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%M')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %B%Y": {
     "cases": {
      "format_date('%B %Y', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%M %Y')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H": {
+    "cases": {
+     "format_timestamp('%H', t)": "DATE_FORMAT(CAST(t AS TIMESTAMP), '%H')"
     },
     "step": "macro"
    },
@@ -7730,6 +8423,12 @@
     },
     "step": "macro"
    },
+   "TimeToStr %Y%b": {
+    "cases": {
+     "format_date('%b %Y', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%b %Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
      "format_date('%F', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%Y-%m-%d')",
@@ -7740,6 +8439,12 @@
    "TimeToStr %Y%m": {
     "cases": {
      "format_date('%Y-%m', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%Y-%m')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %a": {
+    "cases": {
+     "format_date('%a', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%a')"
     },
     "step": "macro"
    },
@@ -7755,9 +8460,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %d%m": {
+    "cases": {
+     "format_date('%d/%m', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%d/%m')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %j": {
     "cases": {
      "format_date('%j', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%j')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %m": {
+    "cases": {
+     "format_date('%m', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%m')"
     },
     "step": "macro"
    },
@@ -7771,6 +8488,13 @@
     "cases": {
      "time_trunc(cast(t as time), hour)": "DATE_TRUNC('HOUR', cast(t as time))"
     },
+    "step": "native"
+   },
+   "Timestamp with_tz": {
+    "cases": {
+     "timestamp(moment)": "CAST(moment AS TIMESTAMP)"
+    },
+    "caveat": "BigQuery reads the time zone written in the text, this target leaves it out.",
     "step": "native"
    },
    "TimestampAdd DAY number": {
@@ -7964,6 +8688,19 @@
      "(select max(v) from unnest(split(p, ',')) as v)": "(select max(v) from UNNEST(split(p, ',')) AS _v(v))"
     },
     "portable": false,
+    "step": "native"
+   },
+   "Unnest dates DAY": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": "(select count(v) from UNNEST(IF(CAST(CAST('2024-02-27' AS DATE) AS DATE) < CAST(CAST('2024-03-02' AS DATE) AS DATE), ARRAY[], SEQUENCE(CAST(CAST('2024-03-02' AS DATE) AS DATE), CAST(CAST('2024-02-27' AS DATE) AS DATE), INTERVAL '1' DAY))) AS _v(v))",
+     "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": "(select max(v) from UNNEST(IF(CAST(CAST('2024-03-02' AS DATE) AS DATE) < CAST(CAST('2024-02-27' AS DATE) AS DATE), ARRAY[], SEQUENCE(CAST(CAST('2024-02-27' AS DATE) AS DATE), CAST(CAST('2024-03-02' AS DATE) AS DATE), INTERVAL '1' DAY))) AS _v(v))"
+    },
+    "step": "native"
+   },
+   "Unnest dates WEEK": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "(select count(v) from UNNEST(IF(CAST(CAST('2024-03-20' AS DATE) AS DATE) < CAST(CAST('2024-02-27' AS DATE) AS DATE), ARRAY[], SEQUENCE(CAST(CAST('2024-02-27' AS DATE) AS DATE), CAST(CAST('2024-03-20' AS DATE) AS DATE), INTERVAL '7' DAY))) AS _v(v))"
+    },
     "step": "native"
    },
    "Unnest list": {

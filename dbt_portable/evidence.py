@@ -114,6 +114,9 @@ def _array_shape(node: exp.Expr) -> list[str]:
     if array is None:
         return ["query"] if node.args.get("query") else []
     values = array.expressions[0] if isinstance(array, exp.Unnest) and array.expressions else None
+    if isinstance(values, exp.GenerateDateArray):
+        step = values.args.get("step")
+        return ["dates", step.text("unit").upper() if isinstance(step, exp.Interval) else "computed"]
     shape = "list" if isinstance(values, exp.Array) and values.expressions else "computed"
     return ["unnest", shape] if isinstance(node, exp.In) else [shape]
 

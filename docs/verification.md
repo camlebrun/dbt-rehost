@@ -3,6 +3,32 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-25: fewer lines by hand
+
+OpenSpec change: `fewer-lines-by-hand`. `examples/retail` was also converted and built by hand, on Postgres and DuckDB.
+
+| Tables of `examples/retail` that aren't built, of 19 | Before | Now |
+|---|---|---|
+| Postgres | 9 | 3 |
+| DuckDB | 14 | 3 |
+| Trino | 10 | 4 |
+| Snowflake (emulator) | not measured | 11 |
+
+Left on purpose: `STRUCT` and `to_json_string`, arrays inside JSON, `insert_overwrite`.
+
+**Wrong values found and removed**: `n / sum(n) over ()` gave 0 between two integers on Postgres and Trino. `lag` and `lead` gave 0 instead
+of NULL on ClickHouse, for a column that isn't Nullable. `array_agg` to Snowflake left the NULLs out.
+
+| Check | Result |
+|---|---|
+| Test suite | 1178 pass, 1 skipped |
+| The cases, `conformance/run.py --bigquery` | 304 cases. BigQuery gave again the 277 values already stored |
+| The 20 pairs, `conformance/pairs.py` | no wrong value, 95.8 % at worst with the types |
+| Whole queries, `conformance/queries.py` | the same rows, with `migrate` and with `coexist`. BigQuery wasn't run again |
+| `examples/fuel` with `migrate` | same tables on the five engines, 100 % automatic |
+
+**Still wrong on ClickHouse, without a word**: `select n + 1 as n, n * 10 as m` reads the alias there, and the column elsewhere.
+
 ## 2026-12-25: values that differed without a word
 
 OpenSpec changes: `example-retail`, `fix-silent-values`. `examples/retail`, a larger project, found values that `v1.1.0` gets wrong

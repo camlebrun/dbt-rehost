@@ -23,6 +23,7 @@ from dbt_portable.constants import (
 )
 from dbt_portable.incremental import APPENDS_BY_DEFAULT, MissingStrategyRule, build_incremental_strategy_rules, sets_a_strategy
 from dbt_portable.jinja_strings import JinjaStringRule
+from dbt_portable.partitions import build_partition_rules
 from dbt_portable.project import ProjectConfig
 from dbt_portable.rules import (
     build_contract_data_type_rule,
@@ -138,6 +139,20 @@ BUILTIN_RULES: tuple[RuleSpec, ...] = (
         SUPPORT_TARGET_TERNARY,
         CONFIDENCE_RUN,
         lambda c: c.missing_strategy(yml=True),
+    ),
+    RuleSpec(
+        "partition-by-sql",
+        ("sql",),
+        SUPPORT_TARGET_TERNARY,
+        CONFIDENCE_RUN,
+        lambda c: build_partition_rules(c.targets, c.coexist)[0] if c.source == "bigquery" else [],
+    ),
+    RuleSpec(
+        "partition-by-yml",
+        ("models_yml", "project_yml"),
+        SUPPORT_CONFIG_WARNING,
+        CONFIDENCE_RUN,
+        lambda c: build_partition_rules(c.targets, c.coexist)[1] if c.source == "bigquery" else [],
     ),
     RuleSpec(
         "contract-data-type",
