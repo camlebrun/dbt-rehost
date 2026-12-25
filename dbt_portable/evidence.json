@@ -1,6 +1,6 @@
 {
  "clickhouse": {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "emulator": false,
   "engine": "ClickHouse 25.8.33.6",
   "functions": {
@@ -28,6 +28,14 @@
      "approx_count_distinct(m)": "uniq(m)"
     },
     "step": "macro"
+   },
+   "ArrayAgg Order": {
+    "cases": {
+     "array_agg(id order by f desc)": "arrayMap(x -> x.2, arrayReverseSort(x -> x.1, groupArray(((isNotNull(f), f), id))))",
+     "array_agg(id order by f)": "arrayMap(x -> x.2, arraySort(x -> x.1, groupArray(((isNotNull(f), f), id))))"
+    },
+    "portable": false,
+    "step": "native"
    },
    "ArraySize Split": {
     "cases": {
@@ -63,9 +71,9 @@
    },
    "Bracket ApproxQuantiles": {
     "cases": {
-     "approx_quantiles(id, 4)[offset(1)]": "quantileExactLow(0.25)(id)",
-     "approx_quantiles(n, 10)[offset(9)]": "quantileExactLow(0.9)(n)",
-     "approx_quantiles(n, 2)[offset(1)]": "quantileExactLow(0.5)(n)"
+     "approx_quantiles(id, 4)[offset(1)]": "quantileExactWeighted(0.25)(id, 1)",
+     "approx_quantiles(n, 10)[offset(9)]": "quantileExactWeighted(0.9)(n, 1)",
+     "approx_quantiles(n, 2)[offset(1)]": "quantileExactWeighted(0.5)(n, 1)"
     },
     "step": "native"
    },
@@ -92,6 +100,12 @@
      "cast(n as bignumeric)": "CAST(n AS Nullable(Decimal(76, 38)))"
     },
     "step": "native"
+   },
+   "Cast BOOL": {
+    "cases": {
+     "cast(cast(b as string) as bool)": "CAST(CAST(b AS Nullable(String)) AS Nullable(Bool))"
+    },
+    "step": "sqlglot"
    },
    "Cast DATE": {
     "cases": {
@@ -182,7 +196,8 @@
    },
    "Concat safe": {
     "cases": {
-     "concat(s, '-', p)": "concat(s, '-', p)"
+     "concat(s, '-', p)": "concat(s, '-', p)",
+     "concat(s, p)": "concat(s, p)"
     },
     "step": "unchanged"
    },
@@ -192,9 +207,23 @@
     },
     "step": "native"
    },
+   "Count": {
+    "cases": {
+     "count(*)": "count(*)",
+     "count(n)": "count(n)"
+    },
+    "step": "unchanged"
+   },
    "Count Distinct": {
     "cases": {
      "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "Count over": {
+    "cases": {
+     "count(*) over (partition by g)": "count(*) over (partition by g)",
+     "count(n) over (partition by g)": "count(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -242,6 +271,12 @@
     },
     "step": "macro"
    },
+   "DateAdd YEAR number": {
+    "cases": {
+     "date_add(d, interval 1 year)": "dateadd(\n        year,\n        1,\n        d\n        )"
+    },
+    "step": "macro"
+   },
    "DateDiff DAY date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, day)": "datediff(\n        day,\n        d2,\n        d\n        )"
@@ -272,6 +307,18 @@
     },
     "step": "macro"
    },
+   "DateSub DAY computed": {
+    "cases": {
+     "date_sub(d, interval n day)": "DATE_SUB(DAY, n, d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateSub DAY number": {
+    "cases": {
+     "date_sub(d, interval 1 day)": "dateadd(\n        day,\n        -1,\n        d\n        )"
+    },
+    "step": "macro"
+   },
    "DateSub MONTH computed": {
     "cases": {
      "date_sub(d, interval n month)": "DATE_SUB(MONTH, n, d)"
@@ -281,6 +328,18 @@
    "DateSub MONTH number": {
     "cases": {
      "date_sub(d, interval 1 month)": "dateadd(\n        month,\n        -1,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateSub WEEK number": {
+    "cases": {
+     "date_sub(d, interval 1 week)": "dateadd(\n        week,\n        -1,\n        d\n        )"
+    },
+    "step": "macro"
+   },
+   "DateSub YEAR number": {
+    "cases": {
+     "date_sub(d, interval 1 year)": "dateadd(\n        year,\n        -1,\n        d\n        )"
     },
     "step": "macro"
    },
@@ -363,6 +422,12 @@
     },
     "step": "sqlglot"
    },
+   "DenseRank over": {
+    "cases": {
+     "dense_rank() over (order by g)": "dense_rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Div expression": {
     "cases": {
      "n / (m + 1)": "n / (m + 1)",
@@ -384,6 +449,12 @@
      "ends_with(s, 'd')": "toBool(endsWith(s, 'd'))"
     },
     "step": "native"
+   },
+   "Exp": {
+    "cases": {
+     "exp(f)": "exp(f)"
+    },
+    "step": "unchanged"
    },
    "Extract DATE expression": {
     "cases": {
@@ -418,6 +489,13 @@
     "portable": false,
     "step": "native"
    },
+   "Extract ISOYEAR expression": {
+    "cases": {
+     "extract(isoyear from d)": "toISOYear(d)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Extract MINUTE expression": {
     "cases": {
      "extract(minute from t)": "extract(minute from t)"
@@ -436,11 +514,31 @@
     },
     "step": "unchanged"
    },
+   "Extract SECOND expression": {
+    "cases": {
+     "extract(second from t)": "extract(second from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract WEEK expression": {
+    "cases": {
+     "extract(week from d)": "intDiv(toDayOfYear(d) + 6 - toDayOfWeek(d) % 7, 7)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Extract YEAR expression": {
     "cases": {
      "extract(year from d)": "extract(year from d)"
     },
     "step": "unchanged"
+   },
+   "FirstValue over": {
+    "cases": {
+     "first_value(n) over (partition by g order by id)": "first_value_respect_nulls(n) over (partition by g order by id nulls first)"
+    },
+    "portable": false,
+    "step": "native"
    },
    "Floor": {
     "cases": {
@@ -464,9 +562,10 @@
    },
    "Greatest": {
     "cases": {
-     "greatest(n, m)": "greatest(n, m)"
+     "greatest(n, m)": "CASE WHEN n IS NULL OR m IS NULL THEN NULL ELSE GREATEST(n, m) END"
     },
-    "step": "unchanged"
+    "portable": false,
+    "step": "native"
    },
    "GroupConcat": {
     "cases": {
@@ -508,6 +607,13 @@
     "portable": false,
     "step": "native"
    },
+   "In unnest list": {
+    "cases": {
+     "n in unnest([7, 10])": "toBool(n IN (7, 10))"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Initcap expression": {
     "cases": {
      "initcap(s)": "if(isNull(s), NULL, arrayStringConcat(arrayMap(w -> concat(upperUTF8(leftUTF8(w, 1)), substringUTF8(w, 2)), extractAll(lowerUTF8(assumeNotNull(s)), '[\\\\p{L}\\\\p{N}'']+|[^\\\\p{L}\\\\p{N}'']+'))))"
@@ -537,13 +643,25 @@
         "",
         null,
         "[1,2]",
-        "\"z\""
+        "\"z\"",
+        "",
+        null,
+        "{\"b\":2}",
+        null,
+        null,
+        "\"y\""
        ],
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
         "1.5",
         "1.5",
         "1.5",
@@ -561,6 +679,12 @@
         "null",
         "null",
         "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
         "null"
        ],
        "ok": false,
@@ -573,7 +697,13 @@
         "",
         null,
         "[1,2]",
-        "\"z\""
+        "\"z\"",
+        "",
+        null,
+        "{\"b\":2}",
+        null,
+        null,
+        "\"y\""
        ],
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
@@ -587,13 +717,25 @@
         "",
         null,
         "[1,2]",
-        "\"z\""
+        "\"z\"",
+        "",
+        null,
+        "{\"b\":2}",
+        null,
+        null,
+        "\"y\""
        ],
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
         "1.5",
         "1.5",
         "1.5",
@@ -611,6 +753,12 @@
         "null",
         "null",
         "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
         "null"
        ],
        "ok": false,
@@ -623,7 +771,13 @@
         "",
         null,
         "[1,2]",
-        "\"z\""
+        "\"z\"",
+        "",
+        null,
+        "{\"b\":2}",
+        null,
+        null,
+        "\"y\""
        ],
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
@@ -729,11 +883,25 @@
     },
     "step": "sqlglot"
    },
-   "Least": {
+   "LastValue over": {
     "cases": {
-     "least(n, m)": "least(n, m)"
+     "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)": "last_value_respect_nulls(n) over (partition by g order by id nulls first rows between unbounded preceding and unbounded following)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Lead over": {
+    "cases": {
+     "lead(n) over (order by id)": "lead(n) over (order by id)"
     },
     "step": "unchanged"
+   },
+   "Least": {
+    "cases": {
+     "least(n, m)": "CASE WHEN n IS NULL OR m IS NULL THEN NULL ELSE LEAST(n, m) END"
+    },
+    "portable": false,
+    "step": "native"
    },
    "Left expression": {
     "cases": {
@@ -744,6 +912,7 @@
    },
    "Length": {
     "cases": {
+     "char_length(s)": "lengthUTF8(s)",
      "length(s)": "lengthUTF8(s)"
     },
     "portable": false,
@@ -755,6 +924,19 @@
     },
     "portable": false,
     "step": "native"
+   },
+   "Ln": {
+    "cases": {
+     "ln(id)": "LN(id)",
+     "log(id)": "LN(id)"
+    },
+    "step": "macro"
+   },
+   "Log expression": {
+    "cases": {
+     "log(id, 10)": "LOG10(id)"
+    },
+    "step": "macro"
    },
    "LogicalAnd": {
     "cases": {
@@ -796,7 +978,28 @@
    "Max": {
     "cases": {
      "max(d)": "max(d)",
+     "max(n)": "max(n)",
      "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Max over": {
+    "cases": {
+     "max(n) over (partition by g)": "max(n) over (partition by g)"
+    },
+    "step": "unchanged"
+   },
+   "Min": {
+    "cases": {
+     "min(d)": "min(d)",
+     "min(n)": "min(n)",
+     "min(t)": "min(t)"
+    },
+    "step": "unchanged"
+   },
+   "Min over": {
+    "cases": {
+     "min(n) over (partition by g)": "min(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -837,9 +1040,16 @@
    },
    "OrderBy nulls": {
     "cases": {
-     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
-     "row_number() over (order by n desc)": "row_number() over (order by n desc)",
-     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+     "lag(id) over (order by n, id)": "lag(id) over (order by n nulls first, id nulls first)",
+     "row_number() over (order by n desc, id)": "row_number() over (order by n desc, id nulls first)",
+     "row_number() over (order by n, id)": "row_number() over (order by n nulls first, id nulls first)"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Pad expression fill_pattern": {
+    "cases": {
+     "rpad(s, 12, '*')": "rightPadUTF8(s, 12, '*')"
     },
     "portable": false,
     "step": "native"
@@ -847,6 +1057,13 @@
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "leftPadUTF8(s, 3, '*')"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Pad expression is_left": {
+    "cases": {
+     "lpad(s, 3)": "leftPadUTF8(s, 3, ' ')"
     },
     "portable": false,
     "step": "native"
@@ -859,6 +1076,27 @@
    },
    "ParseTime %H%M%S": {
     "failures": {
+     "macro": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `parse_time` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', substringUTF8(moment, 12))"
+      }
+     },
+     "native": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `parse_time` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', substringUTF8(moment, 12))"
+      }
+     },
+     "sqlglot": {
+      "parse_time('%H:%M:%S', substr(moment, 12))": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `parse_time` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
+       "ok": false,
+       "sql": "parse_time('%H:%M:%S', substringUTF8(moment, 12))"
+      }
+     },
      "unchanged": {
       "parse_time('%H:%M:%S', substr(moment, 12))": {
        "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Function with name `parse_time` does not exist. In scope WITH src AS (SELECT CAST('1', 'Nullable(Int64)') AS id, CAST",
@@ -868,6 +1106,12 @@
      }
     },
     "step": null
+   },
+   "Pow expression": {
+    "cases": {
+     "pow(f, 2)": "POWER(f, 2)"
+    },
+    "step": "macro"
    },
    "Rank over": {
     "cases": {
@@ -921,6 +1165,14 @@
     "portable": false,
     "step": "native"
    },
+   "Round": {
+    "cases": {
+     "round(f)": "round(if(isNull(f), NULL, toDecimal128(ifNull(f, 0), 9)), 0)",
+     "round(x)": "round(if(isNull(x), NULL, toDecimal128(ifNull(x, 0), 9)), 0)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Round decimals": {
     "cases": {
      "round(f, 1)": "round(if(isNull(f), NULL, toDecimal128(ifNull(f, 0), 9)), 1)",
@@ -956,11 +1208,23 @@
     },
     "step": "native"
    },
+   "Sqrt": {
+    "cases": {
+     "sqrt(id)": "sqrt(id)"
+    },
+    "step": "unchanged"
+   },
    "StartsWith expression": {
     "cases": {
      "starts_with(s, 'H')": "toBool(startsWith(s, 'H'))"
     },
     "step": "native"
+   },
+   "Stddev": {
+    "cases": {
+     "stddev(f)": "stddevSamp(f)"
+    },
+    "step": "macro"
    },
    "StddevSamp": {
     "cases": {
@@ -970,6 +1234,7 @@
    },
    "StrPosition substr": {
     "cases": {
+     "instr(s, 'o')": "positionUTF8(s, 'o')",
      "strpos(s, '1')": "positionUTF8(s, '1')",
      "strpos(s, 'o')": "positionUTF8(s, 'o')"
     },
@@ -999,10 +1264,28 @@
     },
     "step": "native"
    },
+   "Substring length zero": {
+    "cases": {
+     "substr(s, 0, 2)": "substringUTF8(s, 1, 2)"
+    },
+    "step": "native"
+   },
    "Substring negative": {
     "cases": {
      "substr('Café', -2)": "rightUTF8('Café', 2)",
      "substr(s, -2)": "rightUTF8(s, 2)"
+    },
+    "step": "native"
+   },
+   "Substring number": {
+    "cases": {
+     "substr(s, 2)": "substringUTF8(s, 2)"
+    },
+    "step": "native"
+   },
+   "Substring zero": {
+    "cases": {
+     "substr(s, 0)": "substringUTF8(s, 1)"
     },
     "step": "native"
    },
@@ -1037,9 +1320,27 @@
     },
     "step": "native"
    },
+   "TimeToStr %A": {
+    "cases": {
+     "format_date('%A', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%W')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %B%Y": {
+    "cases": {
+     "format_date('%B %Y', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%M %Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %H%M": {
     "cases": {
      "format_timestamp('%H:%M', t)": "formatDateTime(t, '%H:%i')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S": {
+    "cases": {
+     "format_timestamp('%H:%M:%S', t)": "formatDateTime(t, '%H:%i:%S')"
     },
     "step": "macro"
    },
@@ -1055,8 +1356,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %U": {
+    "cases": {
+     "format_date('%U', d)": "leftPad(toString(intDiv(toDayOfYear(d) + 6 - toDayOfWeek(d) % 7, 7)), 2, '0')"
+    },
+    "step": "native"
+   },
+   "TimeToStr %Y": {
+    "cases": {
+     "format_date('%Y', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
+     "format_date('%F', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y-%m-%d')",
      "format_date('%Y%m%d', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y%m%d')"
     },
     "step": "macro"
@@ -1070,6 +1384,12 @@
    "TimeToStr %b%d": {
     "cases": {
      "format_date('%b %d', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%b %d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %j": {
+    "cases": {
+     "format_date('%j', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%j')"
     },
     "step": "macro"
    },
@@ -1133,6 +1453,18 @@
     },
     "step": "native"
    },
+   "TimestampSub DAY number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 day)": "TIMESTAMP_SUB(DAY, '1', t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampSub HOUR number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 hour)": "TIMESTAMP_SUB(HOUR, '1', t)"
+    },
+    "step": "sqlglot"
+   },
    "TimestampSub MINUTE number": {
     "cases": {
      "timestamp_sub(t, interval 90 minute)": "TIMESTAMP_SUB(MINUTE, '90', t)"
@@ -1178,6 +1510,12 @@
    "Trunc": {
     "cases": {
      "trunc(x)": "trunc(x)"
+    },
+    "step": "unchanged"
+   },
+   "Trunc decimals": {
+    "cases": {
+     "trunc(x, 1)": "trunc(x, 1)"
     },
     "step": "unchanged"
    },
@@ -1292,12 +1630,58 @@
     },
     "step": "sqlglot"
    },
+   "Unnest computed": {
+    "failures": {
+     "macro": {
+      "(select max(v) from unnest(split(p, ',')) as v)": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Unknown table function UNNEST. (UNKNOWN_FUNCTION) (version 25.8.33.6 (official build)) (for url http://127.0.0.1:5812",
+       "ok": false,
+       "sql": "(select max(v) from UNNEST(if(isNull(p), [], splitByString(',', assumeNotNull(p)))) as v)"
+      }
+     },
+     "native": {
+      "(select max(v) from unnest(split(p, ',')) as v)": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Unknown table function unnest. (UNKNOWN_FUNCTION) (version 25.8.33.6 (official build)) (for url http://127.0.0.1:5812",
+       "ok": false,
+       "sql": "(select max(v) from unnest(if(isNull(p), [], splitByString(',', assumeNotNull(p)))) as v)"
+      }
+     },
+     "sqlglot": {
+      "(select max(v) from unnest(split(p, ',')) as v)": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Unknown table function UNNEST. (UNKNOWN_FUNCTION) (version 25.8.33.6 (official build)) (for url http://127.0.0.1:5812",
+       "ok": false,
+       "sql": "(select max(v) from UNNEST(if(isNull(p), [], splitByString(',', assumeNotNull(p)))) as v)"
+      }
+     },
+     "unchanged": {
+      "(select max(v) from unnest(split(p, ',')) as v)": {
+       "got": "error: Received ClickHouse exception, code: 46, server response: Code: 46. DB::Exception: Unknown table function unnest. (UNKNOWN_FUNCTION) (version 25.8.33.6 (official build)) (for url http://127.0.0.1:5812",
+       "ok": false,
+       "sql": "(select max(v) from unnest(split(p, ',')) as v)"
+      }
+     }
+    },
+    "step": null
+   },
+   "Unnest list": {
+    "cases": {
+     "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from (SELECT arrayJoin([3, 9]) AS v) AS _v)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Upper": {
     "cases": {
      "upper(s)": "upperUTF8(s)"
     },
     "portable": false,
     "step": "native"
+   },
+   "Variance": {
+    "cases": {
+     "variance(f)": "varSamp(f)"
+    },
+    "step": "macro"
    },
    "call repeat": {
     "cases": {
@@ -1308,7 +1692,7 @@
   }
  },
  "duckdb": {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "emulator": false,
   "engine": "DuckDB 2.0.1",
   "functions": {
@@ -1335,6 +1719,13 @@
      "approx_count_distinct(m)": "approx_count_distinct(m)"
     },
     "step": "unchanged"
+   },
+   "ArrayAgg Order": {
+    "cases": {
+     "array_agg(id order by f desc)": "ARRAY_AGG(id ORDER BY f DESC)",
+     "array_agg(id order by f)": "ARRAY_AGG(id ORDER BY f NULLS FIRST)"
+    },
+    "step": "macro"
    },
    "ArraySize Split": {
     "cases": {
@@ -1397,13 +1788,19 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: Catalog Error: Type with name bignumeric does not exist! Did you mean \"bignum\"? LINE 14: select id, cast(n as bignumeric) as r from src order by id ^^^^^^^^^^",
+       "got": "error: Catalog Error: Type with name bignumeric does not exist! Did you mean \"bignum\"? LINE 26: select id, cast(n as bignumeric) as r from src order by id ^^^^^^^^^^",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
      }
     },
     "step": null
+   },
+   "Cast BOOL": {
+    "cases": {
+     "cast(cast(b as string) as bool)": "cast(\n    cast(b as TEXT)\n as boolean)"
+    },
+    "step": "macro"
    },
    "Cast DATE": {
     "cases": {
@@ -1444,6 +1841,7 @@
      "cast(d as string)": "cast(d as TEXT)",
      "cast(n as string)": "cast(n as TEXT)"
     },
+    "caveat": "The text of a FLOAT64 can differ on this target, 1.0 for 1.",
     "step": "macro"
    },
    "Cast TIME": {
@@ -1473,7 +1871,8 @@
    },
    "Concat safe": {
     "cases": {
-     "concat(s, '-', p)": "s || '-' || p"
+     "concat(s, '-', p)": "s || '-' || p",
+     "concat(s, p)": "s || p"
     },
     "step": "macro"
    },
@@ -1483,9 +1882,23 @@
     },
     "step": "macro"
    },
+   "Count": {
+    "cases": {
+     "count(*)": "count(*)",
+     "count(n)": "count(n)"
+    },
+    "step": "unchanged"
+   },
    "Count Distinct": {
     "cases": {
      "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "Count over": {
+    "cases": {
+     "count(*) over (partition by g)": "count(*) over (partition by g)",
+     "count(n) over (partition by g)": "count(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -1532,6 +1945,12 @@
     },
     "step": "native"
    },
+   "DateAdd YEAR number": {
+    "cases": {
+     "date_add(d, interval 1 year)": "CAST(d + INTERVAL (1) YEAR AS DATE)"
+    },
+    "step": "native"
+   },
    "DateDiff DAY date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, day)": "(date_diff('day', d2::timestamp, d::timestamp ))"
@@ -1562,6 +1981,18 @@
     },
     "step": "macro"
    },
+   "DateSub DAY computed": {
+    "cases": {
+     "date_sub(d, interval n day)": "CAST(d + INTERVAL (-(n)) DAY AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateSub DAY number": {
+    "cases": {
+     "date_sub(d, interval 1 day)": "CAST(d + INTERVAL (-1) DAY AS DATE)"
+    },
+    "step": "native"
+   },
    "DateSub MONTH computed": {
     "cases": {
      "date_sub(d, interval n month)": "CAST(d + INTERVAL (-(n)) MONTH AS DATE)"
@@ -1571,6 +2002,18 @@
    "DateSub MONTH number": {
     "cases": {
      "date_sub(d, interval 1 month)": "CAST(d + INTERVAL (-1) MONTH AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateSub WEEK number": {
+    "cases": {
+     "date_sub(d, interval 1 week)": "CAST(d + INTERVAL (-1) WEEK AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateSub YEAR number": {
+    "cases": {
+     "date_sub(d, interval 1 year)": "CAST(d + INTERVAL (-1) YEAR AS DATE)"
     },
     "step": "native"
    },
@@ -1653,6 +2096,12 @@
     },
     "step": "macro"
    },
+   "DenseRank over": {
+    "cases": {
+     "dense_rank() over (order by g)": "dense_rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Div expression": {
     "cases": {
      "n / (m + 1)": "n / (m + 1)",
@@ -1671,6 +2120,12 @@
    "EndsWith expression": {
     "cases": {
      "ends_with(s, 'd')": "ends_with(s, 'd')"
+    },
+    "step": "unchanged"
+   },
+   "Exp": {
+    "cases": {
+     "exp(f)": "exp(f)"
     },
     "step": "unchanged"
    },
@@ -1705,6 +2160,12 @@
     },
     "step": "macro"
    },
+   "Extract ISOYEAR expression": {
+    "cases": {
+     "extract(isoyear from d)": "extract(isoyear from d)"
+    },
+    "step": "unchanged"
+   },
    "Extract MINUTE expression": {
     "cases": {
      "extract(minute from t)": "extract(minute from t)"
@@ -1723,9 +2184,28 @@
     },
     "step": "unchanged"
    },
+   "Extract SECOND expression": {
+    "cases": {
+     "extract(second from t)": "extract(second from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract WEEK expression": {
+    "cases": {
+     "extract(week from d)": "CAST(STRFTIME(d, '%U') AS BIGINT)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Extract YEAR expression": {
     "cases": {
      "extract(year from d)": "extract(year from d)"
+    },
+    "step": "unchanged"
+   },
+   "FirstValue over": {
+    "cases": {
+     "first_value(n) over (partition by g order by id)": "first_value(n) over (partition by g order by id)"
     },
     "step": "unchanged"
    },
@@ -1791,6 +2271,12 @@
     },
     "step": "macro"
    },
+   "In unnest list": {
+    "cases": {
+     "n in unnest([7, 10])": "n in (7, 10)"
+    },
+    "step": "native"
+   },
    "Initcap expression": {
     "cases": {
      "initcap(s)": "ARRAY_TO_STRING(LIST_TRANSFORM(REGEXP_EXTRACT_ALL(LOWER(s), '[\\p{L}\\p{N}'']+|[^\\p{L}\\p{N}'']+'), LAMBDA w : UPPER(w[1]) || w[2:]), '')"
@@ -1819,6 +2305,12 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -1826,6 +2318,12 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -1845,6 +2343,12 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -1852,6 +2356,12 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -1865,17 +2375,17 @@
      },
      "unchanged": {
       "json_query('{\"a\": 1.50}', '$.a')": {
-       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 14: select id, json_query('{\"a\": 1.50}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 26: select id, json_query('{\"a\": 1.50}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "json_query('{\"a\": 1.50}', '$.a')"
       },
       "json_query('{\"a\": null}', '$.a')": {
-       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 14: select id, json_query('{\"a\": null}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 26: select id, json_query('{\"a\": null}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "json_query('{\"a\": null}', '$.a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 14: select id, json_query(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 26: select id, json_query(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "json_query(j, '$.a')"
       }
@@ -1895,37 +2405,16 @@
    },
    "JSONFormat": {
     "failures": {
-     "macro": {
-      "to_json_string(parse_json(j))": {
-       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 14: select id, to_json_string(JSON(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^",
-       "ok": false,
-       "sql": "to_json_string(JSON(j))"
-      }
-     },
-     "native": {
-      "to_json_string(parse_json(j))": {
-       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 14: select id, to_json_string(JSON(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^",
-       "ok": false,
-       "sql": "to_json_string(JSON(j))"
-      }
-     },
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": [
-        "{\"a\":{\"b\":1},\"k\":\"v\"}",
-        "{\"k\":null}",
-        "{}",
-        null,
-        "{\"a\":[1,2],\"k\":3}",
-        "{\"k\":true,\"a\":\"z\"}"
-       ],
+       "got": "error: Catalog Error: Scalar Function with name parse_json does not exist! Did you mean \"parse_dirname\"? LINE 26: select id, CAST(TO_JSON(parse_json(j)) AS TEXT) as r from src order by id ^^^^^^^^^^^^^",
        "ok": false,
-       "sql": "CAST(TO_JSON(JSON(j)) AS TEXT)"
+       "sql": "CAST(TO_JSON(parse_json(j)) AS TEXT)"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 14: select id, to_json_string(parse_json(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 26: select id, to_json_string(parse_json(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -1937,21 +2426,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Conversion Error: Expected ARRAY, but got VARCHAR: \"z\" LINE 14: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(j -> '$.a' AS TEXT[])"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 14: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(j -> '$.a' AS TEXT[])"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Catalog Error: Scalar Function with name json_value_array does not exist! Did you mean \"json_value\"? LINE 14: select id, json_value_array(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name json_value_array does not exist! Did you mean \"json_value\"? LINE 26: select id, json_value_array(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -1989,6 +2478,18 @@
     },
     "step": "sqlglot"
    },
+   "LastValue over": {
+    "cases": {
+     "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)": "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Lead over": {
+    "cases": {
+     "lead(n) over (order by id)": "lead(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Least": {
     "cases": {
      "least(n, m)": "CASE WHEN n IS NULL OR m IS NULL THEN NULL ELSE LEAST(n, m) END"
@@ -2003,6 +2504,7 @@
    },
    "Length": {
     "cases": {
+     "char_length(s)": "LENGTH(s)",
      "length(s)": "CASE TYPEOF(s) WHEN 'BLOB' THEN OCTET_LENGTH(CAST(s AS BLOB)) ELSE LENGTH(CAST(s AS TEXT)) END"
     },
     "step": "sqlglot"
@@ -2012,6 +2514,19 @@
      "s like 'H%'": "s like 'H%'"
     },
     "step": "unchanged"
+   },
+   "Ln": {
+    "cases": {
+     "ln(id)": "LN(id)",
+     "log(id)": "LN(id)"
+    },
+    "step": "macro"
+   },
+   "Log expression": {
+    "cases": {
+     "log(id, 10)": "LOG(10, id)"
+    },
+    "step": "macro"
    },
    "LogicalAnd": {
     "cases": {
@@ -2052,7 +2567,28 @@
    "Max": {
     "cases": {
      "max(d)": "max(d)",
+     "max(n)": "max(n)",
      "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Max over": {
+    "cases": {
+     "max(n) over (partition by g)": "max(n) over (partition by g)"
+    },
+    "step": "unchanged"
+   },
+   "Min": {
+    "cases": {
+     "min(d)": "min(d)",
+     "min(n)": "min(n)",
+     "min(t)": "min(t)"
+    },
+    "step": "unchanged"
+   },
+   "Min over": {
+    "cases": {
+     "min(n) over (partition by g)": "min(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -2090,18 +2626,31 @@
    },
    "OrderBy nulls": {
     "cases": {
-     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
-     "row_number() over (order by n desc)": "row_number() over (order by n desc)",
-     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+     "lag(id) over (order by n, id)": "lag(id) over (order by n nulls first, id nulls first)",
+     "row_number() over (order by n desc, id)": "row_number() over (order by n desc, id nulls first)",
+     "row_number() over (order by n, id)": "row_number() over (order by n nulls first, id nulls first)"
     },
     "portable": false,
     "step": "native"
+   },
+   "Pad expression fill_pattern": {
+    "cases": {
+     "rpad(s, 12, '*')": "rpad(s, 12, '*')"
+    },
+    "step": "unchanged"
    },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "lpad(s, 3, '*')"
     },
     "step": "unchanged"
+   },
+   "Pad expression is_left": {
+    "cases": {
+     "lpad(s, 3)": "LPAD(s, 3, ' ')"
+    },
+    "portable": false,
+    "step": "macro"
    },
    "ParseDatetime default_year %H%M%S%Y%d%m": {
     "cases": {
@@ -2112,6 +2661,12 @@
    "ParseTime %H%M%S": {
     "cases": {
      "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(STRPTIME(SUBSTRING(moment, 12), '%H:%M:%S') AS TIME)"
+    },
+    "step": "macro"
+   },
+   "Pow expression": {
+    "cases": {
+     "pow(f, 2)": "POWER(f, 2)"
     },
     "step": "macro"
    },
@@ -2165,6 +2720,13 @@
     },
     "step": "unchanged"
    },
+   "Round": {
+    "cases": {
+     "round(f)": "round(f)",
+     "round(x)": "round(x)"
+    },
+    "step": "unchanged"
+   },
    "Round decimals": {
     "cases": {
      "round(f, 1)": "round(f, 1)",
@@ -2199,9 +2761,21 @@
     },
     "step": "macro"
    },
+   "Sqrt": {
+    "cases": {
+     "sqrt(id)": "sqrt(id)"
+    },
+    "step": "unchanged"
+   },
    "StartsWith expression": {
     "cases": {
      "starts_with(s, 'H')": "starts_with(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "Stddev": {
+    "cases": {
+     "stddev(f)": "stddev(f)"
     },
     "step": "unchanged"
    },
@@ -2213,10 +2787,11 @@
    },
    "StrPosition substr": {
     "cases": {
-     "strpos(s, '1')": "strpos(s, '1')",
-     "strpos(s, 'o')": "strpos(s, 'o')"
+     "instr(s, 'o')": "STRPOS(s, 'o')",
+     "strpos(s, '1')": "STRPOS(s, '1')",
+     "strpos(s, 'o')": "STRPOS(s, 'o')"
     },
-    "step": "unchanged"
+    "step": "sqlglot"
    },
    "StrToDate default_year %Y%d%m": {
     "cases": {
@@ -2242,10 +2817,28 @@
     },
     "step": "macro"
    },
+   "Substring length zero": {
+    "cases": {
+     "substr(s, 0, 2)": "SUBSTRING(s, 1, 2)"
+    },
+    "step": "native"
+   },
    "Substring negative": {
     "cases": {
      "substr('Café', -2)": "SUBSTRING('Café', -2)",
      "substr(s, -2)": "SUBSTRING(s, -2)"
+    },
+    "step": "macro"
+   },
+   "Substring number": {
+    "cases": {
+     "substr(s, 2)": "SUBSTRING(s, 2)"
+    },
+    "step": "macro"
+   },
+   "Substring zero": {
+    "cases": {
+     "substr(s, 0)": "SUBSTRING(s, 0)"
     },
     "step": "macro"
    },
@@ -2274,9 +2867,27 @@
     },
     "step": "macro"
    },
+   "TimeToStr %A": {
+    "cases": {
+     "format_date('%A', d)": "STRFTIME(CAST(d AS DATE), '%A')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %B%Y": {
+    "cases": {
+     "format_date('%B %Y', d)": "STRFTIME(CAST(d AS DATE), '%B %Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %H%M": {
     "cases": {
      "format_timestamp('%H:%M', t)": "STRFTIME(CAST(t AS TIMESTAMP), '%H:%M')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S": {
+    "cases": {
+     "format_timestamp('%H:%M:%S', t)": "STRFTIME(CAST(t AS TIMESTAMP), '%H:%M:%S')"
     },
     "step": "macro"
    },
@@ -2292,8 +2903,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %U": {
+    "cases": {
+     "format_date('%U', d)": "STRFTIME(CAST(d AS DATE), '%U')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y": {
+    "cases": {
+     "format_date('%Y', d)": "STRFTIME(CAST(d AS DATE), '%Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
+     "format_date('%F', d)": "STRFTIME(CAST(d AS DATE), '%Y-%m-%d')",
      "format_date('%Y%m%d', d)": "STRFTIME(CAST(d AS DATE), '%Y%m%d')"
     },
     "step": "macro"
@@ -2307,6 +2931,12 @@
    "TimeToStr %b%d": {
     "cases": {
      "format_date('%b %d', d)": "STRFTIME(CAST(d AS DATE), '%b %d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %j": {
+    "cases": {
+     "format_date('%j', d)": "STRFTIME(CAST(d AS DATE), '%j')"
     },
     "step": "macro"
    },
@@ -2364,6 +2994,18 @@
     },
     "step": "sqlglot"
    },
+   "TimestampSub DAY number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 day)": "(t - INTERVAL '1' DAY)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampSub HOUR number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 hour)": "(t - INTERVAL '1' HOUR)"
+    },
+    "step": "sqlglot"
+   },
    "TimestampSub MINUTE number": {
     "cases": {
      "timestamp_sub(t, interval 90 minute)": "(t - INTERVAL '90' MINUTE)"
@@ -2412,6 +3054,12 @@
     },
     "step": "unchanged"
    },
+   "Trunc decimals": {
+    "cases": {
+     "trunc(x, 1)": "trunc(x, 1)"
+    },
+    "step": "unchanged"
+   },
    "TryCast safe DATE": {
     "cases": {
      "safe_cast(q as date)": "try_cast(q as date)"
@@ -2453,7 +3101,13 @@
         null,
         null,
         null,
-        "time datetime.time(0, 0)"
+        "time datetime.time(0, 0)",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
        ],
        "ok": false,
        "sql": "TRY_CAST(q AS TIME)"
@@ -2467,7 +3121,13 @@
         null,
         null,
         null,
-        "time datetime.time(0, 0)"
+        "time datetime.time(0, 0)",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
        ],
        "ok": false,
        "sql": "TRY_CAST(q AS TIME)"
@@ -2475,7 +3135,7 @@
      },
      "unchanged": {
       "safe_cast(q as time)": {
-       "got": "error: Parser Error: syntax error at or near \"as\" LINE 14: select id, safe_cast(q as time) as r from src order by id ^^",
+       "got": "error: Parser Error: syntax error at or near \"as\" LINE 26: select id, safe_cast(q as time) as r from src order by id ^^",
        "ok": false,
        "sql": "safe_cast(q as time)"
       }
@@ -2525,9 +3185,27 @@
     },
     "step": "macro"
    },
+   "Unnest computed": {
+    "cases": {
+     "(select max(v) from unnest(split(p, ',')) as v)": "(select max(v) from UNNEST(STR_SPLIT(p, ',')) as v)"
+    },
+    "step": "macro"
+   },
+   "Unnest list": {
+    "cases": {
+     "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from unnest([3, 9]) as v)"
+    },
+    "step": "unchanged"
+   },
    "Upper": {
     "cases": {
      "upper(s)": "upper(s)"
+    },
+    "step": "unchanged"
+   },
+   "Variance": {
+    "cases": {
+     "variance(f)": "variance(f)"
     },
     "step": "unchanged"
    },
@@ -2540,7 +3218,7 @@
   }
  },
  "postgres": {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "emulator": false,
   "engine": "PostgreSQL 17.12",
   "functions": {
@@ -2567,6 +3245,13 @@
      "approx_count_distinct(m)": "COUNT(DISTINCT m)"
     },
     "step": "native"
+   },
+   "ArrayAgg Order": {
+    "cases": {
+     "array_agg(id order by f desc)": "ARRAY_AGG(id ORDER BY f DESC NULLS LAST)",
+     "array_agg(id order by f)": "ARRAY_AGG(id ORDER BY f NULLS FIRST)"
+    },
+    "step": "macro"
    },
    "ArraySize Split": {
     "cases": {
@@ -2632,6 +3317,12 @@
     },
     "step": "native"
    },
+   "Cast BOOL": {
+    "cases": {
+     "cast(cast(b as string) as bool)": "cast(\n    cast(b as TEXT)\n as boolean)"
+    },
+    "step": "macro"
+   },
    "Cast DATE": {
     "cases": {
      "cast(t as date)": "cast(t as date)"
@@ -2671,6 +3362,7 @@
      "cast(d as string)": "cast(d as TEXT)",
      "cast(n as string)": "cast(n as TEXT)"
     },
+    "caveat": "The text of a NUMERIC can have other decimals on this target, 10.250000 for 10.25.",
     "step": "macro"
    },
    "Cast TIME": {
@@ -2700,7 +3392,8 @@
    },
    "Concat safe": {
     "cases": {
-     "concat(s, '-', p)": "s || '-' || p"
+     "concat(s, '-', p)": "s || '-' || p",
+     "concat(s, p)": "s || p"
     },
     "step": "macro"
    },
@@ -2710,9 +3403,23 @@
     },
     "step": "native"
    },
+   "Count": {
+    "cases": {
+     "count(*)": "count(*)",
+     "count(n)": "count(n)"
+    },
+    "step": "unchanged"
+   },
    "Count Distinct": {
     "cases": {
      "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "Count over": {
+    "cases": {
+     "count(*) over (partition by g)": "count(*) over (partition by g)",
+     "count(n) over (partition by g)": "count(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -2759,6 +3466,12 @@
     },
     "step": "native"
    },
+   "DateAdd YEAR number": {
+    "cases": {
+     "date_add(d, interval 1 year)": "CAST(d + 1 * INTERVAL '1 YEAR' AS DATE)"
+    },
+    "step": "native"
+   },
    "DateDiff DAY date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, day)": "((d)::date - (d2)::date)"
@@ -2789,6 +3502,18 @@
     },
     "step": "macro"
    },
+   "DateSub DAY computed": {
+    "cases": {
+     "date_sub(d, interval n day)": "CAST(d + -(n) * INTERVAL '1 DAY' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateSub DAY number": {
+    "cases": {
+     "date_sub(d, interval 1 day)": "CAST(d + -1 * INTERVAL '1 DAY' AS DATE)"
+    },
+    "step": "native"
+   },
    "DateSub MONTH computed": {
     "cases": {
      "date_sub(d, interval n month)": "CAST(d + -(n) * INTERVAL '1 MONTH' AS DATE)"
@@ -2798,6 +3523,18 @@
    "DateSub MONTH number": {
     "cases": {
      "date_sub(d, interval 1 month)": "CAST(d + -1 * INTERVAL '1 MONTH' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateSub WEEK number": {
+    "cases": {
+     "date_sub(d, interval 1 week)": "CAST(d + -1 * INTERVAL '1 WEEK' AS DATE)"
+    },
+    "step": "native"
+   },
+   "DateSub YEAR number": {
+    "cases": {
+     "date_sub(d, interval 1 year)": "CAST(d + -1 * INTERVAL '1 YEAR' AS DATE)"
     },
     "step": "native"
    },
@@ -2880,6 +3617,12 @@
     },
     "step": "macro"
    },
+   "DenseRank over": {
+    "cases": {
+     "dense_rank() over (order by g)": "dense_rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Div expression": {
     "cases": {
      "n / (m + 1)": "(CAST(n AS DOUBLE PRECISION) / (m + 1))",
@@ -2901,6 +3644,12 @@
     },
     "portable": false,
     "step": "native"
+   },
+   "Exp": {
+    "cases": {
+     "exp(f)": "exp(f)"
+    },
+    "step": "unchanged"
    },
    "Extract DATE expression": {
     "cases": {
@@ -2934,6 +3683,12 @@
     },
     "step": "macro"
    },
+   "Extract ISOYEAR expression": {
+    "cases": {
+     "extract(isoyear from d)": "extract(isoyear from d)"
+    },
+    "step": "unchanged"
+   },
    "Extract MINUTE expression": {
     "cases": {
      "extract(minute from t)": "extract(minute from t)"
@@ -2952,9 +3707,28 @@
     },
     "step": "unchanged"
    },
+   "Extract SECOND expression": {
+    "cases": {
+     "extract(second from t)": "extract(second from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract WEEK expression": {
+    "cases": {
+     "extract(week from d)": "CAST(FLOOR((EXTRACT(DOY FROM d) + 6 - EXTRACT(DOW FROM d)) / 7) AS BIGINT)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Extract YEAR expression": {
     "cases": {
      "extract(year from d)": "extract(year from d)"
+    },
+    "step": "unchanged"
+   },
+   "FirstValue over": {
+    "cases": {
+     "first_value(n) over (partition by g order by id)": "first_value(n) over (partition by g order by id)"
     },
     "step": "unchanged"
    },
@@ -2978,9 +3752,10 @@
    },
    "Greatest": {
     "cases": {
-     "greatest(n, m)": "greatest(n, m)"
+     "greatest(n, m)": "CASE WHEN n IS NULL OR m IS NULL THEN NULL ELSE GREATEST(n, m) END"
     },
-    "step": "unchanged"
+    "portable": false,
+    "step": "native"
    },
    "GroupConcat": {
     "cases": {
@@ -3012,28 +3787,28 @@
     "failures": {
      "macro": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
-       "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "got": "error: syntax error at or near \"ignore\" LINE 26: select id, last_value(n ignore nulls) over (order by id null... ^",
        "ok": false,
        "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
       }
      },
      "native": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
-       "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "got": "error: syntax error at or near \"ignore\" LINE 26: select id, last_value(n ignore nulls) over (order by id null... ^",
        "ok": false,
        "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
       }
      },
      "sqlglot": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
-       "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "got": "error: syntax error at or near \"ignore\" LINE 26: select id, last_value(n ignore nulls) over (order by id null... ^",
        "ok": false,
        "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
       }
      },
      "unchanged": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
-       "got": "error: syntax error at or near \"ignore\" LINE 14: select id, last_value(n ignore nulls) over (order by id rows... ^",
+       "got": "error: syntax error at or near \"ignore\" LINE 26: select id, last_value(n ignore nulls) over (order by id rows... ^",
        "ok": false,
        "sql": "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
       }
@@ -3047,6 +3822,13 @@
      "n in (7, 10)": "n IN (7, 10)"
     },
     "step": "macro"
+   },
+   "In unnest list": {
+    "cases": {
+     "n in unnest([7, 10])": "n in (7, 10)"
+    },
+    "portable": false,
+    "step": "native"
    },
    "Initcap expression": {
     "cases": {
@@ -3070,12 +3852,18 @@
     "failures": {
      "macro": {
       "json_extract(j, '$.a')": {
-       "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 26: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
         1.5,
         1.5,
         1.5,
@@ -3087,19 +3875,25 @@
        "sql": "JSON_EXTRACT_PATH('{\"a\": 1.50}', 'a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 26: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       }
      },
      "sqlglot": {
       "json_extract(j, '$.a')": {
-       "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 26: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
         1.5,
         1.5,
         1.5,
@@ -3111,19 +3905,25 @@
        "sql": "JSON_EXTRACT_PATH('{\"a\": 1.50}', 'a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: function json_extract_path(text, unknown) does not exist LINE 14: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 26: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       }
      },
      "unchanged": {
       "json_extract(j, '$.a')": {
-       "got": "error: function json_extract(text, unknown) does not exist LINE 14: select id, json_extract(j, '$.a') as r from src order by id ^ HINT: No function matches the given name and argument types. You might need t",
+       "got": "error: function json_extract(text, unknown) does not exist LINE 26: select id, json_extract(j, '$.a') as r from src order by id ^ HINT: No function matches the given name and argument types. You might need t",
        "ok": false,
        "sql": "json_extract(j, '$.a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
+        1.5,
         1.5,
         1.5,
         1.5,
@@ -3144,7 +3944,13 @@
          1,
          2
         ],
-        "z"
+        "z",
+        null,
+        null,
+        "dict {'b': 2}",
+        null,
+        null,
+        "y"
        ],
        "ok": false,
        "sql": "json_query(j, '$.a')"
@@ -3166,28 +3972,21 @@
     "failures": {
      "macro": {
       "to_json_string(parse_json(j))": {
-       "got": "error: function json_format(json) does not exist LINE 14: select id, JSON_FORMAT(CAST(j AS JSON)) as r from src order ... ^ HINT: No function matches the given name and argument types. You might need to add ",
+       "got": "error: function parse_json(text) does not exist LINE 26: select id, JSON_FORMAT(parse_json(j)) as r from src order by... ^ HINT: No function matches the given name and argument types. You might need to add e",
        "ok": false,
-       "sql": "JSON_FORMAT(CAST(j AS JSON))"
-      }
-     },
-     "native": {
-      "to_json_string(parse_json(j))": {
-       "got": "error: function to_json_string(json) does not exist LINE 14: select id, to_json_string(CAST(j AS JSON)) as r from src ord... ^ HINT: No function matches the given name and argument types. You might need to a",
-       "ok": false,
-       "sql": "to_json_string(CAST(j AS JSON))"
+       "sql": "JSON_FORMAT(parse_json(j))"
       }
      },
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": "error: function json_format(json) does not exist LINE 14: select id, JSON_FORMAT(CAST(j AS JSON)) as r from src order ... ^ HINT: No function matches the given name and argument types. You might need to add ",
+       "got": "error: function parse_json(text) does not exist LINE 26: select id, JSON_FORMAT(parse_json(j)) as r from src order by... ^ HINT: No function matches the given name and argument types. You might need to add e",
        "ok": false,
-       "sql": "JSON_FORMAT(CAST(j AS JSON))"
+       "sql": "JSON_FORMAT(parse_json(j))"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: function parse_json(text) does not exist LINE 14: select id, to_json_string(parse_json(j)) as r from src order... ^ HINT: No function matches the given name and argument types. You might need to add e",
+       "got": "error: function parse_json(text) does not exist LINE 26: select id, to_json_string(parse_json(j)) as r from src order... ^ HINT: No function matches the given name and argument types. You might need to add e",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -3199,21 +3998,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 14: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
+       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 26: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 14: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
+       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 26: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: function json_value_array(text, unknown) does not exist LINE 14: select id, json_value_array(j, '$.a') as r from src order by... ^ HINT: No function matches the given name and argument types. You migh",
+       "got": "error: function json_value_array(text, unknown) does not exist LINE 26: select id, json_value_array(j, '$.a') as r from src order by... ^ HINT: No function matches the given name and argument types. You migh",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -3251,11 +4050,24 @@
     },
     "step": "sqlglot"
    },
-   "Least": {
+   "LastValue over": {
     "cases": {
-     "least(n, m)": "least(n, m)"
+     "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)": "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)"
     },
     "step": "unchanged"
+   },
+   "Lead over": {
+    "cases": {
+     "lead(n) over (order by id)": "lead(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Least": {
+    "cases": {
+     "least(n, m)": "CASE WHEN n IS NULL OR m IS NULL THEN NULL ELSE LEAST(n, m) END"
+    },
+    "portable": false,
+    "step": "native"
    },
    "Left expression": {
     "cases": {
@@ -3265,15 +4077,29 @@
    },
    "Length": {
     "cases": {
-     "length(s)": "length(s)"
+     "char_length(s)": "LENGTH(s)",
+     "length(s)": "LENGTH(s)"
     },
-    "step": "unchanged"
+    "step": "sqlglot"
    },
    "Like expression": {
     "cases": {
      "s like 'H%'": "s like 'H%'"
     },
     "step": "unchanged"
+   },
+   "Ln": {
+    "cases": {
+     "ln(id)": "LN(id)",
+     "log(id)": "LN(id)"
+    },
+    "step": "macro"
+   },
+   "Log expression": {
+    "cases": {
+     "log(id, 10)": "LOG(10, id)"
+    },
+    "step": "macro"
    },
    "LogicalAnd": {
     "cases": {
@@ -3314,7 +4140,28 @@
    "Max": {
     "cases": {
      "max(d)": "max(d)",
+     "max(n)": "max(n)",
      "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Max over": {
+    "cases": {
+     "max(n) over (partition by g)": "max(n) over (partition by g)"
+    },
+    "step": "unchanged"
+   },
+   "Min": {
+    "cases": {
+     "min(d)": "min(d)",
+     "min(n)": "min(n)",
+     "min(t)": "min(t)"
+    },
+    "step": "unchanged"
+   },
+   "Min over": {
+    "cases": {
+     "min(n) over (partition by g)": "min(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -3352,16 +4199,28 @@
    },
    "OrderBy nulls": {
     "cases": {
-     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
-     "row_number() over (order by n desc)": "row_number() over (order by n desc nulls last)",
-     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+     "lag(id) over (order by n, id)": "lag(id) over (order by n nulls first, id nulls first)",
+     "row_number() over (order by n desc, id)": "row_number() over (order by n desc nulls last, id nulls first)",
+     "row_number() over (order by n, id)": "row_number() over (order by n nulls first, id nulls first)"
     },
     "portable": false,
     "step": "native"
    },
+   "Pad expression fill_pattern": {
+    "cases": {
+     "rpad(s, 12, '*')": "rpad(s, 12, '*')"
+    },
+    "step": "unchanged"
+   },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "lpad(s, 3, '*')"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression is_left": {
+    "cases": {
+     "lpad(s, 3)": "lpad(s, 3)"
     },
     "step": "unchanged"
    },
@@ -3376,6 +4235,12 @@
      "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(TO_TIMESTAMP(SUBSTRING(moment FROM 12), 'HH24:MI:SS') AS TIME)"
     },
     "step": "native"
+   },
+   "Pow expression": {
+    "cases": {
+     "pow(f, 2)": "POWER(f, 2)"
+    },
+    "step": "macro"
    },
    "Rank over": {
     "cases": {
@@ -3427,6 +4292,14 @@
     },
     "step": "unchanged"
    },
+   "Round": {
+    "cases": {
+     "round(f)": "ROUND(CAST(f AS NUMERIC))",
+     "round(x)": "ROUND(CAST(x AS NUMERIC))"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Round decimals": {
     "cases": {
      "round(f, 1)": "ROUND(CAST(f AS NUMERIC), 1)",
@@ -3463,9 +4336,21 @@
     "portable": false,
     "step": "native"
    },
+   "Sqrt": {
+    "cases": {
+     "sqrt(id)": "sqrt(id)"
+    },
+    "step": "unchanged"
+   },
    "StartsWith expression": {
     "cases": {
      "starts_with(s, 'H')": "starts_with(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "Stddev": {
+    "cases": {
+     "stddev(f)": "stddev(f)"
     },
     "step": "unchanged"
    },
@@ -3477,6 +4362,7 @@
    },
    "StrPosition substr": {
     "cases": {
+     "instr(s, 'o')": "POSITION('o' IN s)",
      "strpos(s, '1')": "POSITION('1' IN s)",
      "strpos(s, 'o')": "POSITION('o' IN s)"
     },
@@ -3506,12 +4392,30 @@
     },
     "step": "macro"
    },
+   "Substring length zero": {
+    "cases": {
+     "substr(s, 0, 2)": "SUBSTRING(s FROM 1 FOR 2)"
+    },
+    "step": "native"
+   },
    "Substring negative": {
     "cases": {
      "substr('Café', -2)": "RIGHT('Café', 2)",
      "substr(s, -2)": "RIGHT(s, 2)"
     },
     "step": "native"
+   },
+   "Substring number": {
+    "cases": {
+     "substr(s, 2)": "SUBSTRING(s FROM 2)"
+    },
+    "step": "macro"
+   },
+   "Substring zero": {
+    "cases": {
+     "substr(s, 0)": "SUBSTRING(s FROM 0)"
+    },
+    "step": "macro"
    },
    "Sum": {
     "cases": {
@@ -3538,9 +4442,27 @@
     },
     "step": "native"
    },
+   "TimeToStr %A": {
+    "cases": {
+     "format_date('%A', d)": "TO_CHAR(CAST(d AS DATE), 'TMDay')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %B%Y": {
+    "cases": {
+     "format_date('%B %Y', d)": "TO_CHAR(CAST(d AS DATE), 'TMMonth YYYY')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %H%M": {
     "cases": {
      "format_timestamp('%H:%M', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'HH24:MI')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S": {
+    "cases": {
+     "format_timestamp('%H:%M:%S', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'HH24:MI:SS')"
     },
     "step": "macro"
    },
@@ -3556,8 +4478,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %U": {
+    "cases": {
+     "format_date('%U', d)": "LPAD(CAST(FLOOR((EXTRACT(DOY FROM d) + 6 - EXTRACT(DOW FROM d)) / 7) AS BIGINT)::TEXT, 2, '0')"
+    },
+    "step": "native"
+   },
+   "TimeToStr %Y": {
+    "cases": {
+     "format_date('%Y', d)": "TO_CHAR(CAST(d AS DATE), 'YYYY')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
+     "format_date('%F', d)": "TO_CHAR(CAST(d AS DATE), 'YYYY-MM-DD')",
      "format_date('%Y%m%d', d)": "TO_CHAR(CAST(d AS DATE), 'YYYYMMDD')"
     },
     "step": "macro"
@@ -3571,6 +4506,12 @@
    "TimeToStr %b%d": {
     "cases": {
      "format_date('%b %d', d)": "TO_CHAR(CAST(d AS DATE), 'TMMon DD')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %j": {
+    "cases": {
+     "format_date('%j', d)": "TO_CHAR(CAST(d AS DATE), 'DDD')"
     },
     "step": "macro"
    },
@@ -3628,6 +4569,18 @@
     },
     "step": "native"
    },
+   "TimestampSub DAY number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 day)": "(t - INTERVAL '1 DAY')"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampSub HOUR number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 hour)": "(t - INTERVAL '1 HOUR')"
+    },
+    "step": "sqlglot"
+   },
    "TimestampSub MINUTE number": {
     "cases": {
      "timestamp_sub(t, interval 90 minute)": "(t - INTERVAL '90 MINUTE')"
@@ -3676,6 +4629,12 @@
     },
     "step": "unchanged"
    },
+   "Trunc decimals": {
+    "cases": {
+     "trunc(x, 1)": "trunc(x, 1)"
+    },
+    "step": "unchanged"
+   },
    "TryCast safe DATE": {
     "cases": {
      "safe_cast(q as date)": "CASE WHEN PG_INPUT_IS_VALID(CAST(q AS TEXT), 'date') THEN CAST(q AS date) END"
@@ -3710,7 +4669,7 @@
     "failures": {
      "unchanged": {
       "safe_cast(q as time)": {
-       "got": "error: syntax error at or near \"as\" LINE 14: select id, safe_cast(q as time) as r from src order by id ^",
+       "got": "error: syntax error at or near \"as\" LINE 26: select id, safe_cast(q as time) as r from src order by id ^",
        "ok": false,
        "sql": "safe_cast(q as time)"
       }
@@ -3760,11 +4719,31 @@
     },
     "step": "native"
    },
+   "Unnest computed": {
+    "cases": {
+     "(select max(v) from unnest(split(p, ',')) as v)": "(select max(v) from UNNEST(CASE WHEN p = '' THEN ARRAY[''] ELSE STRING_TO_ARRAY(p, ',') END) as v)"
+    },
+    "portable": false,
+    "step": "macro"
+   },
+   "Unnest list": {
+    "cases": {
+     "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from UNNEST(ARRAY[3, 9]) as v)"
+    },
+    "portable": false,
+    "step": "macro"
+   },
    "Upper": {
     "cases": {
      "upper(s)": "upper(s)"
     },
     "step": "unchanged"
+   },
+   "Variance": {
+    "cases": {
+     "variance(f)": "VAR_SAMP(f)"
+    },
+    "step": "macro"
    },
    "call repeat": {
     "cases": {
@@ -3775,7 +4754,7 @@
   }
  },
  "snowflake": {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "emulator": true,
   "engine": "fakesnow 0.14.2 (emulator)",
   "functions": {
@@ -3802,6 +4781,13 @@
      "approx_count_distinct(m)": "approx_count_distinct(m)"
     },
     "step": "unchanged"
+   },
+   "ArrayAgg Order": {
+    "cases": {
+     "array_agg(id order by f desc)": "ARRAY_AGG(id) WITHIN GROUP (ORDER BY f DESC NULLS LAST)",
+     "array_agg(id order by f)": "ARRAY_AGG(id) WITHIN GROUP (ORDER BY f NULLS FIRST)"
+    },
+    "step": "macro"
    },
    "ArraySize Split": {
     "cases": {
@@ -3865,6 +4851,12 @@
     "failures": {},
     "step": null
    },
+   "Cast BOOL": {
+    "cases": {
+     "cast(cast(b as string) as bool)": "cast(\n    cast(b as TEXT)\n     as boolean)"
+    },
+    "step": "macro"
+   },
    "Cast DATE": {
     "cases": {
      "cast(t as date)": "cast(t as date)"
@@ -3904,6 +4896,7 @@
      "cast(d as string)": "cast(d as TEXT)",
      "cast(n as string)": "cast(n as TEXT)"
     },
+    "caveat": "The text of a FLOAT64 can differ on this target, 1.0 for 1.",
     "step": "macro"
    },
    "Cast TIME": {
@@ -3933,7 +4926,8 @@
    },
    "Concat safe": {
     "cases": {
-     "concat(s, '-', p)": "concat(s, '-', p)"
+     "concat(s, '-', p)": "concat(s, '-', p)",
+     "concat(s, p)": "concat(s, p)"
     },
     "step": "unchanged"
    },
@@ -3943,9 +4937,23 @@
     },
     "step": "macro"
    },
+   "Count": {
+    "cases": {
+     "count(*)": "count(*)",
+     "count(n)": "count(n)"
+    },
+    "step": "unchanged"
+   },
    "Count Distinct": {
     "cases": {
      "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "Count over": {
+    "cases": {
+     "count(*) over (partition by g)": "count(*) over (partition by g)",
+     "count(n) over (partition by g)": "count(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -3992,6 +5000,12 @@
     },
     "step": "native"
    },
+   "DateAdd YEAR number": {
+    "cases": {
+     "date_add(d, interval 1 year)": "TO_DATE(DATEADD(YEAR, 1, d))"
+    },
+    "step": "native"
+   },
    "DateDiff DAY date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, day)": "datediff(\n        day,\n        d2,\n        d\n        )"
@@ -4022,6 +5036,18 @@
     },
     "step": "macro"
    },
+   "DateSub DAY computed": {
+    "cases": {
+     "date_sub(d, interval n day)": "TO_DATE(DATEADD(DAY, -(n), d))"
+    },
+    "step": "native"
+   },
+   "DateSub DAY number": {
+    "cases": {
+     "date_sub(d, interval 1 day)": "TO_DATE(DATEADD(DAY, -1, d))"
+    },
+    "step": "native"
+   },
    "DateSub MONTH computed": {
     "cases": {
      "date_sub(d, interval n month)": "TO_DATE(DATEADD(MONTH, -(n), d))"
@@ -4031,6 +5057,18 @@
    "DateSub MONTH number": {
     "cases": {
      "date_sub(d, interval 1 month)": "TO_DATE(DATEADD(MONTH, -1, d))"
+    },
+    "step": "native"
+   },
+   "DateSub WEEK number": {
+    "cases": {
+     "date_sub(d, interval 1 week)": "TO_DATE(DATEADD(WEEK, -1, d))"
+    },
+    "step": "native"
+   },
+   "DateSub YEAR number": {
+    "cases": {
+     "date_sub(d, interval 1 year)": "TO_DATE(DATEADD(YEAR, -1, d))"
     },
     "step": "native"
    },
@@ -4113,6 +5151,12 @@
     },
     "step": "macro"
    },
+   "DenseRank over": {
+    "cases": {
+     "dense_rank() over (order by g)": "dense_rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Div expression": {
     "cases": {
      "n / (m + 1)": "n / (m + 1)",
@@ -4133,6 +5177,12 @@
      "ends_with(s, 'd')": "ENDSWITH(s, 'd')"
     },
     "step": "macro"
+   },
+   "Exp": {
+    "cases": {
+     "exp(f)": "exp(f)"
+    },
+    "step": "unchanged"
    },
    "Extract DATE expression": {
     "cases": {
@@ -4164,6 +5214,12 @@
     },
     "step": "macro"
    },
+   "Extract ISOYEAR expression": {
+    "cases": {
+     "extract(isoyear from d)": "DATE_PART(YEAROFWEEKISO, d)"
+    },
+    "step": "macro"
+   },
    "Extract MINUTE expression": {
     "cases": {
      "extract(minute from t)": "DATE_PART(MINUTE, t)"
@@ -4182,11 +5238,29 @@
     },
     "step": "macro"
    },
+   "Extract SECOND expression": {
+    "cases": {
+     "extract(second from t)": "DATE_PART(SECOND, t)"
+    },
+    "step": "macro"
+   },
+   "Extract WEEK expression": {
+    "cases": {
+     "extract(week from d)": "CAST(FLOOR((DAYOFYEAR(d) + 6 - DAYOFWEEK(d)) / 7) AS BIGINT)"
+    },
+    "step": "native"
+   },
    "Extract YEAR expression": {
     "cases": {
      "extract(year from d)": "DATE_PART(YEAR, d)"
     },
     "step": "macro"
+   },
+   "FirstValue over": {
+    "cases": {
+     "first_value(n) over (partition by g order by id)": "first_value(n) over (partition by g order by id)"
+    },
+    "step": "unchanged"
    },
    "Floor": {
     "cases": {
@@ -4238,7 +5312,9 @@
        "got": [
         "[\"Hello World\",\"Été no 12\",\"a.b-c_d\"]",
         "[\"\",\"O'Neil 7\"]",
-        "[null]"
+        "[null]",
+        "[\"abc\",null,\"ete\",\"zz\"]",
+        "[null,\"yy\"]"
        ],
        "ok": false,
        "sql": "ARRAY_AGG(s) WITHIN GROUP (ORDER BY id NULLS FIRST)"
@@ -4259,6 +5335,12 @@
      "n in (7, 10)": "n IN (7, 10)"
     },
     "step": "macro"
+   },
+   "In unnest list": {
+    "cases": {
+     "n in unnest([7, 10])": "n in (7, 10)"
+    },
+    "step": "native"
    },
    "Initcap expression": {
     "cases": {
@@ -4288,6 +5370,12 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -4295,6 +5383,12 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -4314,6 +5408,12 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -4321,6 +5421,12 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -4355,7 +5461,13 @@
         "{}",
         null,
         "{\"a\":[1,2],\"k\":3}",
-        "{\"k\":true,\"a\":\"z\"}"
+        "{\"k\":true,\"a\":\"z\"}",
+        "{\"k\":\"w\"}",
+        null,
+        "{\"a\":{\"b\":2}}",
+        null,
+        null,
+        "{\"a\":\"y\"}"
        ],
        "ok": false,
        "sql": "TO_JSON(parse_json(j))"
@@ -4369,7 +5481,13 @@
         "{}",
         null,
         "{\"a\":[1,2],\"k\":3}",
-        "{\"k\":true,\"a\":\"z\"}"
+        "{\"k\":true,\"a\":\"z\"}",
+        "{\"k\":\"w\"}",
+        null,
+        "{\"a\":{\"b\":2}}",
+        null,
+        null,
+        "{\"a\":\"y\"}"
        ],
        "ok": false,
        "sql": "TO_JSON(parse_json(j))"
@@ -4427,6 +5545,18 @@
     },
     "step": "unchanged"
    },
+   "LastValue over": {
+    "cases": {
+     "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)": "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Lead over": {
+    "cases": {
+     "lead(n) over (order by id)": "lead(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Least": {
     "cases": {
      "least(n, m)": "least(n, m)"
@@ -4441,15 +5571,29 @@
    },
    "Length": {
     "cases": {
-     "length(s)": "length(s)"
+     "char_length(s)": "LENGTH(s)",
+     "length(s)": "LENGTH(s)"
     },
-    "step": "unchanged"
+    "step": "sqlglot"
    },
    "Like expression": {
     "cases": {
      "s like 'H%'": "s like 'H%'"
     },
     "step": "unchanged"
+   },
+   "Ln": {
+    "cases": {
+     "ln(id)": "LN(id)",
+     "log(id)": "LN(id)"
+    },
+    "step": "macro"
+   },
+   "Log expression": {
+    "cases": {
+     "log(id, 10)": "LOG(10, id)"
+    },
+    "step": "macro"
    },
    "LogicalAnd": {
     "cases": {
@@ -4490,7 +5634,28 @@
    "Max": {
     "cases": {
      "max(d)": "max(d)",
+     "max(n)": "max(n)",
      "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Max over": {
+    "cases": {
+     "max(n) over (partition by g)": "max(n) over (partition by g)"
+    },
+    "step": "unchanged"
+   },
+   "Min": {
+    "cases": {
+     "min(d)": "min(d)",
+     "min(n)": "min(n)",
+     "min(t)": "min(t)"
+    },
+    "step": "unchanged"
+   },
+   "Min over": {
+    "cases": {
+     "min(n) over (partition by g)": "min(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -4528,16 +5693,28 @@
    },
    "OrderBy nulls": {
     "cases": {
-     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
-     "row_number() over (order by n desc)": "row_number() over (order by n desc nulls last)",
-     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+     "lag(id) over (order by n, id)": "lag(id) over (order by n nulls first, id nulls first)",
+     "row_number() over (order by n desc, id)": "row_number() over (order by n desc nulls last, id nulls first)",
+     "row_number() over (order by n, id)": "row_number() over (order by n nulls first, id nulls first)"
     },
     "portable": false,
     "step": "native"
    },
+   "Pad expression fill_pattern": {
+    "cases": {
+     "rpad(s, 12, '*')": "rpad(s, 12, '*')"
+    },
+    "step": "unchanged"
+   },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "lpad(s, 3, '*')"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression is_left": {
+    "cases": {
+     "lpad(s, 3)": "lpad(s, 3)"
     },
     "step": "unchanged"
    },
@@ -4552,6 +5729,12 @@
      "parse_time('%H:%M:%S', substr(moment, 12))": "TO_TIME(SUBSTRING(moment, 12), 'HH24:MI:SS')"
     },
     "step": "native"
+   },
+   "Pow expression": {
+    "cases": {
+     "pow(f, 2)": "POWER(f, 2)"
+    },
+    "step": "macro"
    },
    "Rank over": {
     "cases": {
@@ -4603,6 +5786,13 @@
     },
     "step": "unchanged"
    },
+   "Round": {
+    "cases": {
+     "round(f)": "round(f)",
+     "round(x)": "round(x)"
+    },
+    "step": "unchanged"
+   },
    "Round decimals": {
     "cases": {
      "round(f, 1)": "round(f, 1)",
@@ -4637,11 +5827,23 @@
     },
     "step": "unchanged"
    },
+   "Sqrt": {
+    "cases": {
+     "sqrt(id)": "sqrt(id)"
+    },
+    "step": "unchanged"
+   },
    "StartsWith expression": {
     "cases": {
      "starts_with(s, 'H')": "STARTSWITH(s, 'H')"
     },
     "step": "macro"
+   },
+   "Stddev": {
+    "cases": {
+     "stddev(f)": "stddev(f)"
+    },
+    "step": "unchanged"
    },
    "StddevSamp": {
     "cases": {
@@ -4651,6 +5853,7 @@
    },
    "StrPosition substr": {
     "cases": {
+     "instr(s, 'o')": "CHARINDEX('o', s)",
      "strpos(s, '1')": "CHARINDEX('1', s)",
      "strpos(s, 'o')": "CHARINDEX('o', s)"
     },
@@ -4680,10 +5883,28 @@
     },
     "step": "macro"
    },
+   "Substring length zero": {
+    "cases": {
+     "substr(s, 0, 2)": "SUBSTRING(s, 0, 2)"
+    },
+    "step": "macro"
+   },
    "Substring negative": {
     "cases": {
      "substr('Café', -2)": "SUBSTRING('Café', -2)",
      "substr(s, -2)": "SUBSTRING(s, -2)"
+    },
+    "step": "macro"
+   },
+   "Substring number": {
+    "cases": {
+     "substr(s, 2)": "SUBSTRING(s, 2)"
+    },
+    "step": "macro"
+   },
+   "Substring zero": {
+    "cases": {
+     "substr(s, 0)": "SUBSTRING(s, 0)"
     },
     "step": "macro"
    },
@@ -4712,9 +5933,27 @@
     },
     "step": "native"
    },
+   "TimeToStr %A": {
+    "cases": {
+     "format_date('%A', d)": "TO_CHAR(TO_DATE(d), '%A')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %B%Y": {
+    "cases": {
+     "format_date('%B %Y', d)": "TO_CHAR(TO_DATE(d), 'mmmm yyyy')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %H%M": {
     "cases": {
      "format_timestamp('%H:%M', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'hh24:mi')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S": {
+    "cases": {
+     "format_timestamp('%H:%M:%S', t)": "TO_CHAR(CAST(t AS TIMESTAMP), 'hh24:mi:ss')"
     },
     "step": "macro"
    },
@@ -4730,8 +5969,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %U": {
+    "cases": {
+     "format_date('%U', d)": "TO_CHAR(TO_DATE(d), '%U')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %Y": {
+    "cases": {
+     "format_date('%Y', d)": "TO_CHAR(TO_DATE(d), 'yyyy')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
+     "format_date('%F', d)": "TO_CHAR(TO_DATE(d), 'yyyy-mm-DD')",
      "format_date('%Y%m%d', d)": "TO_CHAR(TO_DATE(d), 'yyyymmDD')"
     },
     "step": "macro"
@@ -4745,6 +5997,12 @@
    "TimeToStr %b%d": {
     "cases": {
      "format_date('%b %d', d)": "TO_CHAR(TO_DATE(d), 'mon DD')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %j": {
+    "cases": {
+     "format_date('%j', d)": "TO_CHAR(TO_DATE(d), '%j')"
     },
     "step": "macro"
    },
@@ -4802,6 +6060,18 @@
     },
     "step": "sqlglot"
    },
+   "TimestampSub DAY number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 day)": "TIMESTAMPADD(DAY, '1' * -1, t)"
+    },
+    "step": "sqlglot"
+   },
+   "TimestampSub HOUR number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 hour)": "TIMESTAMPADD(HOUR, '1' * -1, t)"
+    },
+    "step": "sqlglot"
+   },
    "TimestampSub MINUTE number": {
     "cases": {
      "timestamp_sub(t, interval 90 minute)": "TIMESTAMPADD(MINUTE, '90' * -1, t)"
@@ -4851,6 +6121,12 @@
     },
     "step": "unchanged"
    },
+   "Trunc decimals": {
+    "cases": {
+     "trunc(x, 1)": "trunc(x, 1)"
+    },
+    "step": "unchanged"
+   },
    "TryCast safe DATE": {
     "cases": {
      "safe_cast(q as date)": "try_cast(q as date)"
@@ -4868,7 +6144,7 @@
      },
      "sqlglot": {
       "safe_cast(q as datetime)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMP)"
       }
@@ -4899,7 +6175,7 @@
     "failures": {
      "sqlglot": {
       "safe_cast(q as time)": {
-       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"12abc\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"15\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIME)"
       }
@@ -4962,9 +6238,33 @@
     },
     "step": "macro"
    },
+   "Unnest computed": {
+    "failures": {
+     "sqlglot": {
+      "(select max(v) from unnest(split(p, ',')) as v)": {
+       "got": "error: 001003 (42000): Expecting ). Line 26, Col: 41. 'same' as varchar) as label, cast(null as varchar) as moment ) select id, (select max(v) from value FROM TABLE(FLATTEN(INPUT => split(p, ','))) AS _u(seq",
+       "ok": false,
+       "sql": "(select max(v) from value FROM TABLE(FLATTEN(INPUT => split(p, ','))) AS _u(seq, key, path, index, value, this) as v)"
+      }
+     }
+    },
+    "step": null
+   },
+   "Unnest list": {
+    "cases": {
+     "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from (SELECT value::BIGINT AS v FROM TABLE(FLATTEN(INPUT => [3, 9]))) AS _v)"
+    },
+    "step": "native"
+   },
    "Upper": {
     "cases": {
      "upper(s)": "upper(s)"
+    },
+    "step": "unchanged"
+   },
+   "Variance": {
+    "cases": {
+     "variance(f)": "variance(f)"
     },
     "step": "unchanged"
    },
@@ -4977,7 +6277,7 @@
   }
  },
  "trino": {
-  "date": "2026-12-24",
+  "date": "2026-12-25",
   "emulator": false,
   "engine": "Trino 484 (Iceberg)",
   "functions": {
@@ -5002,6 +6302,13 @@
    "ApproxDistinct": {
     "cases": {
      "approx_count_distinct(m)": "APPROX_DISTINCT(m)"
+    },
+    "step": "macro"
+   },
+   "ArrayAgg Order": {
+    "cases": {
+     "array_agg(id order by f desc)": "ARRAY_AGG(id ORDER BY f DESC)",
+     "array_agg(id order by f)": "ARRAY_AGG(id ORDER BY f NULLS FIRST)"
     },
     "step": "macro"
    },
@@ -5039,11 +6346,24 @@
    "Bracket ApproxQuantiles": {
     "failures": {
      "native": {
+      "approx_quantiles(id, 4)[offset(1)]": {
+       "got": [
+        1,
+        3,
+        4,
+        8,
+        11
+       ],
+       "ok": false,
+       "sql": "APPROX_PERCENTILE(id, 0.25)"
+      },
       "approx_quantiles(n, 2)[offset(1)]": {
        "got": [
         3,
         10,
-        null
+        null,
+        4,
+        6
        ],
        "ok": false,
        "sql": "APPROX_PERCENTILE(n, 0.5)"
@@ -5051,17 +6371,17 @@
      },
      "unchanged": {
       "approx_quantiles(id, 4)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_200734_01435_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_001620_00028_3k48j)",
        "ok": false,
        "sql": "approx_quantiles(id, 4)[offset(1)]"
       },
       "approx_quantiles(n, 10)[offset(9)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_200734_01437_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_001620_00030_3k48j)",
        "ok": false,
        "sql": "approx_quantiles(n, 10)[offset(9)]"
       },
       "approx_quantiles(n, 2)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:11: Function 'approx_quantiles' not registered\", query_id=20261224_200734_01433_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_001620_00026_3k48j)",
        "ok": false,
        "sql": "approx_quantiles(n, 2)[offset(1)]"
       }
@@ -5091,13 +6411,19 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 14:12: Unknown type: bignumeric\", query_id=20261224_200734_01446_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 26:12: Unknown type: bignumeric\", query_id=20261225_001621_00039_3k48j)",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
      }
     },
     "step": null
+   },
+   "Cast BOOL": {
+    "cases": {
+     "cast(cast(b as string) as bool)": "cast(\n    cast(b as VARCHAR)\n as boolean)"
+    },
+    "step": "macro"
    },
    "Cast DATE": {
     "cases": {
@@ -5137,6 +6463,7 @@
      "cast(d as string)": "cast(d as VARCHAR)",
      "cast(n as string)": "cast(n as VARCHAR)"
     },
+    "caveat": "The text of a FLOAT64 can differ on this target, 1.0 for 1.",
     "step": "macro"
    },
    "Cast TIME": {
@@ -5166,7 +6493,8 @@
    },
    "Concat safe": {
     "cases": {
-     "concat(s, '-', p)": "s || '-' || p"
+     "concat(s, '-', p)": "s || '-' || p",
+     "concat(s, p)": "s || p"
     },
     "step": "macro"
    },
@@ -5176,9 +6504,23 @@
     },
     "step": "native"
    },
+   "Count": {
+    "cases": {
+     "count(*)": "count(*)",
+     "count(n)": "count(n)"
+    },
+    "step": "unchanged"
+   },
    "Count Distinct": {
     "cases": {
      "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "Count over": {
+    "cases": {
+     "count(*) over (partition by g)": "count(*) over (partition by g)",
+     "count(n) over (partition by g)": "count(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -5225,6 +6567,12 @@
     },
     "step": "macro"
    },
+   "DateAdd YEAR number": {
+    "cases": {
+     "date_add(d, interval 1 year)": "date_add('year', 1, d)"
+    },
+    "step": "macro"
+   },
    "DateDiff DAY date_part_boundary expression": {
     "cases": {
      "date_diff(d, d2, day)": "((to_milliseconds((CAST(CAST(d AS TIMESTAMP) AS DATE) - CAST(CAST(d2 AS TIMESTAMP) AS DATE)))) / 86400000)"
@@ -5255,6 +6603,18 @@
     },
     "step": "macro"
    },
+   "DateSub DAY computed": {
+    "cases": {
+     "date_sub(d, interval n day)": "DATE_ADD('DAY', CAST(n AS BIGINT) * -1, d)"
+    },
+    "step": "sqlglot"
+   },
+   "DateSub DAY number": {
+    "cases": {
+     "date_sub(d, interval 1 day)": "date_add('day', -1, d)"
+    },
+    "step": "macro"
+   },
    "DateSub MONTH computed": {
     "cases": {
      "date_sub(d, interval n month)": "DATE_ADD('MONTH', CAST(n AS BIGINT) * -1, d)"
@@ -5264,6 +6624,18 @@
    "DateSub MONTH number": {
     "cases": {
      "date_sub(d, interval 1 month)": "date_add('month', -1, d)"
+    },
+    "step": "macro"
+   },
+   "DateSub WEEK number": {
+    "cases": {
+     "date_sub(d, interval 1 week)": "date_add('week', -1, d)"
+    },
+    "step": "macro"
+   },
+   "DateSub YEAR number": {
+    "cases": {
+     "date_sub(d, interval 1 year)": "date_add('year', -1, d)"
     },
     "step": "macro"
    },
@@ -5346,6 +6718,12 @@
     },
     "step": "macro"
    },
+   "DenseRank over": {
+    "cases": {
+     "dense_rank() over (order by g)": "dense_rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
    "Div expression": {
     "cases": {
      "n / (m + 1)": "(CAST(n AS DOUBLE) / (m + 1))",
@@ -5364,6 +6742,12 @@
    "EndsWith expression": {
     "cases": {
      "ends_with(s, 'd')": "ends_with(s, 'd')"
+    },
+    "step": "unchanged"
+   },
+   "Exp": {
+    "cases": {
+     "exp(f)": "exp(f)"
     },
     "step": "unchanged"
    },
@@ -5399,6 +6783,12 @@
     },
     "step": "macro"
    },
+   "Extract ISOYEAR expression": {
+    "cases": {
+     "extract(isoyear from d)": "EXTRACT(YEAR_OF_WEEK FROM d)"
+    },
+    "step": "macro"
+   },
    "Extract MINUTE expression": {
     "cases": {
      "extract(minute from t)": "extract(minute from t)"
@@ -5417,9 +6807,28 @@
     },
     "step": "unchanged"
    },
+   "Extract SECOND expression": {
+    "cases": {
+     "extract(second from t)": "extract(second from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract WEEK expression": {
+    "cases": {
+     "extract(week from d)": "((DAY_OF_YEAR(d) + 6 - DAY_OF_WEEK(d) % 7) / 7)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Extract YEAR expression": {
     "cases": {
      "extract(year from d)": "extract(year from d)"
+    },
+    "step": "unchanged"
+   },
+   "FirstValue over": {
+    "cases": {
+     "first_value(n) over (partition by g order by id)": "first_value(n) over (partition by g order by id)"
     },
     "step": "unchanged"
    },
@@ -5486,6 +6895,13 @@
     },
     "step": "macro"
    },
+   "In unnest list": {
+    "cases": {
+     "n in unnest([7, 10])": "n in (7, 10)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Initcap expression": {
     "cases": {
      "initcap(s)": "REGEXP_REPLACE(LOWER(s), '([\\p{L}\\p{N}''])([\\p{L}\\p{N}'']*)', x -> UPPER(x[1]) || x[2])"
@@ -5514,6 +6930,12 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -5521,6 +6943,12 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -5540,6 +6968,12 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -5547,6 +6981,12 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -5560,17 +7000,17 @@
      },
      "unchanged": {
       "json_query('{\"a\": 1.50}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 14:39: missing {'lax', 'strict'} at '$'\", query_id=20261224_200740_01609_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_001636_00236_3k48j)",
        "ok": false,
        "sql": "json_query('{\"a\": 1.50}', '$.a')"
       },
       "json_query('{\"a\": null}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 14:39: missing {'lax', 'strict'} at '$'\", query_id=20261224_200740_01607_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_001636_00234_3k48j)",
        "ok": false,
        "sql": "json_query('{\"a\": null}', '$.a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 14:27: missing {'lax', 'strict'} at '$'\", query_id=20261224_200740_01604_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:27: missing {'lax', 'strict'} at '$'\", query_id=20261225_001636_00231_3k48j)",
        "ok": false,
        "sql": "json_query(j, '$.a')"
       }
@@ -5591,42 +7031,21 @@
     "failures": {
      "macro": {
       "to_json_string(parse_json(j))": {
-       "got": [
-        "{\"a\":{\"b\":1},\"k\":\"v\"}",
-        "{\"k\":null}",
-        "{}",
-        null,
-        "{\"a\":[1,2],\"k\":3}",
-        "{\"k\":true,\"a\":\"z\"}"
-       ],
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_001636_00244_3k48j)",
        "ok": false,
-       "sql": "JSON_FORMAT(CAST(JSON_PARSE(j) AS JSON))"
-      }
-     },
-     "native": {
-      "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'to_json_string' not registered\", query_id=20261224_200743_01619_rxmmb)",
-       "ok": false,
-       "sql": "to_json_string(JSON_PARSE(j))"
+       "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": [
-        "{\"a\":{\"b\":1},\"k\":\"v\"}",
-        "{\"k\":null}",
-        "{}",
-        null,
-        "{\"a\":[1,2],\"k\":3}",
-        "{\"k\":true,\"a\":\"z\"}"
-       ],
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_001636_00246_3k48j)",
        "ok": false,
-       "sql": "JSON_FORMAT(CAST(JSON_PARSE(j) AS JSON))"
+       "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:27: Function 'parse_json' not registered\", query_id=20261224_200743_01621_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:27: Function 'parse_json' not registered\", query_id=20261225_001636_00248_3k48j)",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -5638,21 +7057,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_200743_01623_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_001637_00250_3k48j)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261224_200743_01625_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_001637_00252_3k48j)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 14:12: Function 'json_value_array' not registered\", query_id=20261224_200743_01627_rxmmb)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'json_value_array' not registered\", query_id=20261225_001637_00254_3k48j)",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -5690,6 +7109,18 @@
     },
     "step": "sqlglot"
    },
+   "LastValue over": {
+    "cases": {
+     "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)": "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Lead over": {
+    "cases": {
+     "lead(n) over (order by id)": "lead(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
    "Least": {
     "cases": {
      "least(n, m)": "least(n, m)"
@@ -5704,15 +7135,29 @@
    },
    "Length": {
     "cases": {
-     "length(s)": "length(s)"
+     "char_length(s)": "LENGTH(s)",
+     "length(s)": "LENGTH(s)"
     },
-    "step": "unchanged"
+    "step": "sqlglot"
    },
    "Like expression": {
     "cases": {
      "s like 'H%'": "s like 'H%'"
     },
     "step": "unchanged"
+   },
+   "Ln": {
+    "cases": {
+     "ln(id)": "LN(id)",
+     "log(id)": "LN(id)"
+    },
+    "step": "macro"
+   },
+   "Log expression": {
+    "cases": {
+     "log(id, 10)": "LOG(10, id)"
+    },
+    "step": "macro"
    },
    "LogicalAnd": {
     "cases": {
@@ -5753,7 +7198,28 @@
    "Max": {
     "cases": {
      "max(d)": "max(d)",
+     "max(n)": "max(n)",
      "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Max over": {
+    "cases": {
+     "max(n) over (partition by g)": "max(n) over (partition by g)"
+    },
+    "step": "unchanged"
+   },
+   "Min": {
+    "cases": {
+     "min(d)": "min(d)",
+     "min(n)": "min(n)",
+     "min(t)": "min(t)"
+    },
+    "step": "unchanged"
+   },
+   "Min over": {
+    "cases": {
+     "min(n) over (partition by g)": "min(n) over (partition by g)"
     },
     "step": "unchanged"
    },
@@ -5791,18 +7257,31 @@
    },
    "OrderBy nulls": {
     "cases": {
-     "lag(id) over (order by n)": "lag(id) over (order by n nulls first)",
-     "row_number() over (order by n desc)": "row_number() over (order by n desc)",
-     "row_number() over (order by n)": "row_number() over (order by n nulls first)"
+     "lag(id) over (order by n, id)": "lag(id) over (order by n nulls first, id nulls first)",
+     "row_number() over (order by n desc, id)": "row_number() over (order by n desc, id nulls first)",
+     "row_number() over (order by n, id)": "row_number() over (order by n nulls first, id nulls first)"
     },
     "portable": false,
     "step": "native"
+   },
+   "Pad expression fill_pattern": {
+    "cases": {
+     "rpad(s, 12, '*')": "rpad(s, 12, '*')"
+    },
+    "step": "unchanged"
    },
    "Pad expression fill_pattern is_left": {
     "cases": {
      "lpad(s, 3, '*')": "lpad(s, 3, '*')"
     },
     "step": "unchanged"
+   },
+   "Pad expression is_left": {
+    "cases": {
+     "lpad(s, 3)": "LPAD(s, 3, ' ')"
+    },
+    "portable": false,
+    "step": "macro"
    },
    "ParseDatetime default_year %H%M%S%Y%d%m": {
     "cases": {
@@ -5815,6 +7294,12 @@
      "parse_time('%H:%M:%S', substr(moment, 12))": "CAST(DATE_PARSE(substr(moment, 12), '%H:%i:%s') AS TIME)"
     },
     "step": "native"
+   },
+   "Pow expression": {
+    "cases": {
+     "pow(f, 2)": "POWER(f, 2)"
+    },
+    "step": "macro"
    },
    "Rank over": {
     "cases": {
@@ -5866,6 +7351,13 @@
     },
     "step": "sqlglot"
    },
+   "Round": {
+    "cases": {
+     "round(f)": "round(f)",
+     "round(x)": "round(x)"
+    },
+    "step": "unchanged"
+   },
    "Round decimals": {
     "cases": {
      "round(f, 1)": "round(f, 1)",
@@ -5900,9 +7392,21 @@
     },
     "step": "unchanged"
    },
+   "Sqrt": {
+    "cases": {
+     "sqrt(id)": "sqrt(id)"
+    },
+    "step": "unchanged"
+   },
    "StartsWith expression": {
     "cases": {
      "starts_with(s, 'H')": "starts_with(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "Stddev": {
+    "cases": {
+     "stddev(f)": "stddev(f)"
     },
     "step": "unchanged"
    },
@@ -5914,10 +7418,11 @@
    },
    "StrPosition substr": {
     "cases": {
-     "strpos(s, '1')": "strpos(s, '1')",
-     "strpos(s, 'o')": "strpos(s, 'o')"
+     "instr(s, 'o')": "STRPOS(s, 'o')",
+     "strpos(s, '1')": "STRPOS(s, '1')",
+     "strpos(s, 'o')": "STRPOS(s, 'o')"
     },
-    "step": "unchanged"
+    "step": "sqlglot"
    },
    "StrToDate default_year %Y%d%m": {
     "cases": {
@@ -5943,12 +7448,32 @@
     },
     "step": "unchanged"
    },
+   "Substring length zero": {
+    "cases": {
+     "substr(s, 0, 2)": "SUBSTR(s, 1, 2)"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Substring negative": {
     "cases": {
      "substr('Café', -2)": "substr('Café', -2)",
      "substr(s, -2)": "substr(s, -2)"
     },
     "step": "unchanged"
+   },
+   "Substring number": {
+    "cases": {
+     "substr(s, 2)": "substr(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Substring zero": {
+    "cases": {
+     "substr(s, 0)": "SUBSTR(s, 1)"
+    },
+    "portable": false,
+    "step": "native"
    },
    "Sum": {
     "cases": {
@@ -5975,9 +7500,27 @@
     },
     "step": "native"
    },
+   "TimeToStr %A": {
+    "cases": {
+     "format_date('%A', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%W')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %B%Y": {
+    "cases": {
+     "format_date('%B %Y', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%M %Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %H%M": {
     "cases": {
      "format_timestamp('%H:%M', t)": "DATE_FORMAT(CAST(t AS TIMESTAMP), '%H:%i')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %H%M%S": {
+    "cases": {
+     "format_timestamp('%H:%M:%S', t)": "DATE_FORMAT(CAST(t AS TIMESTAMP), '%T')"
     },
     "step": "macro"
    },
@@ -5993,8 +7536,21 @@
     },
     "step": "macro"
    },
+   "TimeToStr %U": {
+    "cases": {
+     "format_date('%U', d)": "LPAD(CAST(((DAY_OF_YEAR(d) + 6 - DAY_OF_WEEK(d) % 7) / 7) AS VARCHAR), 2, '0')"
+    },
+    "step": "native"
+   },
+   "TimeToStr %Y": {
+    "cases": {
+     "format_date('%Y', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%Y')"
+    },
+    "step": "macro"
+   },
    "TimeToStr %Y%d%m": {
     "cases": {
+     "format_date('%F', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%Y-%m-%d')",
      "format_date('%Y%m%d', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%Y%m%d')"
     },
     "step": "macro"
@@ -6008,6 +7564,12 @@
    "TimeToStr %b%d": {
     "cases": {
      "format_date('%b %d', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%b %d')"
+    },
+    "step": "macro"
+   },
+   "TimeToStr %j": {
+    "cases": {
+     "format_date('%j', d)": "DATE_FORMAT(CAST(CAST(d AS TIMESTAMP) AS DATE), '%j')"
     },
     "step": "macro"
    },
@@ -6065,6 +7627,18 @@
     },
     "step": "sqlglot"
    },
+   "TimestampSub DAY number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 day)": "DATE_ADD('DAY', -1, t)"
+    },
+    "step": "native"
+   },
+   "TimestampSub HOUR number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 hour)": "DATE_ADD('HOUR', -1, t)"
+    },
+    "step": "native"
+   },
    "TimestampSub MINUTE number": {
     "cases": {
      "timestamp_sub(t, interval 90 minute)": "DATE_ADD('MINUTE', -90, t)"
@@ -6110,6 +7684,12 @@
    "Trunc": {
     "cases": {
      "trunc(x)": "TRUNCATE(x)"
+    },
+    "step": "macro"
+   },
+   "Trunc decimals": {
+    "cases": {
+     "trunc(x, 1)": "TRUNCATE(x, 1)"
     },
     "step": "macro"
    },
@@ -6191,9 +7771,29 @@
     },
     "step": "native"
    },
+   "Unnest computed": {
+    "cases": {
+     "(select max(v) from unnest(split(p, ',')) as v)": "(select max(v) from UNNEST(split(p, ',')) AS _v(v))"
+    },
+    "portable": false,
+    "step": "native"
+   },
+   "Unnest list": {
+    "cases": {
+     "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from UNNEST(ARRAY[3, 9]) AS _v(v))"
+    },
+    "portable": false,
+    "step": "native"
+   },
    "Upper": {
     "cases": {
      "upper(s)": "upper(s)"
+    },
+    "step": "unchanged"
+   },
+   "Variance": {
+    "cases": {
+     "variance(f)": "variance(f)"
     },
     "step": "unchanged"
    },
@@ -6225,6 +7825,30 @@
         [
          "O'Neil 7",
          "O'Neil 7"
+        ],
+        [
+         "abc",
+         "abc"
+        ],
+        [
+         null,
+         null
+        ],
+        [
+         "ete",
+         "ete"
+        ],
+        [
+         "zz",
+         "zz"
+        ],
+        [
+         null,
+         null
+        ],
+        [
+         "yy",
+         "yy"
         ]
        ],
        "ok": false,

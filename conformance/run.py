@@ -328,7 +328,8 @@ def assess(target: str, wanted: dict[str, list]) -> dict:
     for key, cases in sorted(by_function.items()):
         attempts: dict[str, dict] = {}
         chosen = None
-        read_the_same = [case for case in cases if not detector.check(_OVER.split(case)[0], case.split("(")[0])]
+        calls = {case: CASES["counts_for"].get(case, case) for case in cases}
+        read_the_same = [case for case, c in calls.items() if not detector.check(_OVER.split(c)[0], c.split("(")[0])]
         portable = len(read_the_same) == len(cases)
         # What reads as BigQuery's own SQL is converted first, even if the engine takes it too.
         steps = ev.STEPS if portable else (*ev.STEPS[1:], ev.UNCHANGED)

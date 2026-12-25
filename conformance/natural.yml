@@ -63,7 +63,7 @@ common_aggregate:
   - sum(case when b then 1 else 0 end)
 common_window:
   - row_number() over (partition by g order by n desc)
-  - row_number() over (order by n)
+  - row_number() over (order by n, id)
   - lag(n) over (order by id)
   - lead(n) over (order by id)
   - rank() over (order by g)

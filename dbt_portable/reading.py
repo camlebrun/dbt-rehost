@@ -37,6 +37,10 @@ _TEXT_OF_AN_OBJECT = frozenset({"clickhouse", "duckdb", "postgres", "snowflake"}
 _CHARACTERS = (exp.Left, exp.Length, exp.Lower, exp.Pad, exp.Reverse, exp.Right, exp.StrPosition, exp.Substring, exp.Upper)
 
 
+_CLOCK_PARTS = (exp.Hour, exp.Minute, exp.Second)
+_DAY_PARTS = (exp.Day, exp.DayOfMonth, exp.DayOfWeek, exp.DayOfWeekIso, exp.DayOfYear, exp.WeekOfYear)
+_DATE_PARTS = (exp.Extract, exp.Year, exp.Quarter, exp.Month, *_DAY_PARTS, *_CLOCK_PARTS)
+
 _TESTS = (exp.Predicate, exp.Connector, exp.Not, exp.StartsWith, exp.EndsWith, exp.Contains, exp.RegexpLike)
 
 
@@ -192,6 +196,9 @@ def _proven(node: exp.Expr, meaning: exp.Expr, source: str, windowed: bool, verd
 
 
 def _division(node: exp.Expr | None, written: exp.Expr | None, source: str, target: str, types: Types) -> Difference | None:
+    if source != target and {source, target} == _DROPS_DECIMALS and isinstance(written, exp.Div):
+        # `extract(doy from d) / 7`: a NUMERIC on Postgres, with decimals. An integer on Trino.
+        return Difference() if _is_date_part(written.this) or _is_date_part(written.expression) else None
     if (source in _DROPS_DECIMALS) == (target in _DROPS_DECIMALS):
         return None
     if not isinstance(node, exp.Div):
@@ -202,6 +209,13 @@ def _division(node: exp.Expr | None, written: exp.Expr | None, source: str, targ
     if source in _DROPS_DECIMALS:
         return Difference()  # integers or not: the types aren't in the SQL
     return Difference(generate(node, target))
+
+
+def _is_date_part(side: exp.Expr) -> bool:
+    """Whether `EXTRACT` decides of the type: not once it is in a cast, or in another function."""
+    if isinstance(side, (exp.Binary, exp.Unary)):  # Paren and Neg too
+        return any(_is_date_part(child) for child in side.iter_expressions())
+    return isinstance(side, _DATE_PARTS)
 
 
 def _interval(node: exp.Expr | None, written: exp.Expr | None, source: str, target: str, types: Types) -> Difference | None:

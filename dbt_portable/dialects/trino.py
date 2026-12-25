@@ -67,7 +67,14 @@ def _time_diff(n: exp.Expr) -> str | None:
     return f"DATE_DIFF('{unit}', {start}, {end})"
 
 
+def _week(day: exp.Expr) -> str:
+    """From Sunday, and 0 before the first one. `WEEK` counts from Monday there."""
+    return "((DAY_OF_YEAR({0}) + 6 - DAY_OF_WEEK({0}) % 7) / 7)".format(day.sql(D))
+
+
 def _time_format(n: exp.Expr) -> str | None:
+    if day := c.date_of_its_week(n):
+        return f"LPAD(CAST({_week(day)} AS VARCHAR), 2, '0')"
     time, pattern = c.formatted_time(n), c.clock(n, _CLOCK)
     return f"DATE_FORMAT(CAST({time.sql(D)} AS TIMESTAMP), {pattern})" if time is not None and pattern else None
 
@@ -125,8 +132,10 @@ RULES: c.Rules = {
     exp.Extract: lambda n: {
         "DAYOFYEAR": f"DAY_OF_YEAR({n.expression.sql(D)})",
         "DATE": f"CAST({n.expression.sql(D)} AS DATE)",
+        "WEEK": _week(n.expression),
     }.get(n.name.upper()),
     exp.GroupConcat: _string_agg,
+    exp.Substring: lambda n: c.from_the_first(n, D),
     exp.Initcap: _initcap,
     exp.IgnoreNulls: lambda n: c.filtered_array(n, D),
     exp.LowerHex: _to_hex,

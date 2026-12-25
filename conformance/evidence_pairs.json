@@ -1,9 +1,9 @@
 {
- "date": "2026-12-24",
+ "date": "2026-12-25",
  "pairs": {
   "clickhouse -> duckdb": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
@@ -17,11 +17,16 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, month)",
      "date_trunc(d, quarter)",
@@ -30,9 +35,13 @@
      "datetime_sub(cast(t as datetime), interval 90 minute)",
      "datetime_trunc(cast(t as datetime), month)",
      "div(n, 2)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "json_value_array(j, '$.a')",
+     "row_number() over (order by n desc, id)",
      "time_diff(cast(t as time), cast(u as time), minute)",
      "timestamp_add(t, interval 1 day)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -40,14 +49,15 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
     ],
     "manual": [
      "cast(n as bignumeric)",
-     "json_value_array(j, '$.a')"
+     "json_value_array(j, '$.a')",
+     "row_number() over (order by n desc, id)"
     ],
     "wrong": []
    },
@@ -86,7 +96,7 @@
   },
   "clickhouse -> postgres": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
@@ -100,11 +110,16 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, month)",
      "date_trunc(d, quarter)",
@@ -113,11 +128,14 @@
      "datetime_sub(cast(t as datetime), interval 90 minute)",
      "datetime_trunc(cast(t as datetime), month)",
      "div(n, 2)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "json_value_array(j, '$.a')",
      "last_day(d)",
      "last_day(d, month)",
      "time_diff(cast(t as time), cast(u as time), minute)",
      "timestamp_add(t, interval 1 day)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -125,7 +143,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "safe_cast(q as datetime)",
@@ -171,7 +189,7 @@
   },
   "clickhouse -> snowflake": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
@@ -186,11 +204,16 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, month)",
      "date_trunc(d, quarter)",
@@ -199,12 +222,16 @@
      "datetime_sub(cast(t as datetime), interval 90 minute)",
      "datetime_trunc(cast(t as datetime), month)",
      "div(n, 2)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
+     "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
      "json_value_array(j, '$.a')",
      "time_diff(cast(t as time), cast(u as time), minute)",
      "timestamp_add(t, interval 1 day)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -212,7 +239,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
@@ -260,7 +287,7 @@
   },
   "clickhouse -> trino": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
@@ -277,6 +304,7 @@
      "date_add(d, interval n day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, month)",
      "date_trunc(d, quarter)",
@@ -285,12 +313,16 @@
      "datetime_sub(cast(t as datetime), interval 90 minute)",
      "datetime_trunc(cast(t as datetime), month)",
      "div(n, 2)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "json_value_array(j, '$.a')",
      "last_day(d)",
      "last_day(d, month)",
      "repeat(s, 2)",
+     "row_number() over (order by n desc, id)",
      "time_diff(cast(t as time), cast(u as time), minute)",
      "timestamp_add(t, interval 1 day)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -298,7 +330,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
@@ -309,7 +341,8 @@
      "approx_quantiles(n, 2)[offset(1)]",
      "cast(n as bignumeric)",
      "json_value_array(j, '$.a')",
-     "repeat(s, 2)"
+     "repeat(s, 2)",
+     "row_number() over (order by n desc, id)"
     ],
     "wrong": []
    },
@@ -346,8 +379,9 @@
   },
   "duckdb -> clickhouse": {
    "cases, no types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "cast(b as string)",
      "cast(d as string)",
      "cast(n as string)"
@@ -357,11 +391,16 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, month)",
@@ -371,15 +410,18 @@
      "date_trunc(d, year)",
      "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "format_time('%H:%M', cast(t as time))",
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "parse_time('%H:%M:%S', substr(moment, 12))",
+     "row_number() over (order by n desc, id)",
      "time(t)",
      "time_add(cast(t as time), interval 1 hour)",
      "time_trunc(cast(t as time), hour)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_millis(e)",
      "timestamp_seconds(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -387,12 +429,14 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 198,
-    "loud": [],
+    "cases": 254,
+    "loud": [
+     "(select max(v) from unnest(split(p, ',')) as v)"
+    ],
     "manual": [
      "cast(t as time)",
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "parse_time('%H:%M:%S', substr(moment, 12))",
+     "row_number() over (order by n desc, id)",
      "time(t)",
      "time_add(cast(t as time), interval 1 hour)",
      "time_trunc(cast(t as time), hour)"
@@ -414,8 +458,7 @@
      "date_trunc('month', d)",
      "date_trunc('month', t)",
      "j ->> '$.a'",
-     "json_extract_string(j, '$.k')",
-     "length(s)"
+     "json_extract_string(j, '$.k')"
     ],
     "wrong": []
    },
@@ -424,22 +467,26 @@
     "loud": [],
     "manual": [
      "j ->> '$.a'",
-     "json_extract_string(j, '$.k')",
-     "length(s)"
+     "json_extract_string(j, '$.k')"
     ],
     "wrong": []
    }
   },
   "duckdb -> postgres": {
    "cases, no types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)"
     ],
     "manual": [
@@ -453,6 +500,8 @@
      "date_trunc(d, year)",
      "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "last_day(d)",
      "last_day(d, month)",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
@@ -465,7 +514,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [],
     "manual": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
@@ -497,19 +546,25 @@
   },
   "duckdb -> snowflake": {
    "cases, no types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "array_agg(s ignore nulls order by id)"
     ],
     "manual": [
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, month)",
@@ -519,11 +574,13 @@
      "date_trunc(d, year)",
      "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
      "format_time('%H:%M', cast(t as time))",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_millis(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -531,8 +588,9 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "array_agg(s ignore nulls order by id)"
     ],
     "manual": [
@@ -565,7 +623,7 @@
   },
   "duckdb -> trino": {
    "cases, no types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -576,11 +634,16 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, month)",
@@ -590,16 +653,19 @@
      "date_trunc(d, year)",
      "datetime(t, 'Europe/Paris')",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "last_day(d)",
      "last_day(d, month)",
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "repeat(s, 2)",
+     "row_number() over (order by n desc, id)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_diff(t, u, hour)",
      "timestamp_diff(t, u, minute)",
      "timestamp_diff(t, u, second)",
      "timestamp_millis(e)",
      "timestamp_seconds(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)",
      "unix_millis(t)"
@@ -607,15 +673,15 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
      "approx_quantiles(n, 2)[offset(1)]"
     ],
     "manual": [
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
-     "repeat(s, 2)"
+     "repeat(s, 2)",
+     "row_number() over (order by n desc, id)"
     ],
     "wrong": []
    },
@@ -648,18 +714,24 @@
   },
   "postgres -> clickhouse": {
    "cases, no types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "cast(b as string)",
      "cast(d as string)",
      "cast(n as string)",
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, day)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "datetime_diff(cast(t as datetime), cast(u as datetime), hour)"
@@ -675,6 +747,8 @@
      "date_trunc(d, week)",
      "date_trunc(d, year)",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "format_time('%H:%M', cast(t as time))",
      "last_day(d)",
      "last_day(d, month)",
@@ -693,14 +767,17 @@
      "timestamp_diff(t, u, minute)",
      "timestamp_diff(t, u, second)",
      "timestamp_millis(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 198,
-    "loud": [],
+    "cases": 254,
+    "loud": [
+     "(select max(v) from unnest(split(p, ',')) as v)"
+    ],
     "manual": [
      "cast(t as time)",
      "parse_time('%H:%M:%S', substr(moment, 12))",
@@ -747,7 +824,7 @@
   },
   "postgres -> duckdb": {
    "cases, no types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
      "format_time('%H:%M', cast(t as time))"
     ],
@@ -764,6 +841,8 @@
      "date_trunc(d, week)",
      "date_trunc(d, year)",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "last_day(d)",
      "last_day(d, month)",
      "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
@@ -782,7 +861,7 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [],
     "manual": [
      "cast('43.30551' as float64)",
@@ -821,8 +900,9 @@
   },
   "postgres -> snowflake": {
    "cases, no types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "array_agg(s ignore nulls order by id)",
      "format_time('%H:%M', cast(t as time))"
     ],
@@ -839,6 +919,8 @@
      "date_trunc(d, week)",
      "date_trunc(d, year)",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "last_day(d)",
      "last_day(d, month)",
      "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
@@ -854,14 +936,16 @@
      "timestamp_diff(t, u, minute)",
      "timestamp_diff(t, u, second)",
      "timestamp_millis(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "array_agg(s ignore nulls order by id)"
     ],
     "manual": [
@@ -908,7 +992,7 @@
   },
   "postgres -> trino": {
    "cases, no types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -916,9 +1000,14 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "format_time('%H:%M', cast(t as time))"
     ],
@@ -938,6 +1027,8 @@
      "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "datetime_diff(cast(t as datetime), cast(u as datetime), hour)",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "last_day(d)",
      "last_day(d, month)",
      "parse_datetime('%Y-%m-%d %H:%M:%S', moment)",
@@ -952,13 +1043,14 @@
      "timestamp_diff(t, u, minute)",
      "timestamp_diff(t, u, second)",
      "timestamp_millis(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 198,
+    "cases": 254,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -1002,7 +1094,7 @@
   },
   "snowflake -> clickhouse": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "date_diff(d, d2, week)",
      "div(n, 2)",
@@ -1013,9 +1105,14 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, month)",
@@ -1024,15 +1121,22 @@
      "date_trunc(d, week)",
      "date_trunc(d, year)",
      "datetime_add(cast(t as datetime), interval 1 day)",
+     "extract(week from d)",
+     "format_date('%A', d)",
+     "format_date('%B %Y', d)",
+     "format_date('%F', d)",
+     "format_date('%U', d)",
      "format_date('%Y%m%d', d)",
+     "format_date('%Y', d)",
      "format_date('%Y-%m', d)",
      "format_date('%b %d', d)",
+     "format_date('%j', d)",
      "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
+     "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
      "last_day(d, month)",
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "split(p, ',')[offset(0)]",
      "split(p, ',')[safe_offset(1)]",
      "time(t)",
@@ -1040,19 +1144,19 @@
      "time_trunc(cast(t as time), hour)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_millis(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "parse_time('%H:%M:%S', substr(moment, 12))"
     ],
     "manual": [
      "cast(t as time)",
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "time(t)",
      "time_add(cast(t as time), interval 1 hour)",
      "time_trunc(cast(t as time), hour)"
@@ -1087,12 +1191,13 @@
   },
   "snowflake -> duckdb": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "date_diff(d, d2, isoweek)"
     ],
     "manual": [
      "date_add(d, interval n day)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, month)",
@@ -1101,23 +1206,31 @@
      "date_trunc(d, week)",
      "date_trunc(d, year)",
      "datetime_add(cast(t as datetime), interval 1 day)",
+     "format_date('%A', d)",
+     "format_date('%B %Y', d)",
+     "format_date('%F', d)",
+     "format_date('%U', d)",
      "format_date('%Y%m%d', d)",
+     "format_date('%Y', d)",
      "format_date('%Y-%m', d)",
      "format_date('%b %d', d)",
+     "format_date('%j', d)",
      "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
+     "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
      "last_day(d, month)",
      "split(p, ',')[offset(0)]",
      "split(p, ',')[safe_offset(1)]",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [],
     "manual": [],
     "wrong": []
@@ -1144,12 +1257,13 @@
   },
   "snowflake -> postgres": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "date_diff(d, d2, isoweek)"
     ],
     "manual": [
      "date_add(d, interval n day)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, month)",
@@ -1158,25 +1272,34 @@
      "date_trunc(d, week)",
      "date_trunc(d, year)",
      "datetime_add(cast(t as datetime), interval 1 day)",
+     "extract(week from d)",
+     "format_date('%A', d)",
+     "format_date('%B %Y', d)",
+     "format_date('%F', d)",
+     "format_date('%U', d)",
      "format_date('%Y%m%d', d)",
+     "format_date('%Y', d)",
      "format_date('%Y-%m', d)",
      "format_date('%b %d', d)",
+     "format_date('%j', d)",
      "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
+     "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
      "last_day(d)",
      "last_day(d, month)",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "split(p, ',')[offset(0)]",
      "split(p, ',')[safe_offset(1)]",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [],
     "manual": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
@@ -1212,7 +1335,7 @@
   },
   "snowflake -> trino": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
@@ -1223,40 +1346,52 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, week(monday))",
      "date_trunc(d, week)",
      "datetime_add(cast(t as datetime), interval 1 day)",
+     "extract(week from d)",
+     "format_date('%A', d)",
+     "format_date('%B %Y', d)",
+     "format_date('%F', d)",
+     "format_date('%U', d)",
      "format_date('%Y%m%d', d)",
+     "format_date('%Y', d)",
      "format_date('%Y-%m', d)",
      "format_date('%b %d', d)",
+     "format_date('%j', d)",
      "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))",
      "format_time('%H:%M', cast(t as time))",
      "format_timestamp('%H:%M', t)",
+     "format_timestamp('%H:%M:%S', t)",
      "format_timestamp('%Y-%m-%d %H:%M:%S', t)",
      "last_day(d)",
      "last_day(d, month)",
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "repeat(s, 2)",
      "split(p, ',')[offset(0)]",
      "split(p, ',')[safe_offset(1)]",
-     "timestamp_add(t, interval 1 day)"
+     "timestamp_add(t, interval 1 day)",
+     "timestamp_sub(t, interval 1 day)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 250,
     "loud": [
      "approx_quantiles(id, 4)[offset(1)]",
      "approx_quantiles(n, 10)[offset(9)]",
      "approx_quantiles(n, 2)[offset(1)]"
     ],
     "manual": [
-     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)",
      "repeat(s, 2)"
     ],
     "wrong": []
@@ -1287,7 +1422,7 @@
   },
   "trino -> clickhouse": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 251,
     "loud": [
      "cast(b as string)",
      "cast(d as string)",
@@ -1295,14 +1430,21 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "datetime_add(cast(t as datetime), interval 1 day)",
-     "timestamp_add(t, interval 1 day)"
+     "timestamp_add(t, interval 1 day)",
+     "timestamp_sub(t, interval 1 day)"
     ],
     "manual": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "cast(t as time)",
      "date_diff(d, d2, day)",
      "date_diff(d, d2, isoweek)",
@@ -1316,10 +1458,13 @@
      "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "datetime_diff(cast(t as datetime), cast(u as datetime), hour)",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "format_time('%H:%M', cast(t as time))",
      "last_day(d)",
      "last_day(d, month)",
      "parse_time('%H:%M:%S', substr(moment, 12))",
+     "row_number() over (order by n desc, id)",
      "safe_cast(q as time)",
      "time(t)",
      "time_add(cast(t as time), interval 1 hour)",
@@ -1332,11 +1477,13 @@
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 251,
     "loud": [],
     "manual": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "cast(t as time)",
      "parse_time('%H:%M:%S', substr(moment, 12))",
+     "row_number() over (order by n desc, id)",
      "safe_cast(q as time)",
      "time(t)",
      "time_add(cast(t as time), interval 1 hour)",
@@ -1383,7 +1530,7 @@
   },
   "trino -> duckdb": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 251,
     "loud": [
      "format_time('%H:%M', cast(t as time))"
     ],
@@ -1391,12 +1538,17 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, month)",
@@ -1408,21 +1560,26 @@
      "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "datetime_diff(cast(t as datetime), cast(u as datetime), hour)",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "last_day(d)",
      "last_day(d, month)",
+     "row_number() over (order by n desc, id)",
      "safe_cast(q as time)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_diff(t, u, day)",
      "timestamp_millis(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 251,
     "loud": [],
     "manual": [
+     "row_number() over (order by n desc, id)",
      "safe_cast(q as time)"
     ],
     "wrong": []
@@ -1463,7 +1620,7 @@
   },
   "trino -> postgres": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 251,
     "loud": [
      "format_time('%H:%M', cast(t as time))",
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
@@ -1472,12 +1629,17 @@
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, isoweek)",
      "date_trunc(d, month)",
@@ -1489,19 +1651,22 @@
      "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "datetime_diff(cast(t as datetime), cast(u as datetime), hour)",
      "datetime_trunc(cast(t as datetime), month)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "last_day(d)",
      "last_day(d, month)",
      "safe_cast(q as time)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_diff(t, u, day)",
      "timestamp_millis(e)",
+     "timestamp_sub(t, interval 1 day)",
      "timestamp_trunc(t, day)",
      "timestamp_trunc(t, month)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 251,
     "loud": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
     ],
@@ -1548,26 +1713,34 @@
   },
   "trino -> snowflake": {
    "cases, no types": {
-    "cases": 195,
+    "cases": 251,
     "loud": [
      "array_agg(s ignore nulls order by id)",
      "format_time('%H:%M', cast(t as time))"
     ],
     "manual": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "date_add(d, interval 1 day)",
      "date_add(d, interval 1 month)",
      "date_add(d, interval 1 week)",
+     "date_add(d, interval 1 year)",
      "date_add(d, interval 6 day)",
      "date_add(d, interval n day)",
      "date_diff(d, d2, day)",
      "date_diff(d, d2, isoweek)",
      "date_diff(d, d2, week)",
+     "date_sub(d, interval 1 day)",
      "date_sub(d, interval 1 month)",
+     "date_sub(d, interval 1 week)",
+     "date_sub(d, interval 1 year)",
+     "date_sub(d, interval n day)",
      "date_sub(d, interval n month)",
      "date_trunc(d, week)",
      "datetime_add(cast(t as datetime), interval 1 day)",
      "datetime_diff(cast(t as datetime), cast(u as datetime), day)",
      "datetime_diff(cast(t as datetime), cast(u as datetime), hour)",
+     "extract(week from d)",
+     "format_date('%U', d)",
      "last_day(d)",
      "last_day(d, month)",
      "safe_cast(q as datetime)",
@@ -1575,16 +1748,18 @@
      "safe_cast(q as timestamp)",
      "timestamp_add(t, interval 1 day)",
      "timestamp_diff(t, u, day)",
-     "timestamp_millis(e)"
+     "timestamp_millis(e)",
+     "timestamp_sub(t, interval 1 day)"
     ],
     "wrong": []
    },
    "cases, types": {
-    "cases": 195,
+    "cases": 251,
     "loud": [
      "array_agg(s ignore nulls order by id)"
     ],
     "manual": [
+     "(select max(v) from unnest(split(p, ',')) as v)",
      "safe_cast(q as datetime)",
      "safe_cast(q as time)",
      "safe_cast(q as timestamp)"

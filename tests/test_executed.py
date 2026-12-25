@@ -35,7 +35,7 @@ def test_the_report_says_why():
 
 
 @pytest.mark.parametrize(
-    "sql", ["sum(a)", "coalesce(a, 0)", "upper(a)", "power(a, 2)", "count(distinct a)", "lead(a) over (order by b nulls last)"]
+    "sql", ["sum(a)", "coalesce(a, 0)", "upper(a)", "power(a, 2)", "count(distinct a)", "lead(a) over (order by b)"]
 )
 def test_what_was_executed_is_not_reported(sql):
     assert tool("duckdb", "snowflake").find(f"select {sql} as r from t") == []

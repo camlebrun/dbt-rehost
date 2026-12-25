@@ -38,6 +38,31 @@ def amount(node: exp.Expr, dialect: str) -> str:
     return f"{'-' if subtract else ''}({value.sql(dialect)})"
 
 
+def null_if_any(node: exp.Expr, dialect: str) -> str:
+    """`GREATEST` and `LEAST` where the engine ignores NULL: BigQuery gives NULL as soon as one is."""
+    values = [node.this, *node.expressions]
+    tests = " OR ".join(f"{(exp.paren(v) if isinstance(v, exp.Binary) else v).sql(dialect)} IS NULL" for v in values)
+    return f"CASE WHEN {tests} THEN NULL ELSE {node.sql(dialect)} END"
+
+
+def from_the_first(node: exp.Expr, dialect: str) -> str | None:
+    """`substr(s, 0, 2)`: BigQuery starts at the first character, the others one before it."""
+    start = node.args.get("start")
+    if not isinstance(start, exp.Literal) or start.this != "0":
+        return None
+    first = node.copy()
+    first.set("start", exp.Literal.number(1))
+    return first.sql(dialect)
+
+
+def date_of_its_week(node: exp.Expr) -> exp.Expr | None:
+    """The date in `format_date('%U', d)`, the week from Sunday. None for any other format."""
+    text = node.args.get("format")
+    if not isinstance(text, exp.Literal) or text.this != "%U":
+        return None
+    return node.this.this if isinstance(node.this, exp.TsOrDsToDate) else node.this
+
+
 def json_keys(node: exp.Expr) -> list[str] | None:
     """`$.a.b` -> ['a', 'b']. None for anything but plain keys."""
     path = node.expression
