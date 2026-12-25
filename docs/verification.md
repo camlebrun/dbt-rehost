@@ -3,6 +3,59 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-26: BigQuery as a target, the 30 directions
+
+Each cell is the share, in %, of the cases that are right without hand work, in one conversion.
+
+- The **BigQuery row** is another measure: the share of BigQuery functions whose rewrite is proven on the target.
+- Snowflake is an emulator, never a real account.
+- These are fragments of SQL, not a complete project.
+
+### SQL people write, with the types
+
+| From \ to | BigQuery | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|---|
+| **BigQuery** | – | 95.4 | 97.9 | 97.9 | 95.0 | 97.5 |
+| **ClickHouse** | 95.8 | – | 95.8 | 95.8 | 95.8 | 95.8 |
+| **DuckDB** | 100.0 | 98.4 | – | 98.4 | 99.2 | 96.7 |
+| **Postgres** | 97.5 | 95.8 | 97.5 | – | 95.8 | 96.6 |
+| **Snowflake** | 96.6 | 96.6 | 99.1 | 97.4 | – | 96.6 |
+| **Trino** | 95.8 | 95.8 | 97.5 | 95.8 | 96.6 | – |
+
+### SQL this tool writes, with the types
+
+| From \ to | BigQuery | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|---|
+| **BigQuery** | – | 95.4 | 97.9 | 97.9 | 95.0 | 97.5 |
+| **ClickHouse** | 99.6 | – | 98.9 | 99.3 | 97.5 | 97.5 |
+| **DuckDB** | 99.7 | 96.9 | – | 99.7 | 97.6 | 98.3 |
+| **Postgres** | 100.0 | 97.2 | 99.0 | – | 96.5 | 97.6 |
+| **Snowflake** | 100.0 | 97.9 | 100.0 | 99.6 | – | 98.6 |
+| **Trino** | 99.7 | 96.5 | 99.3 | 99.3 | 97.2 | – |
+
+### SQL people write, without the types
+
+| From \ to | BigQuery | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|---|
+| **BigQuery** | – | 95.4 | 97.9 | 97.9 | 95.0 | 97.5 |
+| **ClickHouse** | 89.0 | – | 89.0 | 89.0 | 88.1 | 90.7 |
+| **DuckDB** | 94.3 | 91.0 | – | 95.1 | 92.6 | 90.2 |
+| **Postgres** | 90.7 | 88.1 | 91.5 | – | 88.1 | 89.8 |
+| **Snowflake** | 92.3 | 94.0 | 96.6 | 94.0 | – | 95.7 |
+| **Trino** | 83.2 | 85.7 | 84.9 | 86.6 | 86.6 | – |
+
+No value differs in the 25 directions measured between the cases, with or without the types.
+
+Also run: 1261 tests (1 skipped), `ruff`, `mypy`, `bandit`, `openspec validate --all --strict`, and `examples/fuel` from
+BigQuery on DuckDB, Postgres, ClickHouse and Trino, with `migrate` and with `coexist`: same values.
+
+### Not tested
+
+- `migrate --target bigquery` was never run on a project, and nothing converted was built on BigQuery.
+- The BigQuery forms of `equivalents.yml` were checked on the rows of `cases.yml` only.
+- The order of NULLs: not tried with an `order by` on an alias.
+- No complete project in the 30 directions.
+
 ## 2026-12-25: an exact count stays exact
 
 From Postgres, `count(distinct x)` was written as an approximate count on the 4 other warehouses. Found on a complete

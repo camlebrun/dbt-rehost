@@ -1,6 +1,6 @@
 # The 95 % promise
 
-With `migrate`, in 25 directions, at least 95 % of the cases measured need nothing by hand, and give the same values. The rest is
+With `migrate`, in 30 directions, at least 95 % of the cases measured need nothing by hand, and give the same values. The rest is
 reported, with the reason. The rates of each direction are in the [README](../README.md#the-95--promise).
 
 ## What is counted
@@ -8,6 +8,7 @@ reported, with the reason. The rates of each direction are in the [README](../RE
 | Direction | Unit | Right means |
 |---|---|---|
 | From BigQuery to the five engines | a function of `conformance/cases.yml` | every one of its cases gave BigQuery's values |
+| From the five engines to BigQuery | the same cases as between them, executed on a real project | it gave the source's values |
 | Between the five engines | a case: the SQL this tool writes, then the SQL people write (`conformance/natural.yml`) | it gave the source's values |
 
 A case is not right when it is left by hand, refused by the target, or gives another value. The last one is never accepted, whatever
@@ -18,7 +19,7 @@ the rate is.
 - **It is not a rate for your project.** Yours may use other functions. `analyze` and `migrate --report` give its own share.
 - Between the five engines, it needs the [types of the columns](../README.md#types-of-the-columns). Without them, more is left to you.
 - Snowflake is an emulator, never a real account.
-- `coexist`, and anything towards BigQuery, are not covered.
+- `coexist` is not covered. Towards BigQuery, no complete project was built.
 
 ## To stay above 95 % on your project
 
