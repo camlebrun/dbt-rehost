@@ -92,7 +92,8 @@ def difference(
     if source in _REPLACE_THE_FIRST and target not in _REPLACE_THE_FIRST and isinstance(node, exp.RegexpReplace):
         return _regexp_replace(node, target)
     if name == SUBTRACTION:
-        return Difference() if (source == "trino") != (target == "trino") else None  # an interval there
+        interval = {"trino", "bigquery"}  # there; a number of days elsewhere
+        return Difference() if (source in interval) != (target in interval) else None
     if source == "trino" and isinstance(node, (exp.FromISO8601Timestamp, exp.FromISO8601TimestampNanos)):
         if target not in ("duckdb", "postgres") or name.lower().endswith("_nanos"):
             return Difference()
@@ -108,6 +109,10 @@ def difference(
     key = function_key(meaning, windowed, fragment)
     kind, _, rest = (key or "").partition(" ")
     if kind in _DATE_OR_TIMESTAMP:
+        columns = node.find_all(exp.Column) if node else ()
+        unknown = any(kind_of(column, types) is None for column in columns)
+        if target == "bigquery" and source != "bigquery" and unknown:
+            return Difference()  # one function per type there, and the type isn't known
         if _DATE_OR_TIMESTAMP[kind] == "DateTrunc":
             return Difference() if _TRUNC_GIVES.get(source) != _TRUNC_GIVES.get(target) else None
         added = [_special(v) for d in (source, target) if (v := evidence(d, f"{_DATE_OR_TIMESTAMP[kind]} {rest}"))]
@@ -256,6 +261,8 @@ def _interval(node: exp.Expr | None, written: exp.Expr | None, source: str, targ
     """`d + interval 1 day`: a DATE becomes a TIMESTAMP, or not."""
     if node is None or written is None:
         return Difference()
+    if target == "bigquery" and source != "bigquery" and kind_of(written.this, types) is None:
+        return Difference()  # a DATE plus an interval is a DATETIME there
     if kind_of(written.this, types) != "timestamp" and (source in _TRUNC_GIVES) != (target in _TRUNC_GIVES):
         return Difference()
     if target == "snowflake" and source not in _TRUNC_GIVES and kind_of(written.this, types) is None:

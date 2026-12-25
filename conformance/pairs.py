@@ -1,6 +1,7 @@
 """Converts from any source: SQL proven on the source, converted, executed on the target.
 
     python conformance/pairs.py                               the 20 pairs, stored in evidence_pairs.json
+    python conformance/pairs.py --bigquery                    and the 5 to BigQuery: it queries a real project
     python conformance/pairs.py SOURCE [target ...] [--details]
 
 Development only, and it needs no BigQuery. Two sets of cases: the SQL this tool writes for the
@@ -102,7 +103,7 @@ def assess(source: str, target: str) -> dict[str, dict[str, tuple[str, str, str]
     """set of cases -> case -> (outcome, query on the source, query written)"""
     wanted = {"cases": run.expected(refresh=False), "natural": _on_source(source)}
     queries = {"cases": originals(source), "natural": {c: q for c, q in natural(source).items() if c in wanted["natural"]}}
-    engine, _ = run.ENGINES[target]()
+    engine, _ = run.TARGETS[target]()
     done: dict[str, Any] = {}
     outcomes: dict[str, dict] = {}
     for label, types in TYPED.items():
@@ -159,35 +160,46 @@ def _queue(pairs: list[tuple[str, str]]) -> dict[str, dict]:
 LEFT = ("manual", "loud", "wrong")
 
 
-def every_pair() -> int:
+def every_pair(bigquery: bool = False) -> int:
     """One queue per source. Trino has little memory: as a target, it gets a queue of its own."""
     pairs = [(s, t) for s in run.ENGINES for t in run.ENGINES if s != t]
     queues = [[p for p in pairs if p[0] == s and p[1] != "trino"] for s in run.ENGINES]
     queues.append([p for p in pairs if p[1] == "trino"])
+    if bigquery:  # it queries a real project: only when asked
+        queues.append([(s, "bigquery") for s in run.ENGINES])
     with ProcessPoolExecutor(len(queues)) as pool:
         results = {pair: result for queue in pool.map(_queue, queues) for pair, result in queue.items()}
-    seen = {pair: kinds.pop("functions") for pair, kinds in sorted(results.items())}
+    seen = {pair: kinds.pop("functions") for pair, kinds in results.items()}
+    executed = ev.EVIDENCE_PATH.with_name("executed.json")
+    stored = Path(__file__).with_name("evidence_pairs.json")
+    if not bigquery:  # what was measured there before stays
+        kept = [pair for pair in json.loads(executed.read_text(encoding="utf-8")) if pair.endswith("-> bigquery")]
+        seen |= {pair: json.loads(executed.read_text(encoding="utf-8"))[pair] for pair in kept}
+        results |= {pair: json.loads(stored.read_text(encoding="utf-8"))["pairs"][pair] for pair in kept}
+    seen = dict(sorted(seen.items()))
     text = json.dumps(seen, indent=1, ensure_ascii=False) + "\n"
-    ev.EVIDENCE_PATH.with_name("executed.json").write_text(text, encoding="utf-8")
+    executed.write_text(text, encoding="utf-8")
     wrong = 0
     for pair, kinds in sorted(results.items()):
         shares = []
         for kind, r in kinds.items():
+            if kind == "functions":
+                continue
             left = {k: len(r[k]) for k in LEFT}
             wrong += left["wrong"]
             shares.append(f"{kind} {1 - sum(left.values()) / r['cases']:.0%} ({'/'.join(map(str, left.values()))})")
         print(f"{pair:<25}{' | '.join(shares)}")
     print("right % (manual/loud/wrong)")
     document = {"date": dt.date.today().isoformat(), "pairs": results}
-    Path(__file__).with_name("evidence_pairs.json").write_text(
+    stored.write_text(
         json.dumps(document, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8"
     )
     return int(wrong > 0)
 
 
 def main() -> int:
-    if len(sys.argv) == 1:
-        return every_pair()
+    if not [a for a in sys.argv[1:] if not a.startswith("--")]:
+        return every_pair("--bigquery" in sys.argv)
     source, *targets = [a for a in sys.argv[1:] if not a.startswith("--")]
     wrong = 0
     for target in targets or [t for t in run.ENGINES if t != source]:

@@ -42,8 +42,8 @@ def test_what_was_executed_is_not_reported(sql):
 
 
 def test_a_direction_never_measured_is_left_as_it_was():
-    """To BigQuery nothing was executed: reporting everything would say nothing."""
-    assert tool("duckdb", "bigquery").find("select atan2(a, b) as r from t") == []
+    """To Databricks nothing was executed: reporting everything would say nothing."""
+    assert tool("duckdb", "databricks").find("select atan2(a, b) as r from t") == []
 
 
 @pytest.mark.parametrize("sql", ["cast(a as {{ dbt.type_string() }})", "a::{{ dbt.type_int() }}", "cast(a as {{ my_type }})"])

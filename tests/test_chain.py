@@ -285,3 +285,28 @@ def test_an_exact_count_is_never_written_as_an_approximate_one(source, target):
     link = chain(parse("count(distinct m)", source), source, target, TYPES)
     written = "" if link is None else link.sql.lower()
     assert not any(name in written for name in ("approx", "uniq(", "uniqcombined", "uniqhll"))
+
+
+@pytest.mark.parametrize(
+    ("source", "sql", "expected"),
+    [
+        ("duckdb", "row_number() over (order by n)", "row_number() over (order by n is null, n)"),
+        ("duckdb", "row_number() over (order by n desc)", "row_number() over (order by n desc)"),  # last on both
+        ("postgres", "row_number() over (order by n desc)", "row_number() over (order by n is null desc, n desc)"),
+        ("trino", "sum(n) over (order by n asc)", "sum(n) over (order by n is null, n asc)"),
+    ],
+)
+def test_nulls_stay_at_the_same_end_on_bigquery(source, sql, expected):
+    """BigQuery refuses NULLS LAST in a window that sums: a key before the other one is read everywhere."""
+    macro = Macro(True, "compile-verified")
+    tool = SqlRewriter(source, ["bigquery"], lambda name: macro, False, lambda r: [True] * len(r), only_executed=False)
+    assert tool.fix(f"select {sql} as r from t") == f"select {expected} as r from t"
+
+
+@pytest.mark.parametrize(
+    ("source", "sql"),
+    [("trino", "date_add('day', 7, d)"), ("clickhouse", "d + interval 1 day"), ("duckdb", "d - d2"), ("postgres", "d - d2")],
+)
+def test_to_bigquery_an_unknown_type_is_left_to_a_human(source, sql):
+    """BigQuery has one function for a DATE and another for a TIMESTAMP, and `d - d2` is an interval there."""
+    assert convert(source, "bigquery", sql, types={}) == "manual"

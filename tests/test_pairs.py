@@ -191,11 +191,11 @@ def test_days_between_dates_in_parentheses_are_an_interval_on_trino(sql):
 
 def test_every_pair_was_executed_and_none_is_wrong():
     stored = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"]
-    assert set(stored) == {f"{a} -> {b}" for a in run.ENGINES for b in run.ENGINES if a != b}
+    assert set(stored) == {f"{a} -> {b}" for a in run.ENGINES for b in run.TARGETS if a != b}
     assert {(pair, kind): r["wrong"] for pair, kinds in stored.items() for kind, r in kinds.items() if r["wrong"]} == {}
 
 
-MEASURES = [(f"{a} -> {b}", kind) for a in run.ENGINES for b in run.ENGINES if a != b for kind in ("cases", "natural")]
+MEASURES = [(f"{a} -> {b}", kind) for a in run.ENGINES for b in run.TARGETS if a != b for kind in ("cases", "natural")]
 
 
 @pytest.mark.parametrize(("pair", "kind"), MEASURES)
@@ -270,7 +270,7 @@ def test_a_number_of_seconds_is_not_taken_for_a_timestamp(target):
 
 
 def test_the_readme_promises_what_is_proven():
-    """The 20 pairs above, and the five targets of `test_at_least_95_percent_is_automatic`."""
+    """The 25 pairs above, and the five targets of `test_at_least_95_percent_is_automatic`."""
     readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
     pairs_measured = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"]
-    assert len(pairs_measured) + len(run.ENGINES) == 25 and "In 25 directions, at least 95 %" in readme
+    assert len(pairs_measured) + len(run.ENGINES) == 30 and "In 30 directions, at least 95 %" in readme

@@ -103,6 +103,7 @@ _PLACEHOLDER = re.compile(r"(__jinja_\d+__)")
 #: `unnest(a) as x with offset`: BigQuery alone reads it.
 _WITH_OFFSET = re.compile(r"\s*(?:(?:as\s+)?(?!with\b)\w+\s+)?with\s+offset\b", re.IGNORECASE)
 _FRAME = re.compile(r"\b(?:rows|range|groups)\b", re.IGNORECASE)
+_DIRECTION = re.compile(r"\s+(?:asc|desc)$", re.IGNORECASE)
 _ORDERED = re.compile(r"\border\s+by\b", re.IGNORECASE)
 #: The alias in `unnest(a) as x`.
 _ALIAS = re.compile(r"\s+(?:as\s+)?([a-z_]\w*)\b(?!\s*\()", re.IGNORECASE)
@@ -605,13 +606,15 @@ class SqlRewriter(Rule):
         return ("QUALIFY", "", SUPPORT_HARDCODED, confidence, piece, without), verdicts
 
     def _between_dates(self, sql: str, types: dict[str, str]) -> bool:
-        """Whether `a - b` may be a number of days: Trino gives an interval."""
+        """Whether `a - b` may be a number of days: Trino and BigQuery give an interval."""
         node = parse(sql, self.source)
         if not isinstance(node, exp.Sub):
             return False
         kinds = {kind_of(node.this, types), kind_of(node.expression, types)}
         columns = isinstance(node.this, exp.Column) and isinstance(node.expression, exp.Column)
-        return kinds == {"date"} or (kinds == {None} and columns and "trino" in (self.source, *self.targets))
+        return kinds == {"date"} or (
+            kinds == {None} and columns and not {"trino", "bigquery"}.isdisjoint((self.source, *self.targets))
+        )
 
     def _chained(
         self,
@@ -668,6 +671,11 @@ class SqlRewriter(Rule):
         if first is None or not others:
             return None
         kind, written = "order by", f"{fragment} nulls {'first' if first else 'last'}"
+        if self.targets == ["bigquery"] and not fragment.split()[0].isdigit():
+            # BigQuery refuses NULLS LAST in a window that sums and in an aggregate: a first key says it everywhere.
+            key = _DIRECTION.sub("", fragment)
+            written = f"{key} is null{' desc' if first else ''}, {fragment}"
+            return kind, "", SUPPORT_HARDCODED, CONFIDENCE_RUN, Piece(written), others
         if any(t not in verdicts or verdicts[t].step != NATIVE for t in others):
             return kind, f"NULLs are not at the same end: {written}", SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, others
         # Every dialect reads it: one version for all.

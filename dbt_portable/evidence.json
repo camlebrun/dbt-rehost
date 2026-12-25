@@ -1,4 +1,1513 @@
 {
+ "bigquery": {
+  "date": "2026-12-25",
+  "emulator": false,
+  "engine": "BigQuery",
+  "functions": {
+   "Abs": {
+    "cases": {
+     "abs(n)": "abs(n)"
+    },
+    "step": "unchanged"
+   },
+   "And expression": {
+    "cases": {
+     "b and n > 1": "b and n > 1"
+    },
+    "step": "unchanged"
+   },
+   "AnyValue": {
+    "cases": {
+     "any_value(g)": "any_value(g)"
+    },
+    "step": "unchanged"
+   },
+   "ApproxDistinct": {
+    "cases": {
+     "approx_count_distinct(m)": "approx_count_distinct(m)"
+    },
+    "step": "unchanged"
+   },
+   "ArrayAgg Order": {
+    "cases": {
+     "array_agg(id order by f desc)": "array_agg(id order by f desc)",
+     "array_agg(id order by f)": "array_agg(id order by f)"
+    },
+    "step": "unchanged"
+   },
+   "ArraySize Split": {
+    "cases": {
+     "array_length(split(p, ','))": "array_length(split(p, ','))",
+     "array_length(split(replace(p, ',', ' > '), ' > '))": "array_length(split(replace(p, ',', ' > '), ' > '))"
+    },
+    "step": "unchanged"
+   },
+   "ArrayToString expression": {
+    "cases": {
+     "array_to_string(split(p, ','), '|')": "array_to_string(split(p, ','), '|')"
+    },
+    "step": "unchanged"
+   },
+   "Avg": {
+    "cases": {
+     "avg(n)": "avg(n)",
+     "avg(x)": "avg(x)"
+    },
+    "step": "unchanged"
+   },
+   "Avg over": {
+    "cases": {
+     "avg(x) over (order by id rows between 2 preceding and current row)": "avg(x) over (order by id rows between 2 preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "Between high low": {
+    "cases": {
+     "n between 1 and 8": "n between 1 and 8"
+    },
+    "step": "unchanged"
+   },
+   "Bracket ApproxQuantiles": {
+    "cases": {
+     "approx_quantiles(id, 4)[offset(1)]": "approx_quantiles(id, 4)[offset(1)]",
+     "approx_quantiles(n, 10)[offset(9)]": "approx_quantiles(n, 10)[offset(9)]",
+     "approx_quantiles(n, 2)[offset(1)]": "approx_quantiles(n, 2)[offset(1)]"
+    },
+    "step": "unchanged"
+   },
+   "Bracket ArrayAgg": {
+    "cases": {
+     "array_agg(s order by n desc, id limit 1)[offset(0)]": "array_agg(s order by n desc, id limit 1)[offset(0)]"
+    },
+    "step": "unchanged"
+   },
+   "Bracket ArrayReverse": {
+    "cases": {
+     "array_reverse(split(p, ','))[offset(0)]": "array_reverse(split(p, ','))[offset(0)]"
+    },
+    "step": "unchanged"
+   },
+   "Bracket IgnoreNulls ArrayAgg safe": {
+    "cases": {
+     "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]": "array_agg(s ignore nulls order by id desc limit 1)[safe_offset(0)]"
+    },
+    "step": "unchanged"
+   },
+   "Bracket Split": {
+    "cases": {
+     "split(p, ',')[offset(0)]": "split(p, ',')[offset(0)]"
+    },
+    "step": "unchanged"
+   },
+   "Bracket Split safe": {
+    "cases": {
+     "split(p, ',')[safe_offset(1)]": "split(p, ',')[safe_offset(1)]"
+    },
+    "step": "unchanged"
+   },
+   "Cast BIGNUMERIC": {
+    "cases": {
+     "cast(n as bignumeric)": "cast(n as bignumeric)"
+    },
+    "step": "unchanged"
+   },
+   "Cast BOOL": {
+    "cases": {
+     "cast(cast(b as string) as bool)": "cast(cast(b as string) as bool)"
+    },
+    "step": "unchanged"
+   },
+   "Cast DATE": {
+    "cases": {
+     "cast(t as date)": "cast(t as date)"
+    },
+    "step": "unchanged"
+   },
+   "Cast DATETIME": {
+    "cases": {
+     "cast(moment as datetime)": "cast(moment as datetime)",
+     "cast(t as datetime)": "cast(t as datetime)"
+    },
+    "step": "unchanged"
+   },
+   "Cast FLOAT64": {
+    "cases": {
+     "cast('43.30551' as float64)": "cast('43.30551' as float64)",
+     "cast(n as float64)": "cast(n as float64)"
+    },
+    "step": "unchanged"
+   },
+   "Cast INT64": {
+    "cases": {
+     "cast(ymd as int64)": "cast(ymd as int64)"
+    },
+    "step": "unchanged"
+   },
+   "Cast NUMERIC": {
+    "cases": {
+     "cast(concat(cast(id as string), '.257') as numeric)": "cast(concat(cast(id as string), '.257') as numeric)",
+     "cast(n as numeric)": "cast(n as numeric)",
+     "cast(x as numeric)": "cast(x as numeric)"
+    },
+    "step": "unchanged"
+   },
+   "Cast STRING": {
+    "cases": {
+     "cast(b as string)": "cast(b as string)",
+     "cast(d as string)": "cast(d as string)",
+     "cast(n as string)": "cast(n as string)"
+    },
+    "step": "unchanged"
+   },
+   "Cast TIME": {
+    "cases": {
+     "cast(t as time)": "cast(t as time)"
+    },
+    "step": "unchanged"
+   },
+   "Cast TIMESTAMP": {
+    "cases": {
+     "cast(d as timestamp)": "cast(d as timestamp)"
+    },
+    "step": "unchanged"
+   },
+   "Ceil": {
+    "cases": {
+     "ceil(x)": "ceil(x)"
+    },
+    "step": "unchanged"
+   },
+   "Coalesce": {
+    "cases": {
+     "coalesce(n, 0)": "coalesce(n, 0)",
+     "ifnull(n, 0)": "ifnull(n, 0)"
+    },
+    "step": "unchanged"
+   },
+   "Concat safe": {
+    "cases": {
+     "concat(s, '-', p)": "concat(s, '-', p)",
+     "concat(s, p)": "concat(s, p)"
+    },
+    "step": "unchanged"
+   },
+   "Contains expression": {
+    "cases": {
+     "contains_substr(s, 'WORLD')": "contains_substr(s, 'WORLD')"
+    },
+    "step": "unchanged"
+   },
+   "Count": {
+    "cases": {
+     "count(*)": "count(*)",
+     "count(n)": "count(n)"
+    },
+    "step": "unchanged"
+   },
+   "Count Distinct": {
+    "cases": {
+     "count(distinct m)": "count(distinct m)"
+    },
+    "step": "unchanged"
+   },
+   "Count over": {
+    "cases": {
+     "count(*) over (partition by g)": "count(*) over (partition by g)",
+     "count(n) over (partition by g)": "count(n) over (partition by g)"
+    },
+    "step": "unchanged"
+   },
+   "CountIf": {
+    "cases": {
+     "countif(b)": "countif(b)"
+    },
+    "step": "unchanged"
+   },
+   "CountIf over": {
+    "cases": {
+     "countif(b) over (order by id)": "countif(b) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "CumeDist over": {
+    "cases": {
+     "cume_dist() over (order by g)": "cume_dist() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "Date": {
+    "cases": {
+     "date(t)": "date(t)"
+    },
+    "step": "unchanged"
+   },
+   "Date zone": {
+    "cases": {
+     "date(t, 'Europe/Paris')": "date(t, 'Europe/Paris')"
+    },
+    "step": "unchanged"
+   },
+   "DateAdd DAY computed": {
+    "cases": {
+     "date_add(d, interval n day)": "date_add(d, interval n day)"
+    },
+    "step": "unchanged"
+   },
+   "DateAdd DAY number": {
+    "cases": {
+     "date_add(d, interval 1 day)": "date_add(d, interval 1 day)",
+     "date_add(d, interval 6 day)": "date_add(d, interval 6 day)"
+    },
+    "step": "unchanged"
+   },
+   "DateAdd MONTH number": {
+    "cases": {
+     "date_add(d, interval 1 month)": "date_add(d, interval 1 month)"
+    },
+    "step": "unchanged"
+   },
+   "DateAdd WEEK number": {
+    "cases": {
+     "date_add(d, interval 1 week)": "date_add(d, interval 1 week)"
+    },
+    "step": "unchanged"
+   },
+   "DateAdd YEAR number": {
+    "cases": {
+     "date_add(d, interval 1 year)": "date_add(d, interval 1 year)"
+    },
+    "step": "unchanged"
+   },
+   "DateDiff DAY date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, day)": "date_diff(d, d2, day)"
+    },
+    "step": "unchanged"
+   },
+   "DateDiff MONTH date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, month)": "date_diff(d, d2, month)"
+    },
+    "step": "unchanged"
+   },
+   "DateDiff QUARTER date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, quarter)": "date_diff(d, d2, quarter)"
+    },
+    "step": "unchanged"
+   },
+   "DateDiff WEEK(MONDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, isoweek)": "date_diff(d, d2, isoweek)"
+    },
+    "step": "unchanged"
+   },
+   "DateDiff WEEK(SUNDAY) date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, week)": "date_diff(d, d2, week)"
+    },
+    "step": "unchanged"
+   },
+   "DateDiff YEAR date_part_boundary expression": {
+    "cases": {
+     "date_diff(d, d2, year)": "date_diff(d, d2, year)"
+    },
+    "step": "unchanged"
+   },
+   "DateSub DAY computed": {
+    "cases": {
+     "date_sub(d, interval n day)": "date_sub(d, interval n day)"
+    },
+    "step": "unchanged"
+   },
+   "DateSub DAY number": {
+    "cases": {
+     "date_sub(d, interval 1 day)": "date_sub(d, interval 1 day)"
+    },
+    "step": "unchanged"
+   },
+   "DateSub MONTH computed": {
+    "cases": {
+     "date_sub(d, interval n month)": "date_sub(d, interval n month)"
+    },
+    "step": "unchanged"
+   },
+   "DateSub MONTH number": {
+    "cases": {
+     "date_sub(d, interval 1 month)": "date_sub(d, interval 1 month)"
+    },
+    "step": "unchanged"
+   },
+   "DateSub WEEK number": {
+    "cases": {
+     "date_sub(d, interval 1 week)": "date_sub(d, interval 1 week)"
+    },
+    "step": "unchanged"
+   },
+   "DateSub YEAR number": {
+    "cases": {
+     "date_sub(d, interval 1 year)": "date_sub(d, interval 1 year)"
+    },
+    "step": "unchanged"
+   },
+   "DateTrunc MONTH": {
+    "cases": {
+     "date_trunc(d, month)": "date_trunc(d, month)"
+    },
+    "step": "unchanged"
+   },
+   "DateTrunc QUARTER": {
+    "cases": {
+     "date_trunc(d, quarter)": "date_trunc(d, quarter)"
+    },
+    "step": "unchanged"
+   },
+   "DateTrunc WEEK(MONDAY)": {
+    "cases": {
+     "date_trunc(d, isoweek)": "date_trunc(d, isoweek)",
+     "date_trunc(d, week(monday))": "date_trunc(d, week(monday))"
+    },
+    "step": "unchanged"
+   },
+   "DateTrunc WEEK(SUNDAY)": {
+    "cases": {
+     "date_trunc(d, week)": "date_trunc(d, week)"
+    },
+    "step": "unchanged"
+   },
+   "DateTrunc YEAR": {
+    "cases": {
+     "date_trunc(d, year)": "date_trunc(d, year)"
+    },
+    "step": "unchanged"
+   },
+   "Datetime expression": {
+    "cases": {
+     "datetime(t, 'Europe/Paris')": "datetime(t, 'Europe/Paris')"
+    },
+    "step": "unchanged"
+   },
+   "DatetimeAdd DAY expression": {
+    "cases": {
+     "datetime_add(cast(t as datetime), interval 1 day)": "datetime_add(cast(t as datetime), interval 1 day)"
+    },
+    "step": "unchanged"
+   },
+   "DatetimeDiff DAY date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), day)": "datetime_diff(cast(t as datetime), cast(u as datetime), day)"
+    },
+    "step": "unchanged"
+   },
+   "DatetimeDiff HOUR date_part_boundary expression": {
+    "cases": {
+     "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": "datetime_diff(cast(t as datetime), cast(u as datetime), hour)"
+    },
+    "step": "unchanged"
+   },
+   "DatetimeSub MINUTE expression": {
+    "cases": {
+     "datetime_sub(cast(t as datetime), interval 90 minute)": "datetime_sub(cast(t as datetime), interval 90 minute)"
+    },
+    "step": "unchanged"
+   },
+   "DatetimeTrunc HOUR": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), hour)": "datetime_trunc(cast(t as datetime), hour)"
+    },
+    "step": "unchanged"
+   },
+   "DatetimeTrunc MONTH": {
+    "cases": {
+     "datetime_trunc(cast(t as datetime), month)": "datetime_trunc(cast(t as datetime), month)"
+    },
+    "step": "unchanged"
+   },
+   "DayOfWeek": {
+    "cases": {
+     "extract(dayofweek from d)": "extract(dayofweek from d)"
+    },
+    "step": "unchanged"
+   },
+   "DenseRank over": {
+    "cases": {
+     "dense_rank() over (order by g)": "dense_rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "Div expression": {
+    "cases": {
+     "n / (m + 1)": "n / (m + 1)",
+     "n / 2": "n / 2",
+     "n / 2 / 5": "n / 2 / 5",
+     "n / nullif(sum(m) over (), 0)": "n / nullif(sum(m) over (), 0)",
+     "n / sum(m) over ()": "n / sum(m) over ()",
+     "round(100 * n / sum(m) over (partition by g), 2)": "round(100 * n / sum(m) over (partition by g), 2)",
+     "x / 4": "x / 4"
+    },
+    "step": "unchanged"
+   },
+   "EQ expression": {
+    "cases": {
+     "n = 7": "n = 7"
+    },
+    "step": "unchanged"
+   },
+   "EndsWith expression": {
+    "cases": {
+     "ends_with(s, 'd')": "ends_with(s, 'd')"
+    },
+    "step": "unchanged"
+   },
+   "Exp": {
+    "cases": {
+     "exp(f)": "exp(f)"
+    },
+    "step": "unchanged"
+   },
+   "Extract DATE expression": {
+    "cases": {
+     "extract(date from t)": "extract(date from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract DAY expression": {
+    "cases": {
+     "extract(day from d)": "extract(day from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract DAYOFYEAR expression": {
+    "cases": {
+     "extract(dayofyear from d)": "extract(dayofyear from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract HOUR expression": {
+    "cases": {
+     "extract(hour from t)": "extract(hour from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract ISOWEEK expression": {
+    "cases": {
+     "extract(isoweek from d)": "extract(isoweek from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract ISOYEAR expression": {
+    "cases": {
+     "extract(isoyear from d)": "extract(isoyear from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract MINUTE expression": {
+    "cases": {
+     "extract(minute from t)": "extract(minute from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract MONTH expression": {
+    "cases": {
+     "extract(month from d)": "extract(month from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract QUARTER expression": {
+    "cases": {
+     "extract(quarter from d)": "extract(quarter from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract SECOND expression": {
+    "cases": {
+     "extract(second from t)": "extract(second from t)"
+    },
+    "step": "unchanged"
+   },
+   "Extract WEEK expression": {
+    "cases": {
+     "extract(week from d)": "extract(week from d)"
+    },
+    "step": "unchanged"
+   },
+   "Extract YEAR expression": {
+    "cases": {
+     "extract(year from d)": "extract(year from d)"
+    },
+    "step": "unchanged"
+   },
+   "FirstValue over": {
+    "cases": {
+     "first_value(n) over (partition by g order by id)": "first_value(n) over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Floor": {
+    "cases": {
+     "floor(x)": "floor(x)"
+    },
+    "step": "unchanged"
+   },
+   "Format": {
+    "cases": {
+     "format('%d-%s', n, s)": "format('%d-%s', n, s)"
+    },
+    "step": "unchanged"
+   },
+   "GT expression": {
+    "cases": {
+     "n > m": "n > m"
+    },
+    "step": "unchanged"
+   },
+   "GTE expression": {
+    "cases": {
+     "n >= m": "n >= m"
+    },
+    "step": "unchanged"
+   },
+   "Greatest": {
+    "cases": {
+     "greatest(n, m)": "greatest(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "GroupConcat": {
+    "cases": {
+     "string_agg(label)": "string_agg(label)"
+    },
+    "step": "unchanged"
+   },
+   "GroupConcat Order Distinct separator": {
+    "cases": {
+     "string_agg(distinct s, ',' order by s)": "string_agg(distinct s, ',' order by s)"
+    },
+    "step": "unchanged"
+   },
+   "GroupConcat Order separator": {
+    "cases": {
+     "string_agg(s, '|' order by id desc)": "string_agg(s, '|' order by id desc)",
+     "string_agg(s, '|' order by id)": "string_agg(s, '|' order by id)"
+    },
+    "step": "unchanged"
+   },
+   "If false true": {
+    "cases": {
+     "if(b, n, m)": "if(b, n, m)"
+    },
+    "step": "unchanged"
+   },
+   "IgnoreNulls": {
+    "cases": {
+     "array_agg(s ignore nulls order by id)": "array_agg(s ignore nulls order by id)"
+    },
+    "step": "unchanged"
+   },
+   "IgnoreNulls over": {
+    "cases": {
+     "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
+    },
+    "step": "unchanged"
+   },
+   "In": {
+    "cases": {
+     "extract(dayofweek from d) in (1, 7)": "extract(dayofweek from d) in (1, 7)",
+     "n in (7, 10)": "n in (7, 10)"
+    },
+    "step": "unchanged"
+   },
+   "In unnest list": {
+    "cases": {
+     "n in unnest([7, 10])": "n in unnest([7, 10])"
+    },
+    "step": "unchanged"
+   },
+   "Initcap expression": {
+    "cases": {
+     "initcap(s)": "initcap(s)"
+    },
+    "step": "unchanged"
+   },
+   "IntDiv expression": {
+    "cases": {
+     "div(n, 2)": "div(n, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Is expression": {
+    "cases": {
+     "s is null": "s is null"
+    },
+    "step": "unchanged"
+   },
+   "JSONExtract expression": {
+    "cases": {
+     "json_extract(j, '$.a')": "json_extract(j, '$.a')",
+     "json_query('{\"a\": 1.50}', '$.a')": "json_query('{\"a\": 1.50}', '$.a')",
+     "json_query('{\"a\": null}', '$.a')": "json_query('{\"a\": null}', '$.a')",
+     "json_query(j, '$.a')": "json_query(j, '$.a')"
+    },
+    "step": "unchanged"
+   },
+   "JSONExtractScalar expression scalar_only": {
+    "cases": {
+     "json_extract_scalar(j, '$.k')": "json_extract_scalar(j, '$.k')",
+     "json_value(j, '$.a')": "json_value(j, '$.a')",
+     "json_value(j, '$.a.b')": "json_value(j, '$.a.b')",
+     "json_value(j, '$.k')": "json_value(j, '$.k')"
+    },
+    "step": "unchanged"
+   },
+   "JSONFormat": {
+    "cases": {
+     "to_json_string(parse_json(j))": "to_json_string(parse_json(j))"
+    },
+    "step": "unchanged"
+   },
+   "JSONValueArray expression": {
+    "cases": {
+     "json_value_array(j, '$.a')": "json_value_array(j, '$.a')"
+    },
+    "step": "unchanged"
+   },
+   "LT expression": {
+    "cases": {
+     "n < m": "n < m"
+    },
+    "step": "unchanged"
+   },
+   "LTE expression": {
+    "cases": {
+     "n <= m": "n <= m"
+    },
+    "step": "unchanged"
+   },
+   "Lag default offset over": {
+    "cases": {
+     "lag(n, 2, 0) over (order by id)": "lag(n, 2, 0) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Lag offset over": {
+    "cases": {
+     "lag(n, 2) over (order by id)": "lag(n, 2) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Lag over": {
+    "cases": {
+     "lag(n) over (order by id)": "lag(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay": {
+    "cases": {
+     "last_day(d)": "last_day(d)"
+    },
+    "step": "unchanged"
+   },
+   "LastDay MONTH": {
+    "cases": {
+     "last_day(d, month)": "last_day(d, month)"
+    },
+    "step": "unchanged"
+   },
+   "LastValue over": {
+    "cases": {
+     "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)": "last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Lead over": {
+    "cases": {
+     "lead(n) over (order by id)": "lead(n) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Least": {
+    "cases": {
+     "least(n, m)": "least(n, m)"
+    },
+    "step": "unchanged"
+   },
+   "Left expression": {
+    "cases": {
+     "left(s, 2)": "left(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Length": {
+    "cases": {
+     "char_length(s)": "char_length(s)",
+     "length(s)": "length(s)"
+    },
+    "step": "unchanged"
+   },
+   "Like expression": {
+    "cases": {
+     "s like 'H%'": "s like 'H%'"
+    },
+    "step": "unchanged"
+   },
+   "Ln": {
+    "cases": {
+     "ln(id)": "ln(id)",
+     "log(id)": "log(id)"
+    },
+    "step": "unchanged"
+   },
+   "Log expression": {
+    "cases": {
+     "log(id, 10)": "log(id, 10)"
+    },
+    "step": "unchanged"
+   },
+   "LogicalAnd": {
+    "cases": {
+     "logical_and(b)": "logical_and(b)"
+    },
+    "step": "unchanged"
+   },
+   "LogicalOr": {
+    "cases": {
+     "logical_or(b)": "logical_or(b)"
+    },
+    "step": "unchanged"
+   },
+   "Lower": {
+    "cases": {
+     "lower(s)": "lower(s)"
+    },
+    "step": "unchanged"
+   },
+   "LowerHex": {
+    "cases": {
+     "to_hex(sha256(s))": "to_hex(sha256(s))"
+    },
+    "step": "unchanged"
+   },
+   "LowerHex bytes": {
+    "cases": {
+     "to_hex(cast(s as bytes))": "to_hex(cast(s as bytes))"
+    },
+    "step": "unchanged"
+   },
+   "MD5": {
+    "cases": {
+     "to_hex(md5(s))": "to_hex(md5(s))"
+    },
+    "step": "unchanged"
+   },
+   "Max": {
+    "cases": {
+     "max(d)": "max(d)",
+     "max(n)": "max(n)",
+     "max(t)": "max(t)"
+    },
+    "step": "unchanged"
+   },
+   "Max over": {
+    "cases": {
+     "max(n) over (partition by g)": "max(n) over (partition by g)"
+    },
+    "step": "unchanged"
+   },
+   "Min": {
+    "cases": {
+     "min(d)": "min(d)",
+     "min(n)": "min(n)",
+     "min(t)": "min(t)"
+    },
+    "step": "unchanged"
+   },
+   "Min over": {
+    "cases": {
+     "min(n) over (partition by g)": "min(n) over (partition by g)"
+    },
+    "step": "unchanged"
+   },
+   "Mod expression": {
+    "cases": {
+     "mod(n, 2)": "mod(n, 2)"
+    },
+    "step": "unchanged"
+   },
+   "NEQ expression": {
+    "cases": {
+     "n != 7": "n != 7"
+    },
+    "step": "unchanged"
+   },
+   "Not": {
+    "cases": {
+     "n not in (7, 10)": "n not in (7, 10)",
+     "not b": "not b",
+     "s is not null": "s is not null"
+    },
+    "step": "unchanged"
+   },
+   "NthValue offset over": {
+    "cases": {
+     "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)": "nth_value(n, 2) over (order by id rows between unbounded preceding and unbounded following)"
+    },
+    "step": "unchanged"
+   },
+   "Ntile over": {
+    "cases": {
+     "ntile(5) over (order by id)": "ntile(5) over (order by id)"
+    },
+    "step": "unchanged"
+   },
+   "Nullif expression": {
+    "cases": {
+     "nullif(n, 0)": "nullif(n, 0)"
+    },
+    "step": "unchanged"
+   },
+   "Or expression": {
+    "cases": {
+     "b or n > 1": "b or n > 1"
+    },
+    "step": "unchanged"
+   },
+   "OrderBy nulls": {
+    "cases": {
+     "lag(id) over (order by n, id)": "lag(id) over (order by n, id)",
+     "row_number() over (order by n desc, id)": "row_number() over (order by n desc, id)",
+     "row_number() over (order by n, id)": "row_number() over (order by n, id)"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression fill_pattern": {
+    "cases": {
+     "rpad(s, 12, '*')": "rpad(s, 12, '*')"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression fill_pattern is_left": {
+    "cases": {
+     "lpad(s, 3, '*')": "lpad(s, 3, '*')"
+    },
+    "step": "unchanged"
+   },
+   "Pad expression is_left": {
+    "cases": {
+     "lpad(s, 3)": "lpad(s, 3)"
+    },
+    "step": "unchanged"
+   },
+   "ParseDatetime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_datetime('%Y-%m-%d %H:%M:%S', moment)": "parse_datetime('%Y-%m-%d %H:%M:%S', moment)"
+    },
+    "step": "unchanged"
+   },
+   "ParseDatetime default_year %H%M%S%Y%d%m text": {
+    "cases": {
+     "parse_datetime('%Y-%m-%dT%H:%M:%S', replace(moment, ' ', 'T'))": "parse_datetime('%Y-%m-%dT%H:%M:%S', replace(moment, ' ', 'T'))"
+    },
+    "step": "unchanged"
+   },
+   "ParseTime %H%M%S": {
+    "cases": {
+     "parse_time('%H:%M:%S', substr(moment, 12))": "parse_time('%H:%M:%S', substr(moment, 12))"
+    },
+    "step": "unchanged"
+   },
+   "PercentRank over": {
+    "cases": {
+     "percent_rank() over (order by g)": "percent_rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "Pow expression": {
+    "cases": {
+     "pow(f, 2)": "pow(f, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Rank over": {
+    "cases": {
+     "rank() over (order by g)": "rank() over (order by g)"
+    },
+    "step": "unchanged"
+   },
+   "RegexpExtract expression group null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'o (\\w)')": "regexp_extract(s, r'o (\\w)')"
+    },
+    "step": "unchanged"
+   },
+   "RegexpExtract expression null_if_no_match null_if_pos_overflow": {
+    "cases": {
+     "regexp_extract(s, r'\\d+')": "regexp_extract(s, r'\\d+')"
+    },
+    "step": "unchanged"
+   },
+   "RegexpLike expression": {
+    "cases": {
+     "regexp_contains(s, r'^\\w+$')": "regexp_contains(s, r'^\\w+$')",
+     "regexp_contains(s, r'o')": "regexp_contains(s, r'o')"
+    },
+    "step": "unchanged"
+   },
+   "RegexpReplace expression replacement": {
+    "cases": {
+     "regexp_replace(s, r'[aeo]', '_')": "regexp_replace(s, r'[aeo]', '_')"
+    },
+    "step": "unchanged"
+   },
+   "Replace expression replacement": {
+    "cases": {
+     "replace(s, 'l', 'L')": "replace(s, 'l', 'L')"
+    },
+    "step": "unchanged"
+   },
+   "Reverse": {
+    "cases": {
+     "reverse(s)": "reverse(s)"
+    },
+    "step": "unchanged"
+   },
+   "Right expression": {
+    "cases": {
+     "right('Été', 1)": "right('Été', 1)",
+     "right(s, 2)": "right(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Round": {
+    "cases": {
+     "round(f)": "round(f)",
+     "round(x)": "round(x)"
+    },
+    "step": "unchanged"
+   },
+   "Round decimals": {
+    "cases": {
+     "round(f, 1)": "round(f, 1)",
+     "round(x, 1)": "round(x, 1)"
+    },
+    "step": "unchanged"
+   },
+   "RowNumber over": {
+    "cases": {
+     "row_number() over (partition by g order by id)": "row_number() over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "SafeDivide expression": {
+    "cases": {
+     "round(safe_divide(n, m), 2)": "round(safe_divide(n, m), 2)",
+     "round(safe_divide(x, m), 2)": "round(safe_divide(x, m), 2)",
+     "safe_divide(n, m)": "safe_divide(n, m)",
+     "safe_divide(x, f)": "safe_divide(x, f)"
+    },
+    "step": "unchanged"
+   },
+   "Sign": {
+    "cases": {
+     "sign(n)": "sign(n)"
+    },
+    "step": "unchanged"
+   },
+   "Split expression": {
+    "cases": {
+     "split(p, ',')": "split(p, ',')"
+    },
+    "step": "unchanged"
+   },
+   "Sqrt": {
+    "cases": {
+     "sqrt(id)": "sqrt(id)"
+    },
+    "step": "unchanged"
+   },
+   "StartsWith expression": {
+    "cases": {
+     "starts_with(s, 'H')": "starts_with(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "Stddev": {
+    "cases": {
+     "stddev(f)": "stddev(f)"
+    },
+    "step": "unchanged"
+   },
+   "StddevSamp": {
+    "cases": {
+     "stddev_samp(f)": "stddev_samp(f)"
+    },
+    "step": "unchanged"
+   },
+   "StrPosition substr": {
+    "cases": {
+     "instr(s, 'o')": "instr(s, 'o')",
+     "strpos(s, '1')": "strpos(s, '1')",
+     "strpos(s, 'o')": "strpos(s, 'o')"
+    },
+    "step": "unchanged"
+   },
+   "StrToDate default_year %Y%d%m": {
+    "cases": {
+     "parse_date('%Y%m%d', concat('1964', substr(ymd, 5)))": "parse_date('%Y%m%d', concat('1964', substr(ymd, 5)))",
+     "parse_date('%Y%m%d', ymd)": "parse_date('%Y%m%d', ymd)"
+    },
+    "step": "unchanged"
+   },
+   "StrToDate default_year %Y%d%m text": {
+    "cases": {
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))": "parse_date('Day %Y%m%d', concat('Day ', ymd))"
+    },
+    "step": "unchanged"
+   },
+   "StrToTime default_year %H%M%S%Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)"
+    },
+    "step": "unchanged"
+   },
+   "StrToTime default_year %H%M%S%Y%d%m text": {
+    "cases": {
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))": "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))"
+    },
+    "step": "unchanged"
+   },
+   "StrToTime default_year %Y%d%m": {
+    "cases": {
+     "parse_timestamp('%Y%m%d', concat('1964', substr(ymd, 5)))": "parse_timestamp('%Y%m%d', concat('1964', substr(ymd, 5)))",
+     "parse_timestamp('%Y%m%d', ymd)": "parse_timestamp('%Y%m%d', ymd)"
+    },
+    "step": "unchanged"
+   },
+   "Substring length number": {
+    "cases": {
+     "substr(s, 2, 3)": "substr(s, 2, 3)"
+    },
+    "step": "unchanged"
+   },
+   "Substring length zero": {
+    "cases": {
+     "substr(s, 0, 2)": "substr(s, 0, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Substring negative": {
+    "cases": {
+     "substr('Café', -2)": "substr('Café', -2)",
+     "substr(s, -2)": "substr(s, -2)"
+    },
+    "step": "unchanged"
+   },
+   "Substring number": {
+    "cases": {
+     "substr(s, 2)": "substr(s, 2)"
+    },
+    "step": "unchanged"
+   },
+   "Substring zero": {
+    "cases": {
+     "substr(s, 0)": "substr(s, 0)"
+    },
+    "step": "unchanged"
+   },
+   "Sum": {
+    "cases": {
+     "sum(n)": "sum(n)",
+     "sum(x)": "sum(x)"
+    },
+    "step": "unchanged"
+   },
+   "Sum over": {
+    "cases": {
+     "sum(n) over (partition by g order by id)": "sum(n) over (partition by g order by id)"
+    },
+    "step": "unchanged"
+   },
+   "TimeAdd HOUR expression": {
+    "cases": {
+     "time_add(cast(t as time), interval 1 hour)": "time_add(cast(t as time), interval 1 hour)"
+    },
+    "step": "unchanged"
+   },
+   "TimeDiff MINUTE expression": {
+    "cases": {
+     "time_diff(cast(t as time), cast(u as time), minute)": "time_diff(cast(t as time), cast(u as time), minute)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %A": {
+    "cases": {
+     "format_date('%A', d)": "format_date('%A', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %B": {
+    "cases": {
+     "format_date('%B', d)": "format_date('%B', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %B%Y": {
+    "cases": {
+     "format_date('%B %Y', d)": "format_date('%B %Y', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %H": {
+    "cases": {
+     "format_timestamp('%H', t)": "format_timestamp('%H', t)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %H%M": {
+    "cases": {
+     "format_timestamp('%H:%M', t)": "format_timestamp('%H:%M', t)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %H%M%S": {
+    "cases": {
+     "format_timestamp('%H:%M:%S', t)": "format_timestamp('%H:%M:%S', t)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %H%M%S%Y%d%m": {
+    "cases": {
+     "format_timestamp('%Y-%m-%d %H:%M:%S', t)": "format_timestamp('%Y-%m-%d %H:%M:%S', t)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %H%M%S%Y%d%m text": {
+    "cases": {
+     "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)": "format_timestamp('%Y-%m-%dT%H:%M:%SZ', t)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %H%M%Y%d%m": {
+    "cases": {
+     "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %U": {
+    "cases": {
+     "format_date('%U', d)": "format_date('%U', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %Y": {
+    "cases": {
+     "format_date('%Y', d)": "format_date('%Y', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %Y%b": {
+    "cases": {
+     "format_date('%b %Y', d)": "format_date('%b %Y', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %Y%d%m": {
+    "cases": {
+     "format_date('%F', d)": "format_date('%F', d)",
+     "format_date('%Y%m%d', d)": "format_date('%Y%m%d', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %Y%m": {
+    "cases": {
+     "format_date('%Y-%m', d)": "format_date('%Y-%m', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %a": {
+    "cases": {
+     "format_date('%a', d)": "format_date('%a', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %b%d": {
+    "cases": {
+     "format_date('%b %d', d)": "format_date('%b %d', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %d text": {
+    "cases": {
+     "format_date('Day %d', d)": "format_date('Day %d', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %d%m": {
+    "cases": {
+     "format_date('%d/%m', d)": "format_date('%d/%m', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %j": {
+    "cases": {
+     "format_date('%j', d)": "format_date('%j', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr %m": {
+    "cases": {
+     "format_date('%m', d)": "format_date('%m', d)"
+    },
+    "step": "unchanged"
+   },
+   "TimeToStr time %H%M": {
+    "cases": {
+     "format_time('%H:%M', cast(t as time))": "format_time('%H:%M', cast(t as time))"
+    },
+    "step": "unchanged"
+   },
+   "TimeTrunc HOUR": {
+    "cases": {
+     "time_trunc(cast(t as time), hour)": "time_trunc(cast(t as time), hour)"
+    },
+    "step": "unchanged"
+   },
+   "Timestamp with_tz": {
+    "cases": {
+     "timestamp(moment)": "timestamp(moment)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampAdd DAY number": {
+    "cases": {
+     "timestamp_add(t, interval 1 day)": "timestamp_add(t, interval 1 day)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampAdd HOUR number": {
+    "cases": {
+     "timestamp_add(t, interval 1 hour)": "timestamp_add(t, interval 1 hour)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampAdd MINUTE number": {
+    "cases": {
+     "timestamp_add(t, interval 30 minute)": "timestamp_add(t, interval 30 minute)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampDiff DAY boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, day)": "timestamp_diff(t, u, day)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampDiff HOUR boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, hour)": "timestamp_diff(t, u, hour)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampDiff MINUTE boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, minute)": "timestamp_diff(t, u, minute)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampDiff SECOND boundary_for_date expression": {
+    "cases": {
+     "timestamp_diff(t, u, second)": "timestamp_diff(t, u, second)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampSub DAY number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 day)": "timestamp_sub(t, interval 1 day)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampSub HOUR number": {
+    "cases": {
+     "timestamp_sub(t, interval 1 hour)": "timestamp_sub(t, interval 1 hour)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampSub MINUTE number": {
+    "cases": {
+     "timestamp_sub(t, interval 90 minute)": "timestamp_sub(t, interval 90 minute)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampTrunc DAY": {
+    "cases": {
+     "timestamp_trunc(t, day)": "timestamp_trunc(t, day)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampTrunc HOUR": {
+    "cases": {
+     "timestamp_trunc(t, hour)": "timestamp_trunc(t, hour)"
+    },
+    "step": "unchanged"
+   },
+   "TimestampTrunc MONTH": {
+    "cases": {
+     "timestamp_trunc(t, month)": "timestamp_trunc(t, month)"
+    },
+    "step": "unchanged"
+   },
+   "ToBase64 bytes": {
+    "cases": {
+     "to_base64(cast(s as bytes))": "to_base64(cast(s as bytes))"
+    },
+    "step": "unchanged"
+   },
+   "Trim": {
+    "cases": {
+     "trim(s)": "trim(s)"
+    },
+    "step": "unchanged"
+   },
+   "Trim expression leading": {
+    "cases": {
+     "ltrim(s, 'H')": "ltrim(s, 'H')"
+    },
+    "step": "unchanged"
+   },
+   "Trunc": {
+    "cases": {
+     "trunc(x)": "trunc(x)"
+    },
+    "step": "unchanged"
+   },
+   "Trunc decimals": {
+    "cases": {
+     "trunc(x, 1)": "trunc(x, 1)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe DATE": {
+    "cases": {
+     "safe_cast(q as date)": "safe_cast(q as date)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe DATETIME": {
+    "cases": {
+     "safe_cast(q as datetime)": "safe_cast(q as datetime)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe FLOAT64": {
+    "cases": {
+     "safe_cast(q as float64)": "safe_cast(q as float64)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe INT64": {
+    "cases": {
+     "safe_cast(q as int64)": "safe_cast(q as int64)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe NUMERIC": {
+    "cases": {
+     "safe_cast(q as numeric)": "safe_cast(q as numeric)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe TIME": {
+    "cases": {
+     "safe_cast(q as time)": "safe_cast(q as time)"
+    },
+    "step": "unchanged"
+   },
+   "TryCast safe TIMESTAMP": {
+    "cases": {
+     "safe_cast(q as timestamp)": "safe_cast(q as timestamp)"
+    },
+    "step": "unchanged"
+   },
+   "TsOrDsToDatetime": {
+    "cases": {
+     "datetime(t)": "datetime(t)"
+    },
+    "step": "unchanged"
+   },
+   "TsOrDsToTime": {
+    "cases": {
+     "time(t)": "time(t)"
+    },
+    "step": "unchanged"
+   },
+   "UnixMillis": {
+    "cases": {
+     "unix_millis(t)": "unix_millis(t)"
+    },
+    "step": "unchanged"
+   },
+   "UnixSeconds": {
+    "cases": {
+     "unix_seconds(t)": "unix_seconds(t)"
+    },
+    "step": "unchanged"
+   },
+   "UnixToTime": {
+    "cases": {
+     "timestamp_seconds(e)": "timestamp_seconds(e)"
+    },
+    "step": "unchanged"
+   },
+   "UnixToTime scale": {
+    "cases": {
+     "timestamp_millis(e)": "timestamp_millis(e)"
+    },
+    "step": "unchanged"
+   },
+   "Unnest computed": {
+    "cases": {
+     "(select max(v) from unnest(split(p, ',')) as v)": "(select max(v) from unnest(split(p, ',')) as v)"
+    },
+    "step": "unchanged"
+   },
+   "Unnest dates DAY": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)",
+     "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)"
+    },
+    "step": "unchanged"
+   },
+   "Unnest dates WEEK": {
+    "cases": {
+     "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)"
+    },
+    "step": "unchanged"
+   },
+   "Unnest list": {
+    "cases": {
+     "(select max(v) from unnest([3, 9]) as v)": "(select max(v) from unnest([3, 9]) as v)"
+    },
+    "step": "unchanged"
+   },
+   "Upper": {
+    "cases": {
+     "upper(s)": "upper(s)"
+    },
+    "step": "unchanged"
+   },
+   "Variance": {
+    "cases": {
+     "variance(f)": "variance(f)"
+    },
+    "step": "unchanged"
+   },
+   "call repeat": {
+    "cases": {
+     "repeat(s, 2)": "repeat(s, 2)"
+    },
+    "step": "unchanged"
+   }
+  }
+ },
  "clickhouse": {
   "date": "2026-12-25",
   "emulator": false,

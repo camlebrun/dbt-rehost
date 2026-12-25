@@ -1,6 +1,6 @@
 """Executes `equivalents.yml` and keeps what gives the same values: dbt_portable/equivalents.json.
 
-    python conformance/equivalents.py [--details]
+    python conformance/equivalents.py [--details] [--bigquery]
 
 Development only, without BigQuery: its values are in expected.json.
 """
@@ -27,7 +27,7 @@ def query(entry: dict, sql: str) -> str:
 
 
 def on_engine(dialect: str) -> tuple[str, dict[tuple[int, str], list | str]]:
-    execute, version = run.ENGINES[dialect]()
+    execute, version = run.TARGETS[dialect]()
     results = {}
     for i, entry in enumerate(ENTRIES):
         for sql in _listed(entry, dialect):
@@ -41,8 +41,12 @@ def _listed(entry: dict, dialect: str) -> list[str]:
 
 
 def main() -> int:
-    with ThreadPoolExecutor(len(run.ENGINES)) as pool:
-        seen = dict(zip(run.ENGINES, pool.map(on_engine, run.ENGINES), strict=True))
+    # BigQuery queries a real project: only when asked. Otherwise what was proven there stays.
+    engines = run.TARGETS if "--bigquery" in sys.argv else run.ENGINES
+    stored = ev.EVIDENCE_PATH.with_name("equivalents.json")
+    before = json.loads(stored.read_text(encoding="utf-8")) if stored.exists() else {"entries": [], "engines": {}}
+    with ThreadPoolExecutor(len(engines)) as pool:
+        seen = dict(zip(engines, pool.map(on_engine, engines), strict=True))
     wanted, kept, refused = run.expected(refresh=False), [], 0
     if unknown := [e["case"] for e in ENTRIES if "case" in e and e["case"] not in wanted]:
         sys.exit(f"not in cases.yml: {unknown}")
@@ -51,7 +55,7 @@ def main() -> int:
         first = next(d for d in entry if d in run.ENGINES)
         reference = wanted[case] if case else seen[first][1][i, _listed(entry, first)[0]]
         proven: dict[str, list[str]] = {}
-        for dialect in run.ENGINES:
+        for dialect in engines:
             for sql in _listed(entry, dialect):
                 got = seen[dialect][1][i, sql]
                 if isinstance(got, list) and isinstance(reference, list) and all(map(run.same, got, reference)):
@@ -59,11 +63,17 @@ def main() -> int:
                 else:
                     refused += 1
                     print(f"{dialect:<11}{sql[:90]}\n{'':<11}got    {str(got)[:170]}\n{'':<11}wanted {str(reference)[:170]}")
+        if "bigquery" not in engines and "bigquery" in entry:
+            lines = _listed(entry, "bigquery")
+            same = [e for e in before["entries"] if e.get("bigquery") == lines and e.get("case") == case]
+            proven.update({"bigquery": lines} if same else {})
         if len(proven) > 1 or (case and proven):
             kept.append({**({"case": case} if case else {}), **proven})
-    document = {"date": dt.date.today().isoformat(), "engines": {d: version for d, (version, _) in seen.items()}, "entries": kept}
+    versions = {d: version for d, (version, _) in seen.items()}
+    versions |= {d: v for d, v in before["engines"].items() if d == "bigquery" and d not in versions}
+    document = {"date": dt.date.today().isoformat(), "engines": versions, "entries": kept}
     text = json.dumps(document, indent=1, ensure_ascii=False) + "\n"
-    ev.EVIDENCE_PATH.with_name("equivalents.json").write_text(text, encoding="utf-8")
+    stored.write_text(text, encoding="utf-8")
     print(f"{len(kept)} entries kept, {sum(len(v) for e in kept for k, v in e.items() if k != 'case')} lines, {refused} left out")
     return 0
 
