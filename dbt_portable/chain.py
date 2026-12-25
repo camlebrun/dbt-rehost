@@ -86,6 +86,8 @@ def _templates(source: str) -> dict[str, tuple[_Template, ...]]:
         node = _bare(node)
         if "as float64)" in case and isinstance(node, exp.Cast) and node.to.is_type(exp.DType.DECIMAL):
             continue  # the same values, but a DECIMAL isn't a FLOAT64
+        if case.startswith("approx_count_distinct(") and isinstance(node, exp.Count):
+            continue  # an exact count is a way to write the approximate one, never the reverse
         found.setdefault(type(node).__name__, []).append(_Template(case, node, sql))
     return {name: tuple(templates) for name, templates in found.items()}
 

@@ -3,6 +3,16 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-25: an exact count stays exact
+
+From Postgres, `count(distinct x)` was written as an approximate count on the 4 other warehouses. Found on a complete
+project converted to the Snowflake emulator: 48 customers for 49.
+
+- 1243 tests, 1 skipped; `ruff`, `mypy`, `bandit`, `openspec validate`.
+- The 20 pairs again: no value differs. Their counts don't move, the rows of the cases are too few to show this bug.
+- `examples/fuel` from BigQuery: same values on DuckDB, Postgres, ClickHouse and Trino.
+- Not tested: the complete Postgres project wasn't built again after the fix.
+
 ## 2026-12-25: ClickHouse
 
 OpenSpec change: `fix-clickhouse`. A maintainer converted and built `examples/retail` on ClickHouse by hand.
