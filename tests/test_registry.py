@@ -24,6 +24,7 @@ from dbt_portable import (
 )
 from dbt_portable.builtin_rules import BUILTIN_RULES, BuiltinContext
 from dbt_portable.constants import SUPPORT_REGISTERED
+from dbt_portable.evidence import bundled_evidence
 from dbt_portable.project import ProjectConfig, ProjectConfigError, load_project_config
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
@@ -196,7 +197,7 @@ def _try_cast(node, target):
     return f"my_try_cast({node.this.sql(target)})" if isinstance(node, exp.TryCast) else None
 
 
-def _rewriter(compiles=True, coexist=True, targets=("postgres",)):
+def _rewriter(compiles=True, coexist=True, targets=("postgres",), evidence=lambda target, key: None):
     return SqlRewriter(
         "bigquery",
         targets,
@@ -204,7 +205,7 @@ def _rewriter(compiles=True, coexist=True, targets=("postgres",)):
         coexist,
         compile_check=lambda rewrites: [compiles] * len(rewrites),
         strategies=registry.registered_strategies(),
-        evidence=lambda target, key: None,  # nothing was executed: what a strategy is for
+        evidence=evidence,  # nothing was executed: what a strategy is for
     )
 
 
@@ -234,8 +235,9 @@ def test_a_strategy_is_not_written_until_it_compiles():
 
 def test_a_strategy_never_replaces_a_built_in_step():
     register_strategy("greedy", lambda node, target: "wrong()", confidence=CONFIDENCE_RUN)
-    assert _rewriter().fix("select cast(a as int64) from t") == "select {{ dbt.cast('a', dbt.type_bigint()) }} from t"
-    assert "wrong" not in _rewriter().fix("select if(a, b, c) from t")
+    proven = _rewriter(evidence=bundled_evidence)
+    assert proven.fix("select cast(a as int64) from t") == "select {{ dbt.cast('a', dbt.type_bigint()) }} from t"
+    assert "wrong" not in proven.fix("select if(a, b, c) from t")
 
 
 def test_a_strategy_replaces_a_manual_macro():

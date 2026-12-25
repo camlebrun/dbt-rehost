@@ -33,6 +33,8 @@ _AMOUNT: dict[type[exp.Expr], str] = {
 }
 # A wrapper around the operand that changes what the function does.
 _WRAPPERS = (exp.Distinct, exp.IgnoreNulls, exp.RespectNulls, exp.HavingMax, exp.Limit, exp.Order)
+#: No case can hold what they return: it changes at each run.
+_CHANGES_EACH_RUN = (exp.CurrentDate, exp.CurrentDatetime, exp.CurrentTime, exp.CurrentTimestamp, exp.Rand, exp.Uuid)
 _IGNORED_ARGS = {"this", "expressions", "unit", "big_int", "binary", "position"}
 
 
@@ -75,6 +77,8 @@ def function_key(node: exp.Expr | None, windowed: bool = False, text: str = "") 
         parts.append("bytes")
     if isinstance(node, exp.Extract):
         parts.append(node.name.upper())
+    if isinstance(node, (exp.In, exp.Unnest)):
+        return " ".join([*parts, *_array_shape(node)])
     unit = node.args.get("unit")
     if unit is not None:
         name = unit.name.upper()
@@ -87,7 +91,7 @@ def function_key(node: exp.Expr | None, windowed: bool = False, text: str = "") 
         elif name == "format":
             parts.append(_directives(value))
         elif _AMOUNT.get(type(node)) == name:
-            parts.append("number" if isinstance(value, exp.Literal) else "negative" if isinstance(value, exp.Neg) else "computed")
+            parts.append(_amount(node, value))
         else:
             parts.append(name)
     if isinstance(node, exp.Trim) and node.args.get("position"):
@@ -95,6 +99,32 @@ def function_key(node: exp.Expr | None, windowed: bool = False, text: str = "") 
     if windowed:
         parts.append("over")
     return " ".join(parts)
+
+
+def _amount(node: exp.Expr, value: object) -> str:
+    if isinstance(value, exp.Literal):  # `substr(s, 0, 2)` starts before the text on most engines
+        return "zero" if isinstance(node, exp.Substring) and value.this == "0" else "number"
+    return "negative" if isinstance(value, exp.Neg) else "computed"
+
+
+def _array_shape(node: exp.Expr) -> list[str]:
+    """`unnest([1, 2])` and `a in unnest([1, 2])`, apart from the same with a column."""
+    array = node.args.get("unnest") if isinstance(node, exp.In) else node
+    if array is None:
+        return ["query"] if node.args.get("query") else []
+    values = array.expressions[0] if isinstance(array, exp.Unnest) and array.expressions else None
+    shape = "list" if isinstance(values, exp.Array) and values.expressions else "computed"
+    return ["unnest", shape] if isinstance(node, exp.In) else [shape]
+
+
+def can_be_executed(node: exp.Expr) -> bool:
+    """Whether a case could hold its value: not `current_date()`."""
+    return not isinstance(node, _CHANGES_EACH_RUN)
+
+
+def measured(target: str) -> bool:
+    """Whether the functions of BigQuery were executed on `target` at all."""
+    return target in _bundled()
 
 
 def executed_key(node: exp.Expr | None) -> str | None:

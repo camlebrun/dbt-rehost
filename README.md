@@ -1,6 +1,6 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-941%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-1067%20passing-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-93%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
@@ -21,6 +21,8 @@ pip install "git+https://github.com/camlebrun/dbt-portable.git"
 ```
 
 Add `@vX.Y.Z` at the end for a given release. The repository is private: you need access to it.
+
+Use an environment of its own: the version of `sqlglot` is fixed, because another one writes other SQL.
 
 You also need dbt v1 and the adapter of every dialect you use, for example
 `pip install "dbt-core<2" dbt-bigquery dbt-duckdb`. dbt v2 rejects some adapters.
@@ -207,22 +209,23 @@ are compared. A function counts once every one of its cases gives the same value
 
 | Target | Executed on | Functions proven |
 |---|---|---|
-| DuckDB | DuckDB 2.0.1 | 166 of 171 |
-| Trino (Iceberg) | Trino 484 (Iceberg) | 165 of 171 |
-| Postgres | PostgreSQL 17.12 | 166 of 171 |
-| ClickHouse | ClickHouse 25.8.33.6 | 163 of 171 |
-| Snowflake | fakesnow 0.14.2 (emulator) | 163 of 171 |
+| DuckDB | DuckDB 2.0.1 | 210 of 215 |
+| Trino (Iceberg) | Trino 484 (Iceberg) | 209 of 215 |
+| Postgres | PostgreSQL 17.12 | 210 of 215 |
+| ClickHouse | ClickHouse 25.8.33.6 | 206 of 215 |
+| Snowflake | fakesnow 0.14.2 (emulator) | 206 of 215 |
 
 `examples/fuel` goes further: a whole project (contract, incremental model, tests) converted with
-`migrate`, then with `coexist`, and built on each engine, with the same tables as on BigQuery. The rest stays with
-you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUMERIC`.
+`migrate` and built on each engine, with the same tables as on BigQuery. With `coexist`, its `QUALIFY` is left to you for Postgres
+and Trino. The rest stays with you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUMERIC`.
 
 [What was tested before each merge](docs/verification.md), and what wasn't.
 [How the tool works](docs/architecture.md), as C4 diagrams.
 
-## What `migrate` promises
+## The 95 % promise
 
-In 25 directions, at least 95 % of the SQL expressions need nothing by hand, and the rest is reported with the reason:
+In 25 directions, at least 95 % **of the cases measured** need nothing by hand, and the rest is reported with the reason.
+Your project may use other functions: the ones that were never executed are left to you, and the report says so.
 
 | From | To | Proven on | Needs |
 |---|---|---|---|
@@ -236,7 +239,10 @@ A test fails when one of them goes under 95 %. What the promise doesn't cover:
 - Settings and SQL in a Jinja string, such as an incremental strategy: they are listed apart, and yours to decide.
 - Your data. The tool never compares it: run your dbt tests on both sides.
 
-For your own project, `analyze` and `migrate --report` give the share of SQL expressions with nothing to do by hand.
+For your own project, `analyze` and `migrate --report` give the share of SQL expressions with nothing to do by hand. To raise it:
+run `types` first, then register a strategy for what comes back often.
+
+[How it is counted, and how it is kept](docs/promise-95.md).
 
 ## From another source than BigQuery
 
@@ -248,21 +254,21 @@ With the [types of the columns](#types-of-the-columns):
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 97.9 / 95.7 | 97.9 / 95.7 | 97.4 / 95.7 | 95.8 / 95.7 |
-| DuckDB | 96.9 / 97.4 | – | 99.4 / 98.3 | 98.4 / 100.0 | 97.4 / 98.3 |
-| Postgres | 97.4 / 95.6 | 98.4 / 97.3 | – | 96.9 / 96.4 | 96.4 / 98.2 |
-| Snowflake | 96.9 / 96.5 | 100.0 / 99.1 | 99.4 / 97.4 | – | 97.4 / 96.5 |
-| Trino | 96.9 / 96.6 | 99.4 / 98.3 | 98.9 / 96.6 | 97.9 / 97.4 | – |
+| ClickHouse | – | 98.0 / 95.7 | 98.4 / 95.7 | 98.0 / 95.7 | 96.4 / 95.7 |
+| DuckDB | 97.2 / 98.3 | – | 99.6 / 98.3 | 98.4 / 99.1 | 98.0 / 96.7 |
+| Postgres | 97.6 / 95.7 | 98.8 / 97.4 | – | 97.2 / 95.7 | 97.2 / 96.6 |
+| Snowflake | 98.0 / 96.5 | 100.0 / 99.1 | 99.6 / 97.4 | – | 98.4 / 96.5 |
+| Trino | 96.8 / 96.6 | 99.2 / 98.3 | 99.2 / 96.6 | 98.0 / 97.4 | – |
 
 Without them, more is left to you:
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 85.1 / 88.9 | 84.1 / 88.9 | 83.0 / 88.1 | 84.6 / 90.6 |
-| DuckDB | 83.3 / 89.8 | – | 87.3 / 94.9 | 86.8 / 93.2 | 82.8 / 91.5 |
-| Postgres | 78.2 / 87.7 | 86.3 / 91.2 | – | 84.3 / 87.7 | 78.7 / 91.2 |
-| Snowflake | 81.5 / 94.0 | 88.7 / 96.5 | 87.6 / 94.0 | – | 85.1 / 95.7 |
-| Trino | 81.0 / 85.7 | 85.1 / 85.7 | 84.6 / 87.3 | 87.6 / 87.3 | – |
+| ClickHouse | – | 84.8 / 88.9 | 84.4 / 88.9 | 83.2 / 88.1 | 86.0 / 90.6 |
+| DuckDB | 83.4 / 90.9 | – | 87.4 / 95.0 | 86.6 / 92.6 | 83.4 / 90.1 |
+| Postgres | 79.5 / 88.1 | 88.5 / 91.5 | – | 86.2 / 87.2 | 80.3 / 89.8 |
+| Snowflake | 80.4 / 94.0 | 87.6 / 96.5 | 86.4 / 94.0 | – | 83.2 / 95.7 |
+| Trino | 81.2 / 85.7 | 84.8 / 85.7 | 84.8 / 87.3 | 86.8 / 87.3 | – |
 
 `migrate` also writes `QUALIFY` as a subquery for Postgres and Trino, from BigQuery, ClickHouse, DuckDB and Snowflake: 14 whole
 queries give the same rows in each direction. The shapes it can't prove are reported, with the reason.
@@ -311,7 +317,22 @@ What stays with you, even with the types:
 | `dateadd` on a day or a month, `to_char` of a date | Snowflake | Not proven on the emulator |
 | `concat`, `date_diff('month', ...)`, `array_join(array_agg(...))` | Trino | NULLs, or months that aren't whole |
 | A `TIME` as a result | all, to ClickHouse | Left to you by decision |
+| `last_value(a) over (order by b)`, without `rows between ...` | to or from Snowflake | It reads the whole group, the others stop at the current row |
+| `regexp_replace(a, b, c)` without `'g'` | DuckDB, Postgres to Snowflake and Trino | It replaces every match there, not the first one |
 | `last_value(... ignore nulls)`, `repeat`, `ltrim(s, 'H')`, a cast of an invalid date | depends on the target | Missing or not proven there |
+
+### Converted before this version?
+
+Up to `v1.0.0`, these could give another value without being reported. In a project already converted, look for them:
+
+| SQL | Target |
+|---|---|
+| `extract(week from d)`, `format_date('%U', d)` | DuckDB, Postgres, Trino |
+| `greatest`, `least` with a NULL, `round(f)` of a float | Postgres, ClickHouse |
+| `substr(s, 0, n)` | all |
+| `first_value`, `last_value` with a NULL, `approx_quantiles` | ClickHouse |
+| `last_value` without `rows between ...` | Snowflake |
+| `regexp_replace(a, b, c)` without `'g'`, from DuckDB or Postgres | ClickHouse, Snowflake, Trino |
 
 ## Limits
 

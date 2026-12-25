@@ -28,7 +28,6 @@ def fix(expression, **kwargs):
         ("cast(a as int64)", "{{ dbt.cast('a', dbt.type_bigint()) }}"),
         ("cast({{ c }} as bool)", "{{ dbt.cast(c, dbt.type_boolean()) }}"),
         ("concat(upper({{ c }}), '-')", "{{ dbt.concat(['upper(' ~ c ~ ')', \"'-'\"]) }}"),
-        ("date_sub(d, interval 3 day)", "{{ dbt.dateadd('day', -3, 'd') }}"),
         # BigQuery is (later, earlier), dbt's macro is (earlier, later).
         ("date_diff(a, b, day)", "{{ dbt.datediff('b', 'a', 'day') }}"),
         ("date_diff(a, safe_cast(b as int64), day)", "{{ dbt.datediff(dbt.safe_cast('b', dbt.type_bigint()), 'a', 'day') }}"),
@@ -104,6 +103,12 @@ def test_translation_that_does_not_compile_is_not_written():
 def test_nothing_is_written_without_a_compile_check():
     sut = SqlRewriter("bigquery", ["duckdb"], lambda name: Macro(True, "compile-verified"))
     assert sut.fix("select if(a, b, c)") == "select if(a, b, c)"
+
+
+def test_a_subtraction_is_a_negative_dateadd_where_the_macro_was_right():
+    assert fix("date_sub(d, interval 3 day)", targets=["trino"]) == "{{ dbt.dateadd('day', -3, 'd') }}"
+    # dbt gives a TIMESTAMP on DuckDB, BigQuery a DATE.
+    assert "{% else %}CAST(d + INTERVAL (-3) DAY AS DATE){% endif %}" in fix("date_sub(d, interval 3 day)")
 
 
 @pytest.mark.parametrize("target", ["clickhouse", "postgres"])

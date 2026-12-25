@@ -61,7 +61,8 @@ def _split(n: exp.Expr) -> str:
 
 def _bracket(n: exp.Expr) -> str | None:
     if quantile := c.quantile(n):
-        return f"quantileExactLow({quantile[1]})({quantile[0].sql(D)})"
+        # The same rank as BigQuery. `quantileExactLow(0.25)` takes the second of 4 values, not the first.
+        return f"quantileExactWeighted({quantile[1]})({quantile[0].sql(D)}, 1)"
     if item := c.split_item(n):
         return f"if(isNull({item[0].sql(D)}), NULL, arrayElementOrNull({_split(n.this)}, {item[2] + 1}))"
     if first := c.first_not_null(n):
@@ -141,6 +142,8 @@ def _safe_cast(n: exp.Expr) -> str | None:
 
 def _substring(n: exp.Expr) -> str | None:
     start, length = n.args.get("start"), n.args.get("length")
+    if isinstance(start, exp.Literal) and start.this == "0":
+        start = exp.Literal.number(1)  # BigQuery starts at the first character
     if isinstance(start, exp.Neg):
         return None if length else f"rightUTF8({n.this.sql(D)}, {start.this.sql(D)})"
     parts = [n.this.sql(D), start.sql(D) if start else "1", *([length.sql(D)] if length else [])]
@@ -153,19 +156,25 @@ def _pad(n: exp.Expr) -> str | None:
     return f"{name}({n.this.sql(D)}, {n.expression.sql(D)}, {fill.sql(D) if fill else repr(' ')})"
 
 
+def _week_of_the_year(day: exp.Expr) -> str:
+    """From Sunday, and 0 before the first one."""
+    return "intDiv(toDayOfYear({0}) + 6 - toDayOfWeek({0}) % 7, 7)".format(day.sql(D))
+
+
 def _extract(n: exp.Expr) -> str | None:
     if n.name.upper() == "DATE":
         return f"toDate32({n.expression.sql(D)})"
-    function = {"DAYOFYEAR": "toDayOfYear", "ISOWEEK": "toISOWeek"}.get(n.name.upper())
+    if n.name.upper() == "WEEK":
+        return _week_of_the_year(n.expression)
+    function = {"DAYOFYEAR": "toDayOfYear", "ISOWEEK": "toISOWeek", "ISOYEAR": "toISOYear"}.get(n.name.upper())
     return f"{function}({n.expression.sql(D)})" if function else None
 
 
 def _round(n: exp.Expr) -> str | None:
-    if not n.args.get("decimals"):
-        return None
+    # A Float64 is rounded to the even number, 2.5 to 2.
     # Behind the NULL of `n / nullIf(m, 0)` there is an infinity, which toDecimal128 refuses.
-    value = n.this.sql(D)
-    return f"round(if(isNull({value}), NULL, toDecimal128(ifNull({value}, 0), 9)), {n.args['decimals'].sql(D)})"
+    value, decimals = n.this.sql(D), n.args.get("decimals")
+    return f"round(if(isNull({value}), NULL, toDecimal128(ifNull({value}, 0), 9)), {decimals.sql(D) if decimals else 0})"
 
 
 def _datetime_trunc(n: exp.Expr) -> str | None:
@@ -196,6 +205,20 @@ def _array_agg(n: exp.Expr) -> str | None:
     return f"arrayMap(x -> x.2, {'arrayReverseSort' if values.descending else 'arraySort'}(x -> x.1, {pairs}))"
 
 
+def _ordered_array(n: exp.Expr) -> str | None:
+    """`array_agg(a order by b)`: no ORDER BY there. In a pair, a NULL isn't skipped."""
+    order = n.this
+    if not isinstance(order, exp.Order) or len(order.expressions) != 1 or order.this.find(exp.Distinct):
+        return None
+    (by,) = order.expressions
+    descending = bool(by.args.get("desc"))
+    if bool(by.args.get("nulls_first")) == descending:
+        return None  # NULL is the smallest on BigQuery, unless it is written
+    key = by.this.sql(D)
+    pairs = f"groupArray(((isNotNull({key}), {key}), {order.this.sql(D)}))"
+    return f"arrayMap(x -> x.2, {'arrayReverseSort' if descending else 'arraySort'}(x -> x.1, {pairs}))"
+
+
 def _initcap(n: exp.Expr) -> str | None:
     if not c.default_initcap(n):
         return None
@@ -222,6 +245,8 @@ def _of_a_timestamp(time: exp.Expr | None) -> str | None:
 
 
 def _time_format(n: exp.Expr) -> str | None:
+    if day := c.date_of_its_week(n):
+        return f"leftPad(toString({_week_of_the_year(day)}), 2, '0')"
     value, pattern = _of_a_timestamp(c.formatted_time(n)), c.clock(n, _FORMAT)
     return f"formatDateTime({value}, {pattern})" if value and pattern else None
 
@@ -237,6 +262,7 @@ def _time_diff(n: exp.Expr) -> str | None:
 
 
 RULES: c.Rules = {
+    exp.ArrayAgg: _ordered_array,
     exp.ArrayToString: lambda n: c.replaced(n, D),
     exp.Cast: lambda n: (
         f"CAST({n.this.sql(D)} AS Nullable(Decimal(76, 38)))"
@@ -268,6 +294,10 @@ RULES: c.Rules = {
     exp.DatetimeTrunc: _datetime_trunc,
     exp.EndsWith: _test("endsWith"),
     exp.Extract: _extract,
+    exp.FirstValue: _call("first_value_respect_nulls"),  # NULL is skipped otherwise
+    exp.LastValue: _call("last_value_respect_nulls"),
+    exp.Greatest: lambda n: c.null_if_any(n, D),
+    exp.Least: lambda n: c.null_if_any(n, D),
     exp.GroupConcat: _string_agg,
     exp.Initcap: _initcap,
     exp.IgnoreNulls: _array_agg,

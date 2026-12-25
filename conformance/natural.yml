@@ -63,7 +63,7 @@ common_aggregate:
   - sum(case when b then 1 else 0 end)
 common_window:
   - row_number() over (partition by g order by n desc)
-  - row_number() over (order by n)
+  - row_number() over (order by n, id)
   - lag(n) over (order by id)
   - lead(n) over (order by id)
   - rank() over (order by g)
@@ -160,6 +160,10 @@ duckdb:
     - regexp_matches(s, '[0-9]+')
     - regexp_extract(s, '[0-9]+')
     - regexp_replace(s, '[aeo]', '_', 'g')
+    - regexp_replace(s, '[aeo]', '_')
+    - regexp_replace(s, 'l', 'L', 'g')
+    - regexp_replace(s, '([lo])', '<\1>', 'g')
+    - regexp_replace(s, '\d+', '#', 'g')
     - starts_with(s, 'H')
     - contains(s, 'o')
     - json_extract_string(j, '$.k')
@@ -207,6 +211,10 @@ postgres:
     - s ~ '[0-9]+'
     - s ilike 'h%'
     - regexp_replace(s, '[aeo]', '_', 'g')
+    - regexp_replace(s, '[aeo]', '_')
+    - regexp_replace(s, 'l', 'L', 'g')
+    - regexp_replace(s, '([lo])', '<\1>', 'g')
+    - regexp_replace(s, '\d+', '#', 'g')
     - substring(s from '[0-9]+')
     - lpad(s, 5, '*')
     - initcap(p)

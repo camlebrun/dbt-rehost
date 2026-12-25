@@ -26,3 +26,24 @@ def dialect_sql(node: exp.Expr, target: str, windowed: bool) -> str | None:
     if rule is None or (windowed and isinstance(node, exp.GroupConcat)):
         return None
     return rule(node)
+
+
+def from_unnest(node: exp.Expr, alias: str, target: str) -> str | None:
+    """`from unnest([1, 2]) as a`, where the target doesn't take the alias of the array for a column."""
+    if not isinstance(node, exp.Unnest) or len(node.expressions) != 1:
+        return None
+    array = node.expressions[0]
+    if target in ("duckdb", "trino"):  # DuckDB before 2 gives a row, `{'unnest': 1}`, for the alias alone
+        return f"UNNEST({array.sql(target)}) AS _{alias}({alias})"
+    # In a subquery, which can't read the columns of the other tables.
+    if not isinstance(array, exp.Array) or not array.expressions or array.find(exp.Column):
+        return None
+    if target == "clickhouse":
+        return f"(SELECT arrayJoin({array.sql(target)}) AS {alias}) AS _{alias}"
+    if target == "snowflake" and all(isinstance(value, exp.Literal) for value in array.expressions):
+        # Its items are VARIANT: the type has to be written.
+        texts = {value.is_string for value in array.expressions}
+        kind = "VARCHAR" if texts == {True} else "BIGINT" if all(value.is_int for value in array.expressions) else None
+        items = f"TABLE(FLATTEN(INPUT => {array.sql(target)}))"
+        return f"(SELECT value::{kind} AS {alias} FROM {items}) AS _{alias}" if kind else None  # nosec B608
+    return None

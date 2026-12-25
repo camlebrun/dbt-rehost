@@ -17,6 +17,8 @@ from dbt_portable.dialects import dialect_sql
 from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, Verdict, executed, executed_key, function_key
 from dbt_portable.sql_detector import CONDITION, DIVISION, INTERVAL, SUBTRACTION, generate, parse
 
+#: `regexp_replace(a, b, c)` replaces one match there, all of them on the others.
+_REPLACE_THE_FIRST = frozenset({"duckdb", "postgres"})
 #: `7 / 2` is 3 there, 3.5 on the others.
 _DROPS_DECIMALS = frozenset({"postgres", "trino"})
 #: One name for a DATE and a TIMESTAMP, and the result depends on which: the SQL doesn't say.
@@ -36,6 +38,10 @@ _TEXT_OF_AN_OBJECT = frozenset({"clickhouse", "duckdb", "postgres", "snowflake"}
 #: Bytes on ClickHouse, characters elsewhere.
 _CHARACTERS = (exp.Left, exp.Length, exp.Lower, exp.Pad, exp.Reverse, exp.Right, exp.StrPosition, exp.Substring, exp.Upper)
 
+
+_CLOCK_PARTS = (exp.Hour, exp.Minute, exp.Second)
+_DAY_PARTS = (exp.Day, exp.DayOfMonth, exp.DayOfWeek, exp.DayOfWeekIso, exp.DayOfYear, exp.WeekOfYear)
+_DATE_PARTS = (exp.Extract, exp.Year, exp.Quarter, exp.Month, *_DAY_PARTS, *_CLOCK_PARTS)
 
 _TESTS = (exp.Predicate, exp.Connector, exp.Not, exp.StartsWith, exp.EndsWith, exp.Contains, exp.RegexpLike)
 
@@ -81,6 +87,8 @@ def difference(
         return Difference(f"toBool({generate(node, target)})")
     if source == "clickhouse" and isinstance(node, _CHARACTERS) and not name.lower().endswith("utf8"):
         return Difference()  # it counts bytes
+    if source in _REPLACE_THE_FIRST and target not in _REPLACE_THE_FIRST and isinstance(node, exp.RegexpReplace):
+        return _regexp_replace(node, target)
     if name == SUBTRACTION:
         return Difference() if (source == "trino") != (target == "trino") else None  # an interval there
     if source == "trino" and isinstance(node, (exp.FromISO8601Timestamp, exp.FromISO8601TimestampNanos)):
@@ -192,6 +200,9 @@ def _proven(node: exp.Expr, meaning: exp.Expr, source: str, windowed: bool, verd
 
 
 def _division(node: exp.Expr | None, written: exp.Expr | None, source: str, target: str, types: Types) -> Difference | None:
+    if source != target and {source, target} == _DROPS_DECIMALS and isinstance(written, exp.Div):
+        # `extract(doy from d) / 7`: a NUMERIC on Postgres, with decimals. An integer on Trino.
+        return Difference() if _is_date_part(written.this) or _is_date_part(written.expression) else None
     if (source in _DROPS_DECIMALS) == (target in _DROPS_DECIMALS):
         return None
     if not isinstance(node, exp.Div):
@@ -202,6 +213,33 @@ def _division(node: exp.Expr | None, written: exp.Expr | None, source: str, targ
     if source in _DROPS_DECIMALS:
         return Difference()  # integers or not: the types aren't in the SQL
     return Difference(generate(node, target))
+
+
+def _is_date_part(side: exp.Expr) -> bool:
+    """Whether `EXTRACT` decides of the type: not once it is in a cast, or in another function."""
+    if isinstance(side, (exp.Binary, exp.Unary)):  # Paren and Neg too
+        return any(_is_date_part(child) for child in side.iter_expressions())
+    return isinstance(side, _DATE_PARTS)
+
+
+def _regexp_replace(node: exp.Expr, target: str) -> Difference | None:
+    """Without the flag `g`, DuckDB and Postgres replace the first match. The others replace them all."""
+    flags, replacement = node.args.get("modifiers"), node.args.get("replacement")
+    if target not in ("clickhouse", "snowflake", "trino"):
+        return None
+    if node.args.get("position") or node.args.get("occurrence") or not isinstance(replacement, exp.Literal):
+        return Difference()
+    if flags is not None and not (isinstance(flags, exp.Literal) and flags.this == "g"):
+        return Difference(reason="its flags aren't written the same way there: check it by hand")
+    if target == "trino" and (flags is None or "\\" in replacement.this or "$" in replacement.this):
+        why = "it replaces every match there, not the first one" if flags is None else "a group is written $1 there, not \\1"
+        return Difference(reason=f"{why}: check it by hand")
+    arguments = ", ".join(part.sql(target) for part in (node.this, node.expression, replacement))
+    if target == "clickhouse":
+        return Difference(f"{'replaceRegexpAll' if flags else 'replaceRegexpOne'}({arguments})")
+    if flags is None:  # from its documentation: the emulator refuses it
+        return Difference(reason=f"it replaces every match there. Never executed: REGEXP_REPLACE({arguments}, 1, 1)")
+    return Difference(f"REGEXP_REPLACE({arguments})")
 
 
 def _interval(node: exp.Expr | None, written: exp.Expr | None, source: str, target: str, types: Types) -> Difference | None:

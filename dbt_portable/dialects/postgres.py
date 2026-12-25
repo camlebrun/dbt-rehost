@@ -116,6 +116,8 @@ def _to_hex(n: exp.Expr) -> str | None:
 
 def _substring(n: exp.Expr) -> str | None:
     start = n.args.get("start")
+    if first := c.from_the_first(n, D):
+        return first
     if not isinstance(start, exp.Neg) or n.args.get("length"):
         return None
     return f"RIGHT({n.this.sql(D)}, {start.this.sql(D)})"  # a negative start is before the text there
@@ -134,6 +136,11 @@ def _parse_timestamp(n: exp.Expr) -> str | None:
     call = generate(n, D)
     # TO_TIMESTAMP returns a TIMESTAMPTZ, read in the session's zone: back to what was written.
     return f"CAST({call} AS TIMESTAMP)" if call and isinstance(n.args.get("format"), exp.Literal) else None
+
+
+def _week(day: exp.Expr) -> str:
+    """From Sunday, and 0 before the first one. `WEEK` counts from Monday there."""
+    return "CAST(FLOOR((EXTRACT(DOY FROM {0}) + 6 - EXTRACT(DOW FROM {0})) / 7) AS BIGINT)".format(day.sql(D))
 
 
 RULES: c.Rules = {
@@ -171,10 +178,14 @@ RULES: c.Rules = {
     exp.DatetimeTrunc: lambda n: (
         f"DATE_TRUNC('{c.unit(n)}', {n.this.sql(D)})" if c.unit(n) in {*c.SECONDS, *c.DATE_UNITS} - {"WEEK"} else None
     ),
+    exp.TimeToStr: lambda n: f"LPAD({_week(d)}::TEXT, 2, '0')" if (d := c.date_of_its_week(n)) else None,
     exp.Extract: lambda n: {
         "DAYOFYEAR": f"EXTRACT(DOY FROM {n.expression.sql(D)})",
         "DATE": f"CAST({n.expression.sql(D)} AS DATE)",
+        "WEEK": _week(n.expression),
     }.get(n.name.upper()),
+    exp.Greatest: lambda n: c.null_if_any(n, D),
+    exp.Least: lambda n: c.null_if_any(n, D),
     exp.GroupConcat: lambda n: c.with_default_separator(n).sql(D),
     exp.Initcap: _initcap,
     exp.IgnoreNulls: lambda n: c.filtered_array(n, D),
@@ -186,9 +197,9 @@ RULES: c.Rules = {
         if n.args.get("position") or n.args.get("occurrence")
         else f"SUBSTRING({n.this.sql(D)} FROM {n.expression.sql(D)})"
     ),
-    # ROUND(double precision, n) doesn't exist there.
+    # ROUND(double precision, n) doesn't exist there, and ROUND(double precision) gives 2 for 2.5.
     exp.Round: lambda n: (
-        f"ROUND(CAST({n.this.sql(D)} AS NUMERIC), {n.args['decimals'].sql(D)})" if n.args.get("decimals") else None
+        f"ROUND(CAST({n.this.sql(D)} AS NUMERIC){', ' + n.args['decimals'].sql(D) if n.args.get('decimals') else ''})"
     ),
     # NUMERIC rather than DOUBLE PRECISION, so that ROUND(..., n) accepts the result.
     exp.SafeDivide: lambda n: f"(CAST({n.this.sql(D)} AS NUMERIC) / NULLIF({n.expression.sql(D)}, 0))",

@@ -12,10 +12,22 @@ rows:
   - [4, 3, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]
   - [5, 1, a.b-c_d, "c,,d", " 5 ", 3, 5, 2.5, "7.125", true, 2024-12-31, 2024-01-01, "2024-12-31 12:59:59", "2023-12-31 13:00:00", '{"a":[1,2],"k":3}', "19991231", 946684799, same, "2024-02-29 23:30:15"]
   - [6, 2, "O'Neil 7", "a", "2024-01-31", 10, 4, -1.25, "0.5", false, 2023-01-01, 2020-02-29, "2023-01-01 00:00:00", "2022-12-31 22:15:00", '{"k":true,"a":"z"}', "20000101", 1, same, "2024-02-29 23:30:15"]
+  # A NULL next to a value: `greatest(7, null)` is NULL on BigQuery, 7 on Postgres. A row with only NULLs doesn't show it.
+  # In groups of their own: group 2 has two values of n, which tells one median from another. Group 4 has four rows, for
+  # the first quarter. n is NULL in its first row, and in the last of group 5: ClickHouse skips it in `last_value(n)`.
+  # Never two NULLs of n in a group: `order by n` would have two right answers.
+  - [7, 4, abc, null, "7", null, 3, 3.5, null, true, 2024-01-08, null, "2024-01-08 08:10:00", null, '{"k":"w"}', null, 7, null, null]
+  - [8, 4, null, "b,c", null, 4, null, null, "2.5", null, null, 2024-01-06, null, "2024-01-06 10:00:00", null, "20240106", null, same, "2024-02-29 23:30:15"]
+  - [9, 4, ete, "d", "15", -3, 6, 4.5, "1.5", null, 2024-01-06, 2024-01-07, "2024-01-06 00:00:00", "2024-01-08 00:00:01", '{"a":{"b":2}}', "20240107", null, same, "2024-02-29 23:30:15"]
+  - [10, 4, zz, null, null, 8, 1, 0.25, null, false, 2024-01-07, null, "2024-01-07 12:00:00", null, null, null, 60, null, null]
+  - [11, 5, null, "e", "8", 6, null, 1.25, "4", true, null, 2024-06-30, null, "2024-06-30 08:00:00", null, "20240630", 61, null, "2024-02-29 23:30:15"]
+  - [12, 5, yy, null, null, null, 7, null, null, null, 2024-06-30, null, "2024-06-30 23:59:59", null, '{"a":"y"}', null, null, same, null]
 
 # Known differences that depend on the type of a column, which SQL alone doesn't show. They
 # don't block the function: the report mentions them.
 caveats:
+  cast(x as string): The text of a NUMERIC can have other decimals on this target, 10.250000 for 10.25.
+  cast(f as string): The text of a FLOAT64 can differ on this target, 1.0 for 1.
   cast(f as int64): BigQuery rounds a FLOAT64 half away from zero, this target doesn't.
   safe_cast(concat(cast(id as string), '.5') as int64): BigQuery returns NULL for text such as '1.5', this target rounds it.
   "json_value('{\"a\": 1.50}', '$.a')": A number written 1.50 or 1e3 in the JSON comes out as 1.5 or 1000 on this target. The text differs, not the number.
@@ -28,8 +40,14 @@ caveats:
 documented_on_snowflake:
   repeat(s, 2): https://docs.snowflake.com/en/sql-reference/functions/repeat
 
+# What the engine executed here takes as it is, and an older version that people use doesn't: written by hand all the same.
+rewritten_anyway:
+  duckdb: ["(select max(v) from unnest([3, 9]) as v)", "(select max(v) from unnest(split(p, ',')) as v)"]  # before 2.0
+
 # Cases about a function inside another: what its result can be used for.
 counts_for:
+  "(select max(v) from unnest([3, 9]) as v)": unnest([3, 9])
+  "(select max(v) from unnest(split(p, ',')) as v)": unnest(split(p, ','))
   round(safe_divide(x, m), 2): safe_divide(x, m)
   round(safe_divide(n, m), 2): safe_divide(n, m)
 
@@ -44,6 +62,7 @@ scalar:
   - cast(n as string)
   - cast(d as string)
   - cast(b as string)
+  - cast(cast(b as string) as bool)
   - cast(n as float64)
   - cast('43.30551' as float64)
   - cast(n as numeric)
@@ -76,6 +95,9 @@ scalar:
   - b and n > 1
   - b or n > 1
   - not b
+  - n in unnest([7, 10])
+  - "(select max(v) from unnest([3, 9]) as v)"
+  - "(select max(v) from unnest(split(p, ',')) as v)"
   # conditions and numbers
   - n / 2
   - n / (m + 1)
@@ -97,6 +119,15 @@ scalar:
   - ceil(x)
   - floor(x)
   - trunc(x)
+  - trunc(x, 1)
+  - round(x)
+  - round(f)
+  - ln(id)
+  - log(id)
+  - log(id, 10)
+  - exp(f)
+  - sqrt(id)
+  - pow(f, 2)
   - abs(n)
   # text
   - concat(s, '-', p)
@@ -107,12 +138,20 @@ scalar:
   - ltrim(s, 'H')
   - replace(s, 'l', 'L')
   - substr(s, 2, 3)
+  - substr(s, 2)
+  - substr(s, 0, 2)
+  - substr(s, 0)
   - substr(s, -2)
   - substr('Café', -2)
   - left(s, 2)
   - right(s, 2)
   - right('Été', 1)
   - lpad(s, 3, '*')
+  - lpad(s, 3)
+  - rpad(s, 12, '*')
+  - instr(s, 'o')
+  - char_length(s)
+  - concat(s, p)
   - reverse(s)
   - repeat(s, 2)
   - initcap(s)
@@ -158,6 +197,13 @@ scalar:
   - date_add(d, interval 1 week)
   - date_add(d, interval 1 month)
   - date_sub(d, interval 1 month)
+  - date_sub(d, interval 1 day)
+  - date_sub(d, interval n day)
+  - date_sub(d, interval 1 week)
+  - date_sub(d, interval 1 year)
+  - date_add(d, interval 1 year)
+  - timestamp_sub(t, interval 1 day)
+  - timestamp_sub(t, interval 1 hour)
   - date_sub(d, interval n month)
   - date_diff(d, d2, day)
   - date_diff(d, d2, week)
@@ -180,10 +226,20 @@ scalar:
   - extract(dayofweek from d)
   - extract(dayofyear from d)
   - extract(isoweek from d)
+  - extract(isoyear from d)
+  - extract(week from d)
+  - extract(second from t)
   - extract(quarter from d)
   - format_date('%Y-%m', d)
   - format_date('%Y%m%d', d)
   - format_date('%b %d', d)
+  - format_date('%A', d)
+  - format_date('%B %Y', d)
+  - format_date('%j', d)
+  - format_date('%F', d)
+  - format_date('%Y', d)
+  - format_date('%U', d)
+  - format_timestamp('%H:%M:%S', t)
   - format_timestamp('%Y-%m-%d %H:%M:%S', t)
   - parse_date('%Y%m%d', ymd)
   - parse_timestamp('%Y%m%d', ymd)
@@ -230,6 +286,16 @@ aggregate: # grouped by g; group 3 has only NULLs
   - sum(x)
   - avg(x)
   - max(t)
+  - max(n)
+  - min(n)
+  - min(d)
+  - min(t)
+  - count(*)
+  - count(n)
+  - stddev(f)
+  - variance(f)
+  - array_agg(id order by f)
+  - array_agg(id order by f desc)
   - stddev_samp(f)
   - avg(n)
   - approx_quantiles(n, 2)[offset(1)]
@@ -240,14 +306,22 @@ aggregate: # grouped by g; group 3 has only NULLs
   - array_agg(s ignore nulls order by id)
 
 order: # where NULLs go
-  - row_number() over (order by n)
-  - row_number() over (order by n desc)
-  - lag(id) over (order by n)
+  - row_number() over (order by n, id)
+  - row_number() over (order by n desc, id)
+  - lag(id) over (order by n, id)
 
 window:
   - row_number() over (partition by g order by id)
   - lag(n) over (order by id)
   - rank() over (order by g)
+  - dense_rank() over (order by g)
+  - lead(n) over (order by id)
+  - first_value(n) over (partition by g order by id)
+  - last_value(n) over (partition by g order by id rows between unbounded preceding and unbounded following)
+  - max(n) over (partition by g)
+  - min(n) over (partition by g)
+  - count(*) over (partition by g)
+  - count(n) over (partition by g)
   - avg(x) over (order by id rows between 2 preceding and current row)
   - sum(n) over (partition by g order by id)
   - last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)

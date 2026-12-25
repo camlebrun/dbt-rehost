@@ -1,5 +1,5 @@
 {
- "date": "2026-12-24",
+ "date": "2026-12-25",
  "engines": {
   "duckdb": "DuckDB 2.0.1",
   "snowflake": "fakesnow 0.14.2 (emulator)",
@@ -1451,6 +1451,71 @@
    ],
    "clickhouse": [
     "sumOrNull(case when b then 1 when not b then 0 end)"
+   ]
+  },
+  {
+   "duckdb": [
+    "greatest(n, m)"
+   ],
+   "snowflake": [
+    "greatest_ignore_nulls(n, m)"
+   ],
+   "postgres": [
+    "greatest(n, m)"
+   ],
+   "trino": [
+    "coalesce(greatest(n, m), n, m)"
+   ],
+   "clickhouse": [
+    "greatest(n, m)"
+   ]
+  },
+  {
+   "duckdb": [
+    "least(n, m)"
+   ],
+   "snowflake": [
+    "least_ignore_nulls(n, m)"
+   ],
+   "postgres": [
+    "least(n, m)"
+   ],
+   "trino": [
+    "coalesce(least(n, m), n, m)"
+   ],
+   "clickhouse": [
+    "least(n, m)"
+   ]
+  },
+  {
+   "duckdb": [
+    "first_value(s ignore nulls) over (partition by g order by id)"
+   ],
+   "snowflake": [
+    "first_value(s) ignore nulls over (partition by g order by id range between unbounded preceding and current row)"
+   ],
+   "postgres": [
+    "(array_agg(s) filter (where s is not null) over (partition by g order by id))[1]"
+   ],
+   "trino": [
+    "first_value(s) ignore nulls over (partition by g order by id)"
+   ],
+   "clickhouse": [
+    "first_value(s) over (partition by g order by id)"
+   ]
+  },
+  {
+   "duckdb": [
+    "last_value(s ignore nulls) over (partition by g order by id)"
+   ],
+   "snowflake": [
+    "last_value(s) ignore nulls over (partition by g order by id range between unbounded preceding and current row)"
+   ],
+   "trino": [
+    "last_value(s) ignore nulls over (partition by g order by id)"
+   ],
+   "clickhouse": [
+    "last_value(s) over (partition by g order by id)"
    ]
   }
  ]

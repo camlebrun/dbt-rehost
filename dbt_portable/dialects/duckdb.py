@@ -92,7 +92,12 @@ RULES: c.Rules = {
     exp.DateDiff: _date_diff,
     exp.DateSub: _date_add,
     exp.DateTrunc: _date_trunc,
-    exp.Extract: lambda n: f"CAST({n.expression.sql(D)} AS DATE)" if n.name.upper() == "DATE" else None,
+    exp.Extract: lambda n: {
+        "DATE": f"CAST({n.expression.sql(D)} AS DATE)",
+        # From Sunday, and 0 before the first one.
+        "WEEK": f"CAST(STRFTIME({n.expression.sql(D)}, '%U') AS BIGINT)",
+    }.get(n.name.upper()),
+    exp.Substring: lambda n: c.from_the_first(n, D),
     exp.GroupConcat: lambda n: c.with_default_separator(n).sql(D),
     exp.Initcap: _initcap,
     exp.TimestampDiff: _timestamp_diff,

@@ -17,7 +17,7 @@
     "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2",
     "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3"
    ],
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "different": {},
    "emulator": false,
    "engine": "PostgreSQL 17.12"
@@ -39,7 +39,7 @@
     "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2",
     "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3"
    ],
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "different": {},
    "emulator": false,
    "engine": "Trino 484 (Iceberg)"
@@ -63,7 +63,7 @@
     "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2",
     "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3"
    ],
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "different": {},
    "emulator": false,
    "engine": "PostgreSQL 17.12"
@@ -85,7 +85,7 @@
     "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2",
     "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3"
    ],
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "different": {},
    "emulator": false,
    "engine": "Trino 484 (Iceberg)"
@@ -109,7 +109,7 @@
     "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2",
     "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3"
    ],
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "different": {},
    "emulator": false,
    "engine": "PostgreSQL 17.12"
@@ -131,7 +131,7 @@
     "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2",
     "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3"
    ],
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "different": {},
    "emulator": false,
    "engine": "Trino 484 (Iceberg)"
@@ -155,7 +155,7 @@
     "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2",
     "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3"
    ],
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "different": {},
    "emulator": true,
    "engine": "PostgreSQL 17.12"
@@ -177,7 +177,7 @@
     "select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2",
     "select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3"
    ],
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "different": {},
    "emulator": true,
    "engine": "Trino 484 (Iceberg)"

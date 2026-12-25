@@ -40,8 +40,19 @@ from dbt_portable.constants import (
     SUPPORT_REGISTERED,
     SUPPORT_SQLGLOT_FALLBACK,
 )
-from dbt_portable.dialects import dialect_sql
-from dbt_portable.evidence import MACRO, NATIVE, SQLGLOT, UNCHANGED, Evidence, Verdict, bundled_evidence, function_key
+from dbt_portable.dialects import dialect_sql, from_unnest
+from dbt_portable.evidence import (
+    MACRO,
+    NATIVE,
+    SQLGLOT,
+    UNCHANGED,
+    Evidence,
+    Verdict,
+    bundled_evidence,
+    can_be_executed,
+    function_key,
+    measured,
+)
 from dbt_portable.findings import Match
 from dbt_portable.jinja_mask import MaskedSql, inside_spans, target_guarded_spans
 from dbt_portable.proposal import proposal
@@ -88,6 +99,12 @@ _NULLS |= {"databricks": "smallest", "clickhouse": "last", "duckdb": "last", "tr
 #: The function under which `conformance/run.py` stores what it saw of it.
 NULLS_ORDER = "OrderBy nulls"
 _PLACEHOLDER = re.compile(r"(__jinja_\d+__)")
+#: `unnest(a) as x with offset`: BigQuery alone reads it.
+_WITH_OFFSET = re.compile(r"\s*(?:(?:as\s+)?(?!with\b)\w+\s+)?with\s+offset\b", re.IGNORECASE)
+_FRAME = re.compile(r"\b(?:rows|range|groups)\b", re.IGNORECASE)
+_ORDERED = re.compile(r"\border\s+by\b", re.IGNORECASE)
+#: The alias in `unnest(a) as x`.
+_ALIAS = re.compile(r"\s+(?:as\s+)?([a-z_]\w*)\b(?!\s*\()", re.IGNORECASE)
 _OVER = re.compile(r"\s*over\b", re.IGNORECASE)
 #: `cast(null as {{ dbt.type_string() }})` or `null::{{ dbt.type_string() }}`, once masked.
 _TYPED_NULL = re.compile(r"cast\s*\(\s*null\s+as\s+(__jinja_\d+__)\s*\)|null\s*::\s*(__jinja_\d+__)", re.IGNORECASE)
@@ -119,6 +136,7 @@ _HAS_QUALIFY = frozenset({"bigquery", "clickhouse", "databricks", "duckdb", "red
 _STAR_EXCEPT = {"clickhouse": "except", "duckdb": "exclude", "snowflake": "exclude"}
 _ORDER = "order by"
 _QUALIFY = "qualify"
+_UNNEST = "unnest as"
 #: Not reserved everywhere, but alone they are a value, not a column.
 _WITHOUT_PARENTHESES = frozenset({"current_catalog", "current_role", "current_schema", "system_user"})
 #: Written only after `compile_check` accepted them.
@@ -170,6 +188,26 @@ class _Found:
 
 #: The fields of a _Found after its position.
 _Result = tuple[str, str, str, str, Piece | None, tuple[str, ...]]
+
+
+def _depends_on_the_frame(fragment: str, text: str, end: int) -> bool:
+    """`last_value(a) over (order by b)`. The first value is the same with both frames, unless NULLs are skipped."""
+    call = fragment.lower()
+    skips = call.startswith("first_value") and "ignore" in call
+    if not skips and not call.startswith(("last_value", "nth_value")):
+        return False
+    over = _OVER.search(text, end)
+    if over is None or not text[over.end() :].lstrip().startswith("("):
+        return True  # a window with a name: written elsewhere
+    first = text.index("(", over.end())
+    depth, last = 0, len(text)
+    for i in range(first, len(text)):
+        depth += {"(": 1, ")": -1}.get(text[i], 0)
+        if depth == 0:
+            last = i
+            break
+    window = text[first:last]
+    return bool(_ORDERED.search(window)) and not _FRAME.search(window)
 
 
 class SqlRewriter(Rule):
@@ -387,6 +425,17 @@ class SqlRewriter(Rule):
             spans = [s for s in spans if s[2] or s[:2] not in chained]
             spans += [(*s, "expression") for s in chained if s not in known]
             found += self._arrows(tokens, [*calls, *((*s, "") for s in chained)], rendering)
+        after_in = {after.start for token, after in zip(tokens, tokens[1:], strict=False) if token.token_type is TokenType.IN}
+        searched = {c[:2] for c in calls if self.source == "bigquery" and c[2].upper() == "UNNEST" and c[0] in after_in}
+        named: dict[tuple[int, int], tuple[int, str]] = {}  # the calls to UNNEST -> the end of their alias, and its name
+        for start, end, name in calls if self.source == "bigquery" else ():
+            alias = _ALIAS.match(text, end)
+            if name.upper() != "UNNEST" or (start, end) in searched or alias is None or _WITH_OFFSET.match(text, end):
+                continue
+            key = function_key(parse(text[start:end], self.source)) or ""
+            native = any(v is not None and v.step == NATIVE for v in (self._evidence(t, key) for t in self.targets))
+            if native and alias[1].lower() not in _RESERVED and "__jinja_" not in alias[1]:
+                named[start, end] = alias.end(), alias[1]
         without = tuple(t for t in self.targets if t not in _HAS_QUALIFY)
         queries = (
             qualifies(tokens, text, self.source, without[0], rendering.masked.restore, _RESERVED | _WITHOUT_PARENTHESES)
@@ -395,6 +444,7 @@ class SqlRewriter(Rule):
         )
         subqueries = {(q.start, q.end): q for q in queries}
         spans += [(*span, _QUALIFY) for span in subqueries]
+        spans += [(start, end, _UNNEST) for (start, _), (end, _) in named.items()]
         spans = sorted([*spans, *((start, end, _ORDER) for start, end in orders)], key=lambda s: s[1] - s[0])
         kinds: dict[str, str] = types | dict.fromkeys(today.values(), "date")
         for start, end, name in spans:
@@ -409,6 +459,27 @@ class SqlRewriter(Rule):
                 continue
             windowed = bool(_OVER.match(text, end))
             fragment = rendering.fragment(start, end)
+            if name.upper() == "UNNEST" and self.source == "bigquery" and _WITH_OFFSET.match(text, end):
+                advice = f"{', '.join(self.targets)} has no WITH OFFSET: number the rows with its own function, from 0"
+                found_here = "UNNEST(...) WITH OFFSET", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(self.targets)
+                _register(start, end, found_here)
+                continue
+            if windowed and "snowflake" in (self.source, *self.targets) and _depends_on_the_frame(fragment, text, end):
+                others = self.targets if self.source == "snowflake" else ("snowflake",)
+                advice = "snowflake reads the whole group then, the others stop at the current row: write `rows between ...`"
+                frame = f"{name.upper()}(...) without a frame", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(others)
+                _register(start, end, frame)
+                continue
+            if (start, end) in named:
+                continue  # with its alias, a bit later
+            if name == _UNNEST:
+                call_end, item = next((b, item) for (a, b), (_, item) in named.items() if a == start)
+                array = rendering.fragment(start, call_end)
+                _register(start, end, self._check_from_unnest(array, item, text[call_end:end]))
+                continue
+            if (start, end) in searched:
+                _register(start, end, self._check_in_list(fragment))
+                continue
             if name == _ORDER:
                 _register(start, end, self._check_order(fragment, orders[start, end]))
                 continue
@@ -451,7 +522,7 @@ class SqlRewriter(Rule):
         spans: list[tuple[int, int, str]],
         text: str,
         types: dict[str, str],
-        orders: Iterable[tuple[int, int]],
+        orders: dict[tuple[int, int], bool],
         rendering: _Rendering,
     ) -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
         """The spans that are the SQL of a case, proven on every target, and those read with them."""
@@ -461,8 +532,8 @@ class SqlRewriter(Rule):
             fragment = text[start:end]
             if (start, end) in inside or _OVER.match(text, end) or rendering.has_control_block(fragment):
                 continue
-            if any(start <= a and b <= end for a, b in orders):
-                continue  # it depends on where NULLs go
+            if any(start <= a and b <= end and self._moves_nulls(descending) for (a, b), descending in orders.items()):
+                continue
             node = parse(fragment, self.source)
             if node is None or not all(chain(node, self.source, t, types) for t in self.targets):
                 continue
@@ -489,6 +560,10 @@ class SqlRewriter(Rule):
         variants = {self.source: fragment, **{t: _enclosed(link.sql, parse(link.sql, t), t) for t, link in changed.items()}}
         tier = _weakest(link.confidence for link in changed.values())
         return kind, "", SUPPORT_HARDCODED, tier, Piece(fragment, variants), tuple(changed)
+
+    def _moves_nulls(self, descending: bool) -> bool:
+        """Whether an `order by` that doesn't say where NULLs go puts them elsewhere on a target."""
+        return any(_nulls_first(t, descending) != _nulls_first(self.source, descending) for t in self.targets)
 
     def _check_order(self, fragment: str, descending: bool) -> _Result | None:
         first = _nulls_first(self.source, descending)
@@ -611,8 +686,10 @@ class SqlRewriter(Rule):
                 advice = f"dbt.type_float() has {sizes}: the value may change, check it by hand"
                 return "cast to dbt.type_float()", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, resized
         verdicts = self._verdicts(fragment, windowed)
+        unproven = self._unproven(fragment, name, verdicts)
         problems: dict[str, Problem] = {}
         differences: dict[str, Difference] = {}
+        silent = set()  # reads the same there, and nobody saw its value
         for t, detector in self._detectors.items():
             if self.source != "bigquery":
                 other = difference(fragment, name, self.source, t, windowed, self._evidence, whole, types)
@@ -642,8 +719,11 @@ class SqlRewriter(Rule):
                 continue
             # Reads the same everywhere, but was seen to return another value.
             found = detector.check(fragment, name)
-            if found is None and verdict and not verdict.portable:
+            if found is None and verdict and (verdict.step is None or not verdict.portable):  # or nothing was right
                 found = detector.problem(fragment, name)
+            if found is None and t in unproven:
+                found = detector.problem(fragment, name)
+                silent.add(t)
             if found:
                 problems[t] = found
         if not problems:
@@ -663,7 +743,7 @@ class SqlRewriter(Rule):
         macro_fits = all(v is None or v.step == MACRO for v in map(verdicts.get, problems))
         if problem.macro and problem.node is not None and not macro_fits:
             manual = True
-        elif problem.macro and problem.node is not None and not differences:
+        elif problem.macro and problem.node is not None and not differences and not unproven & problems.keys():
             call = self._macro_call(problem.node, rendering) if writable else None
             macro = self._macro(call[0]) if call else None
             executed = all(verdicts.get(t) for t in problems)  # says more than having compiled
@@ -686,6 +766,10 @@ class SqlRewriter(Rule):
             if t in differences:  # proven on both sides, but the two were not executed together
                 sql = differences[t].sql or ""
                 version = _enclosed(sql, parse(sql, t), t), SUPPORT_HARDCODED, CONFIDENCE_SQLGLOT
+            elif t in unproven:
+                version = self._registered(p, t) if writable else None
+                if version is None:
+                    return self._never_executed(p, t, windowed, t in silent, tuple(problems))
             elif writable and verdict and verdict.step == MACRO:
                 version = self._macro_version(p, t, rendering, verdict)
             else:
@@ -722,6 +806,64 @@ class SqlRewriter(Rule):
         key = function_key(parse(fragment, self.source), windowed, fragment) if self.source == "bigquery" else None
         return {t: v for t in self.targets if (v := self._evidence(t, key))} if key else {}
 
+    def _unproven(self, fragment: str, name: str, verdicts: dict[str, Verdict]) -> frozenset[str]:
+        """The targets where BigQuery's functions were measured, but not this one."""
+        node = parse(fragment, self.source)
+        if self.source != "bigquery" or not self._only_executed or name in (DIVISION, CONDITION) or node is None:
+            return frozenset()
+        if not can_be_executed(node) or (isinstance(node, exp.Cast) and "__jinja_" in node.to.sql(self.source)):
+            return frozenset()  # `cast(a as {{ dbt.type_string() }})`: dbt gives the type
+        return frozenset(t for t in self.targets if measured(t) and t not in verdicts)
+
+    def _never_executed(self, p: Problem, target: str, windowed: bool, silent: bool, targets: tuple[str, ...]) -> _Result:
+        advice = self._advice(p, target, windowed)
+        if self.coexist and p.macro and not isinstance(p.node, exp.Cast) and not silent:
+            return p.kind, advice, SUPPORT_MANUAL, self._macro(p.macro).confidence, None, targets
+        if isinstance(p.node, exp.TryCast) and target in ("clickhouse", "postgres"):
+            advice = f"{target} has no cast that returns NULL on failure, rewrite by hand"
+        elif silent:
+            advice = "check the value by hand"
+        elif advice == NO_EQUIVALENT or (p.node and p.node.find(exp.Anonymous)):
+            return p.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, targets  # it says enough
+        advice = f"never executed from {self.source} to {target}: {advice}"
+        return p.kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, targets
+
+    def _check_in_list(self, fragment: str) -> _Result:
+        """`a in unnest([1, 2])`, which BigQuery alone reads: `a in (1, 2)`."""
+        kind, targets = "IN UNNEST(...)", tuple(self.targets)
+        key = function_key(parse(f"a in {fragment}", self.source)) or ""
+        verdicts = [self._evidence(t, key) for t in targets]
+        if key.endswith("list") and all(v and v.step == NATIVE for v in verdicts):
+            written = f"({fragment[fragment.index('[') + 1 : fragment.rindex(']')].strip()})"
+            return kind, "", SUPPORT_HARDCODED, _weakest(v.confidence for v in verdicts if v), Piece(written), targets
+        advice = f"{', '.join(targets)} can't search an array this way: write a list, or join on its values"
+        return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, targets
+
+    def _check_from_unnest(self, fragment: str, alias: str, tail: str) -> _Result | None:
+        """`unnest([1, 2]) as a`: `a` is a column on BigQuery, DuckDB and Postgres, a table on the others."""
+        kind, node = "UNNEST(...)", parse(fragment, self.source)
+        variants: Variants = {self.source: fragment + tail}
+        tiers = []
+        for t in self.targets:
+            verdict = self._evidence(t, function_key(node) or "")
+            sql = None
+            if node is not None and verdict and verdict.step == UNCHANGED:
+                continue
+            if node is not None and verdict and verdict.step == NATIVE:
+                sql = from_unnest(node, alias, t)
+            elif node is not None and verdict and verdict.step:
+                translated = generate(node, t)
+                sql = translated + tail if translated else None
+            if sql is None or verdict is None:
+                advice = f"{t} reads the items of an array in another way: join on them by hand"
+                return kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, tuple(self.targets)
+            variants[t] = sql
+            tiers.append(verdict.confidence)
+        if not tiers:
+            return None
+        others = tuple(t for t in self.targets if t in variants)
+        return kind, "", SUPPORT_HARDCODED, _weakest(tiers), Piece(fragment + tail, variants), others
+
     def _macro_version(
         self, problem: Problem, target: str, rendering: _Rendering, verdict: Verdict
     ) -> tuple[str, str, str] | None:
@@ -754,6 +896,10 @@ class SqlRewriter(Rule):
         # `by_hand` without evidence: sqlglot's own version is known to differ, a human decides.
         if not manual and by_hand is None and translated is not None:
             return translated, SUPPORT_SQLGLOT_FALLBACK, CONFIDENCE_SQLGLOT
+        return self._registered(problem, target)
+
+    def _registered(self, problem: Problem, target: str) -> tuple[str, str, str] | None:
+        """What a strategy of the project writes: whoever registered it answers for it."""
         if problem.node is None:
             return None
         for strategy in self._strategies:

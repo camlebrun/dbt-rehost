@@ -173,7 +173,12 @@ RULES: c.Rules = {
     exp.Datetime: lambda n: (
         f"CONVERT_TIMEZONE('UTC', {n.expression.sql(D)}, {n.this.sql(D)})" if isinstance(n.expression, exp.Literal) else None
     ),
-    exp.Extract: lambda n: f"CAST({n.expression.sql(D)} AS DATE)" if n.name.upper() == "DATE" else None,
+    exp.Extract: lambda n: {
+        "DATE": f"CAST({n.expression.sql(D)} AS DATE)",
+        # From Sunday, and 0 before the first one.
+        "WEEK": f"CAST(FLOOR((DAYOFYEAR({n.expression.sql(D)}) + 6 - DAYOFWEEK({n.expression.sql(D)})) / 7) AS BIGINT)",
+    }.get(n.name.upper()),
+    exp.Substring: lambda n: c.from_the_first(n, D),
     exp.GroupConcat: _string_agg,
     exp.IgnoreNulls: _array_agg,
     exp.JSONExtractScalar: _json,

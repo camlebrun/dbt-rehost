@@ -3,6 +3,49 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-25: nothing silent from BigQuery
+
+OpenSpec change: `fix-unreported-wrong-values`. An audit of `v1.0.0` found values that differed without a word in the report.
+
+| Check | Result |
+|---|---|
+| Test suite | 1067 pass, 1 skipped |
+| The cases, `conformance/run.py --bigquery` | 270 cases on 12 rows. BigQuery gave again the values already stored for the 6 old rows |
+| The 20 pairs, `conformance/pairs.py` | no wrong value, 95.7 % at worst with the types |
+| Whole queries with `QUALIFY`, `conformance/queries.py --bigquery` | 14 queries, the same rows in the 8 directions |
+| `examples/fuel` from BigQuery, `conformance/project.py` | with `migrate`, same tables on the five engines, 100 % automatic |
+| The same with `--coexist` | same tables on DuckDB and ClickHouse. Postgres refuses the `QUALIFY` that is left by hand, as before. Trino wasn't built |
+
+| From BigQuery to | Before | Now |
+|---|---|---|
+| ClickHouse | 163 of 171 | 206 of 215 (95.8 %) |
+| DuckDB | 166 | 210 (97.7 %) |
+| Postgres | 166 | 210 (97.7 %) |
+| Snowflake (emulator) | 163 | 206 (95.8 %) |
+| Trino | 165 | 209 (97.2 %) |
+
+**Why it was missed.** From BigQuery, a function without a case passed in silence when the target reads the same text. And the only
+row with a NULL was NULL everywhere: `greatest(7, null)` was never tried. Both are fixed, and a test checks the rows.
+
+**Wrong values found and removed**: `extract(week)`, `format_date('%U')`, `greatest` and `least` with one NULL, `substr` from 0,
+`round` of a float, `first_value` and `last_value` on a NULL (ClickHouse), `approx_quantiles` when the number of rows is a multiple
+(ClickHouse), `last_value` without a frame (Snowflake, reported), a part of a date divided between Trino and Postgres (reported),
+`regexp_replace(a, b, c)` without `'g'` from DuckDB and Postgres: it replaces the first match there, all of them on the others. It is written
+for ClickHouse, and reported for Trino and Snowflake.
+
+A copy of a real project, `migrate --dry-run` from BigQuery to DuckDB: none of its 151 SQL expressions is left by hand, as before.
+
+**DuckDB 1.5 too.** The campaigns run on DuckDB 2.0.1. The 254 cases proven there give the same values on 1.5.6, the last version for
+Python 3.10. CI found the one that didn't: `unnest(...) as v` gives a row there, so `AS _v(v)` is written.
+
+Not tested, and known:
+
+- The real project was converted, not built on the targets.
+- Snowflake is an emulator.
+- Trino runs out of memory (2 GB) when two campaigns follow each other: restart it before each one.
+- `date_part(epoch_millisecond, n)` on a number, from Snowflake to ClickHouse, was known to differ without being reported. Not
+  looked at here.
+
 ## 2026-12-24: 95 % in 25 directions, QUALIFY, and types on BigQuery
 
 OpenSpec changes: `rewrite-qualify`, `raise-automatic-rate`, `real-project-coverage`, `types-from-the-source`.
