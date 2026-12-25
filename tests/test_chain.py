@@ -276,3 +276,12 @@ def test_coexist_writes_today_for_clickhouse_only():
     fixed = both.fix("select a from t where a < current_date")
     assert "'clickhouse'" in fixed or "{% else %}current_date(){% endif %}" in fixed
     assert both.fix(fixed) == fixed
+
+
+@pytest.mark.parametrize("source", ["postgres", "duckdb", "trino", "snowflake", "clickhouse"])
+@pytest.mark.parametrize("target", ["postgres", "duckdb", "trino", "snowflake", "clickhouse"])
+def test_an_exact_count_is_never_written_as_an_approximate_one(source, target):
+    """Postgres has no approximate count: BigQuery's is written exactly there, which can't be read backwards."""
+    link = chain(parse("count(distinct m)", source), source, target, TYPES)
+    written = "" if link is None else link.sql.lower()
+    assert not any(name in written for name in ("approx", "uniq(", "uniqcombined", "uniqhll"))
