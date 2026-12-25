@@ -57,6 +57,7 @@ def build_file_groups(
     source: str = "bigquery",
     prober: TypeProber | None = None,
     macro: Callable[[str], Macro] | None = None,
+    rewrite_qualify: bool = False,
 ) -> list[FileGroup]:
     """The rules for rewriting `source` SQL/YAML so that it runs on `targets`, next to
     `source` (`coexist`) or instead of it."""
@@ -73,6 +74,7 @@ def build_file_groups(
         compile_check=lambda rewrites: compile_check(config, rewrites),
         strategies=tuple(registered_strategies()),
         render_calls=lambda calls: render_calls(config, calls, targets[0]),
+        rewrite_qualify=rewrite_qualify,
     )
     # Registered rules first: they see the text as `analyze` reported it.
     specs = [*registered_rules(), *BUILTIN_RULES]

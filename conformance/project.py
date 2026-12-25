@@ -86,7 +86,7 @@ def convert_and_build(target: str) -> tuple[str, dict | None, str]:
     shutil.copytree(PROJECT, folder, ignore=shutil.ignore_patterns("target", "logs", "*.duckdb*"))
     automatic = ""
     if target != "bigquery":
-        mode = ["coexist"] if "--coexist" in sys.argv else ["migrate", "--target", target]
+        mode = ["coexist", "--rewrite-qualify"] if "--coexist" in sys.argv else ["migrate", "--target", target]
         command = [sys.executable, "-m", "dbt_portable", "--project-dir", str(folder), *mode, "--yes"]
         done = subprocess.run([*command, "--report", str(folder / "report.md")], capture_output=True, text=True)
         if done.returncode:

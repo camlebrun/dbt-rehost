@@ -136,11 +136,17 @@ def cmd_analyze(config: ProjectConfig, out: Path, paths: list[Path] | None, sour
 
 
 def compute_changes(
-    config: ProjectConfig, source: str, targets: list[str], coexist: bool, paths: list[Path] | None
+    config: ProjectConfig,
+    source: str,
+    targets: list[str],
+    coexist: bool,
+    paths: list[Path] | None,
+    rewrite_qualify: bool = False,
 ) -> tuple[audit.Changes, list[Path], list[Finding]]:
     """((path, original, updated) for each file to change, files scanned, findings).
     Nothing is on disk yet, so the findings are those of the original files."""
-    scanner = Scanner(build_file_groups(config, targets, coexist, source), config.project_dir)
+    groups = build_file_groups(config, targets, coexist, source, rewrite_qualify=rewrite_qualify)
+    scanner = Scanner(groups, config.project_dir)
     changed = scanner.fix_all(paths)
     files, findings = scanner.collect_findings(paths)
     if not _checks_contracts(source, targets):
@@ -167,9 +173,10 @@ def cmd_rewrite(
     apply: bool,
     paths: list[Path] | None,
     report_path: Path | None = None,
+    rewrite_qualify: bool = False,
 ) -> int:
     reporter = Reporter(config.project_dir)
-    changed, files, findings = compute_changes(config, source, targets, coexist, paths)
+    changed, files, findings = compute_changes(config, source, targets, coexist, paths, rewrite_qualify)
     # Before anything is written: it is about the SQL of the source.
     groups = build_file_groups(config, targets, coexist, source) if report_path else []
     expressions = Scanner(groups, config.project_dir).expressions(paths)
@@ -201,10 +208,16 @@ def cmd_rewrite(
 
 
 def cmd_diff(
-    config: ProjectConfig, out: Path, source: str, targets: list[str], coexist: bool, paths: list[Path] | None
+    config: ProjectConfig,
+    out: Path,
+    source: str,
+    targets: list[str],
+    coexist: bool,
+    paths: list[Path] | None,
+    rewrite_qualify: bool = False,
 ) -> int:
     reporter = Reporter(config.project_dir)
-    changed, _, _ = compute_changes(config, source, targets, coexist, paths)
+    changed, _, _ = compute_changes(config, source, targets, coexist, paths, rewrite_qualify)
     mode = "coexist" if coexist else "migrate"
     reporter.write_diff(out, f"dbt-portable {mode}: {source} to {', '.join(targets)}", changed)
     reporter.console.print(f"[bold]{len(changed)}[/bold] file(s) would change. Diff written to: {out}")
@@ -459,6 +472,14 @@ def _add_paths_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_rewrite_qualify_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--rewrite-qualify",
+        action="store_true",
+        help="With coexist, write QUALIFY as a subquery when a target doesn't have it. The source runs the new SQL too",
+    )
+
+
 def _add_write_arguments(parser: argparse.ArgumentParser) -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="Print the proposed diff without writing to disk.")
@@ -535,6 +556,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_targets_argument(coexist_parser)
     _add_dialect_input_argument(coexist_parser)
     _add_paths_argument(coexist_parser)
+    _add_rewrite_qualify_argument(coexist_parser)
 
     migrate_parser = subparsers.add_parser(
         "migrate",
@@ -560,6 +582,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_targets_argument(diff_parser)
     _add_dialect_input_argument(diff_parser)
     _add_paths_argument(diff_parser)
+    _add_rewrite_qualify_argument(diff_parser)
 
     verify_parser = subparsers.add_parser(
         "verify",
@@ -685,6 +708,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     parser = build_parser()
     args = parser.parse_args(argv)
+    rewrite_qualify = getattr(args, "rewrite_qualify", False)
+    if rewrite_qualify and args.command == "diff" and args.mode == "migrate":
+        parser.error("--rewrite-qualify is for coexist: migrate already rewrites QUALIFY")
 
     try:
         project_dir = resolve_project_dir(getattr(args, "project_dir", None))
@@ -702,8 +728,9 @@ def main(argv: list[str] | None = None) -> int:
                 out = args.out or config.project_dir / "docs" / "cross_database_portability.md"
                 return cmd_analyze(config, out, paths, source, targets)
             if args.command == "diff":
-                return cmd_diff(config, args.out, source, targets, args.mode == "coexist", paths)
-            return cmd_rewrite(config, source, targets, args.command == "coexist", args.yes, paths, args.report)
+                return cmd_diff(config, args.out, source, targets, args.mode == "coexist", paths, rewrite_qualify)
+            coexist = args.command == "coexist"
+            return cmd_rewrite(config, source, targets, coexist, args.yes, paths, args.report, rewrite_qualify)
         if args.command == "verify":
             return cmd_verify(config, args.dialects, args.update)
         if args.command == "types":

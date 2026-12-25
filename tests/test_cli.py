@@ -4,6 +4,7 @@ import pytest
 
 from dbt_portable import cli
 from dbt_portable.converted import OnTarget
+from dbt_portable.evidence import Verdict
 from dbt_portable.sql_rewriter import Macro
 
 
@@ -146,6 +147,22 @@ def test_coexist_and_migrate_write(bigquery_project):
     migrated = model.read_text(encoding="utf-8")
     assert "<dbt.cast('x', api.Column.translate_type('string'))>" in migrated
     assert "{{" not in migrated and "target.type" not in migrated
+
+
+def test_coexist_rewrites_qualify_when_asked(bigquery_project, capsys, monkeypatch):
+    proven = Verdict("native", "run-verified")
+    monkeypatch.setattr("dbt_portable.sql_rewriter.executed_everywhere", lambda source, dialect: proven)
+    model = bigquery_project / "models" / "a.sql"
+    sql = "select a from t qualify row_number() over (partition by b order by c desc nulls last) = 1\n"
+    model.write_text(sql, encoding="utf-8")
+    to_postgres = ("coexist", "--target", "postgres", "--yes")
+    assert run(bigquery_project, *to_postgres) == 0
+    assert model.read_text(encoding="utf-8") == sql
+    out = bigquery_project / "out.md"
+    assert run(bigquery_project, "diff", "--target", "postgres", "--rewrite-qualify", "--out", str(out)) == 0
+    assert "+where dbt_portable_kept" in out.read_text(encoding="utf-8")
+    assert run(bigquery_project, *to_postgres, "--rewrite-qualify") == 0
+    assert "qualify" not in model.read_text(encoding="utf-8")
 
 
 def test_dry_run_and_diff_leave_the_project_alone(bigquery_project):
