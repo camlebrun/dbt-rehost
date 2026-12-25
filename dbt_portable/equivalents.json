@@ -5,7 +5,8 @@
   "snowflake": "fakesnow 0.14.2 (emulator)",
   "postgres": "PostgreSQL 17.12",
   "trino": "Trino 484 (Iceberg)",
-  "clickhouse": "ClickHouse 25.8.33.6"
+  "clickhouse": "ClickHouse 25.8.33.6",
+  "bigquery": "BigQuery"
  },
  "entries": [
   {
@@ -157,6 +158,9 @@
    "clickhouse": [
     "subtractDays(d, 1)",
     "d - interval 1 day"
+   ],
+   "bigquery": [
+    "date_sub(d, interval 1 day)"
    ]
   },
   {
@@ -175,6 +179,9 @@
    ],
    "clickhouse": [
     "toDateTime64(d, 6, 'UTC') + interval 1 day"
+   ],
+   "bigquery": [
+    "cast(date_add(d, interval 1 day) as timestamp)"
    ]
   },
   {
@@ -193,6 +200,9 @@
    ],
    "clickhouse": [
     "toDateTime64(d, 6, 'UTC') + interval 1 month"
+   ],
+   "bigquery": [
+    "cast(date_add(d, interval 1 month) as timestamp)"
    ]
   },
   {
@@ -211,6 +221,9 @@
    ],
    "clickhouse": [
     "toDateTime64(d, 6, 'UTC') - interval 7 day"
+   ],
+   "bigquery": [
+    "cast(date_sub(d, interval 7 day) as timestamp)"
    ]
   },
   {
@@ -247,6 +260,9 @@
    ],
    "clickhouse": [
     "toDateTime64(toStartOfMonth(d), 6, 'UTC')"
+   ],
+   "bigquery": [
+    "cast(date_trunc(d, month) as timestamp)"
    ]
   },
   {
@@ -371,6 +387,9 @@
    "clickhouse": [
     "toDayOfMonth(d)",
     "day(d)"
+   ],
+   "bigquery": [
+    "extract(day from d)"
    ]
   },
   {
@@ -390,6 +409,9 @@
    "clickhouse": [
     "toHour(t)",
     "hour(t)"
+   ],
+   "bigquery": [
+    "extract(hour from t)"
    ]
   },
   {
@@ -429,6 +451,9 @@
    ],
    "clickhouse": [
     "toDayOfWeek(d) % 7"
+   ],
+   "bigquery": [
+    "extract(dayofweek from d) - 1"
    ]
   },
   {
@@ -446,6 +471,9 @@
    ],
    "clickhouse": [
     "toYYYYMM(d)"
+   ],
+   "bigquery": [
+    "extract(year from d) * 100 + extract(month from d)"
    ]
   },
   {
@@ -463,6 +491,9 @@
    ],
    "clickhouse": [
     "toYYYYMMDD(d)"
+   ],
+   "bigquery": [
+    "extract(year from d) * 10000 + extract(month from d) * 100 + extract(day from d)"
    ]
   },
   {
@@ -478,6 +509,9 @@
    ],
    "clickhouse": [
     "formatDateTime(d, '%Y-%m')"
+   ],
+   "bigquery": [
+    "format_date('%Y-%m', d)"
    ]
   },
   {
@@ -574,6 +608,9 @@
    ],
    "clickhouse": [
     "toUnixTimestamp64Micro(t) / 1000000"
+   ],
+   "bigquery": [
+    "unix_micros(t) / 1000000"
    ]
   },
   {
@@ -624,6 +661,9 @@
    ],
    "clickhouse": [
     "toInt64OrNull(q)"
+   ],
+   "bigquery": [
+    "if(regexp_contains(q, r'^[+-]?[0-9]+$'), safe_cast(q as int64), null)"
    ]
   },
   {
@@ -641,6 +681,9 @@
    ],
    "clickhouse": [
     "toFloat64OrNull(q)"
+   ],
+   "bigquery": [
+    "if(regexp_contains(q, r'^[+-]?[0-9]+$'), safe_cast(q as float64), null)"
    ]
   },
   {
@@ -661,6 +704,9 @@
    ],
    "clickhouse": [
     "toInt64OrNull(trim(q))"
+   ],
+   "bigquery": [
+    "cast(round(safe_cast(q as numeric)) as int64)"
    ]
   },
   {
@@ -683,6 +729,9 @@
    "clickhouse": [
     "toString(n)",
     "cast(n as Nullable(String))"
+   ],
+   "bigquery": [
+    "cast(n as string)"
    ]
   },
   {
@@ -721,6 +770,9 @@
    ],
    "clickhouse": [
     "length(s)"
+   ],
+   "bigquery": [
+    "byte_length(s)"
    ]
   },
   {
@@ -738,6 +790,9 @@
    ],
    "clickhouse": [
     "upper(s)"
+   ],
+   "bigquery": [
+    "translate(s, 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')"
    ]
   },
   {
@@ -755,6 +810,9 @@
    ],
    "clickhouse": [
     "lower(s)"
+   ],
+   "bigquery": [
+    "translate(s, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')"
    ]
   },
   {
@@ -772,6 +830,9 @@
    ],
    "clickhouse": [
     "position(s, 'o')"
+   ],
+   "bigquery": [
+    "case when strpos(s, 'o') = 0 then 0 else byte_length(substr(s, 1, strpos(s, 'o') - 1)) + 1 end"
    ]
   },
   {
@@ -810,6 +871,9 @@
    ],
    "clickhouse": [
     "splitByChar(',', assumeNotNull(p))[1]"
+   ],
+   "bigquery": [
+    "coalesce(split(p, ',')[safe_offset(0)], '')"
    ]
   },
   {
@@ -827,6 +891,9 @@
    ],
    "clickhouse": [
     "toBool(position(s, 'o') > 0)"
+   ],
+   "bigquery": [
+    "strpos(s, 'o') > 0"
    ]
   },
   {
@@ -864,6 +931,9 @@
    ],
    "clickhouse": [
     "replaceAll(s, 'o', '0')",
+    "replace(s, 'o', '0')"
+   ],
+   "bigquery": [
     "replace(s, 'o', '0')"
    ]
   },
@@ -917,6 +987,9 @@
    ],
    "clickhouse": [
     "extract(s, '[0-9]+')"
+   ],
+   "bigquery": [
+    "if(s is not null, coalesce(regexp_extract(s, '[0-9]+'), ''), null)"
    ]
   },
   {
@@ -934,6 +1007,9 @@
    ],
    "clickhouse": [
     "nullIf(extract(s, '[0-9]+'), '')"
+   ],
+   "bigquery": [
+    "regexp_extract(s, '[0-9]+')"
    ]
   },
   {
@@ -951,6 +1027,9 @@
    ],
    "clickhouse": [
     "concat(ifNull(s, ''), '-', ifNull(p, ''))"
+   ],
+   "bigquery": [
+    "concat(coalesce(s, ''), '-', coalesce(p, ''))"
    ]
   },
   {
@@ -1002,6 +1081,9 @@
    ],
    "clickhouse": [
     "if(isNull(p), NULL, splitByString(',', assumeNotNull(p))[2])"
+   ],
+   "bigquery": [
+    "if(p is null, null, coalesce(split(p, ',')[safe_offset(1)], ''))"
    ]
   },
   {
@@ -1062,6 +1144,9 @@
    "clickhouse": [
     "intDivOrNull(n, nullIf(m, 0))",
     "intDiv(n, nullIf(m, 0))"
+   ],
+   "bigquery": [
+    "div(n, nullif(m, 0))"
    ]
   },
   {
@@ -1114,6 +1199,9 @@
    ],
    "clickhouse": [
     "multiIf(n > 5, 'a', n > 0, 'b', 'c')"
+   ],
+   "bigquery": [
+    "case when n > 5 then 'a' when n > 0 then 'b' else 'c' end"
    ]
   },
   {
@@ -1131,6 +1219,9 @@
    ],
    "clickhouse": [
     "n / nullIf(m, 0)"
+   ],
+   "bigquery": [
+    "ieee_divide(n, m)"
    ]
   },
   {
@@ -1150,6 +1241,9 @@
    ],
    "postgres": [
     "n::numeric / 2"
+   ],
+   "bigquery": [
+    "cast(n as numeric) / 2"
    ]
   },
   {
@@ -1216,6 +1310,9 @@
    ],
    "clickhouse": [
     "sumOrNullIf(n, b)"
+   ],
+   "bigquery": [
+    "sum(if(b, n, null))"
    ]
   },
   {
@@ -1233,6 +1330,9 @@
    ],
    "clickhouse": [
     "sumIf(n, b)"
+   ],
+   "bigquery": [
+    "sum(if(b, n, null))"
    ]
   },
   {
@@ -1267,6 +1367,9 @@
    ],
    "clickhouse": [
     "quantileExact(0.5)(n)"
+   ],
+   "bigquery": [
+    "array_agg(n ignore nulls order by n)[safe_offset(div(count(n), 2))]"
    ]
   },
   {
@@ -1353,6 +1456,9 @@
    ],
    "clickhouse": [
     "if(count(s) = 0, NULL, arrayStringConcat(arrayMap(x -> x.2, arraySort(x -> x.1, groupArrayIf((id, assumeNotNull(s)), isNotNull(s)))), ','))"
+   ],
+   "bigquery": [
+    "string_agg(s, ',' order by id)"
    ]
   },
   {
@@ -1422,6 +1528,9 @@
    ],
    "clickhouse": [
     "arrayReverseSort(x -> (isNull(x.1), ifNull(x.1, 0)), groupArray((id, s)))[1].2"
+   ],
+   "bigquery": [
+    "array_agg(s order by id desc limit 1)[offset(0)]"
    ]
   },
   {
@@ -1439,6 +1548,9 @@
    ],
    "clickhouse": [
     "quantileExactInclusiveOrNull(0.5)(n)"
+   ],
+   "bigquery": [
+    "(array_agg(n ignore nulls order by n)[safe_offset(div(count(n) - 1, 2))] + array_agg(n ignore nulls order by n)[safe_offset(div(count(n), 2))]) / 2"
    ]
   },
   {
@@ -1456,6 +1568,9 @@
    ],
    "clickhouse": [
     "sumOrNull(case when b then 1 when not b then 0 end)"
+   ],
+   "bigquery": [
+    "sum(cast(b as int64))"
    ]
   },
   {
@@ -1473,6 +1588,9 @@
    ],
    "clickhouse": [
     "greatest(n, m)"
+   ],
+   "bigquery": [
+    "greatest(coalesce(n, m), coalesce(m, n))"
    ]
   },
   {
@@ -1490,6 +1608,9 @@
    ],
    "clickhouse": [
     "least(n, m)"
+   ],
+   "bigquery": [
+    "least(coalesce(n, m), coalesce(m, n))"
    ]
   },
   {
@@ -1507,6 +1628,9 @@
    ],
    "clickhouse": [
     "first_value(s) over (partition by g order by id)"
+   ],
+   "bigquery": [
+    "first_value(s ignore nulls) over (partition by g order by id)"
    ]
   },
   {
@@ -1521,6 +1645,150 @@
    ],
    "clickhouse": [
     "last_value(s) over (partition by g order by id)"
+   ]
+  },
+  {
+   "duckdb": [
+    "regexp_replace(s, 'l', 'L', 'g')"
+   ],
+   "bigquery": [
+    "regexp_replace(s, 'l', 'L')"
+   ]
+  },
+  {
+   "duckdb": [
+    "regexp_replace(s, '([lo])', '<\\1>', 'g')"
+   ],
+   "bigquery": [
+    "regexp_replace(s, '([lo])', r'<\\1>')"
+   ]
+  },
+  {
+   "duckdb": [
+    "regexp_replace(s, '\\d+', '#', 'g')"
+   ],
+   "bigquery": [
+    "regexp_replace(s, r'\\d+', '#')"
+   ]
+  },
+  {
+   "duckdb": [
+    "json_extract_string(j, '$.k')"
+   ],
+   "bigquery": [
+    "coalesce(json_value(j, '$.k'), json_query(j, '$.k'))"
+   ]
+  },
+  {
+   "postgres": [
+    "j::json ->> 'a'"
+   ],
+   "bigquery": [
+    "coalesce(json_value(j, '$.a'), json_query(j, '$.a'))"
+   ]
+  },
+  {
+   "postgres": [
+    "s ~ '[0-9]+'"
+   ],
+   "bigquery": [
+    "regexp_contains(s, '[0-9]+')"
+   ]
+  },
+  {
+   "postgres": [
+    "s ilike 'h%'"
+   ],
+   "bigquery": [
+    "lower(s) like lower('h%')"
+   ]
+  },
+  {
+   "snowflake": [
+    "dateadd(day, 7, d)"
+   ],
+   "bigquery": [
+    "cast(date_add(d, interval 7 day) as timestamp)"
+   ]
+  },
+  {
+   "trino": [
+    "cast(n as double) / m"
+   ],
+   "bigquery": [
+    "ieee_divide(cast(n as float64), m)"
+   ]
+  },
+  {
+   "postgres": [
+    "sum(n) filter (where n > 0)"
+   ],
+   "bigquery": [
+    "sum(if(n > 0, n, null))"
+   ]
+  },
+  {
+   "clickhouse": [
+    "avgIf(n, n > 0)"
+   ],
+   "bigquery": [
+    "avg(if(n > 0, n, null))"
+   ]
+  },
+  {
+   "duckdb": [
+    "regexp_replace(s, '[aeo]', '_')"
+   ],
+   "bigquery": [
+    "if(regexp_contains(s, r'[aeo]'), concat(regexp_extract(s, r'(?s)^(.*?)[aeo]'), '_', regexp_extract(s, r'(?s)^.*?[aeo](.*)$')), s)"
+   ]
+  },
+  {
+   "postgres": [
+    "regexp_replace(s, '[aeo]', '_')"
+   ],
+   "bigquery": [
+    "if(regexp_contains(s, r'[aeo]'), concat(regexp_extract(s, r'(?s)^(.*?)[aeo]'), '_', regexp_extract(s, r'(?s)^.*?[aeo](.*)$')), s)"
+   ]
+  },
+  {
+   "postgres": [
+    "regexp_replace(s, 'l', 'L', 'g')"
+   ],
+   "bigquery": [
+    "regexp_replace(s, 'l', 'L')"
+   ]
+  },
+  {
+   "postgres": [
+    "regexp_replace(s, '([lo])', '<\\1>', 'g')"
+   ],
+   "bigquery": [
+    "regexp_replace(s, '([lo])', r'<\\1>')"
+   ]
+  },
+  {
+   "postgres": [
+    "regexp_replace(s, '\\d+', '#', 'g')"
+   ],
+   "bigquery": [
+    "regexp_replace(s, r'\\d+', '#')"
+   ]
+  },
+  {
+   "postgres": [
+    "(array_agg(s order by nullif(n, 7) desc))[1]"
+   ],
+   "bigquery": [
+    "array_agg(s order by nullif(n, 7) is null desc, nullif(n, 7) desc limit 1)[offset(0)]"
+   ]
+  },
+  {
+   "clickhouse": [
+    "JSONExtractString(j, 'a')"
+   ],
+   "bigquery": [
+    "if(j is null, null, coalesce(json_value(j, '$.a'), json_query(j, '$.a'), ''))"
    ]
   }
  ]

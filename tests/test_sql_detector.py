@@ -90,7 +90,7 @@ def test_jinja_control_flow_does_not_hide_findings():
 
 def test_within_group_is_not_a_function():
     found = snippets("select listagg(a, ',') within group (order by a) from t", "snowflake", "bigquery")
-    assert found == ["listagg(a, ',')"]
+    assert found == ["listagg(a, ',') within group (order by a)"]  # one finding: the call and its order
 
 
 def test_unknown_function_and_unreadable_file_are_reported():

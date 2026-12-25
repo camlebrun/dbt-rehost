@@ -159,6 +159,8 @@ ENGINES = {
     "trino": _trino,
     "clickhouse": _clickhouse,
 }
+#: BigQuery is a target too, named on the command line: it queries a real project.
+TARGETS = {**ENGINES, "bigquery": _bigquery}
 
 
 # -- cases -------------------------------------------------------------------------
@@ -325,7 +327,7 @@ def key_of(case: str) -> str:
 
 
 def assess(target: str, wanted: dict[str, list]) -> dict:
-    run, engine = ENGINES[target]()
+    run, engine = TARGETS[target]()
     rows, old_rows, before = table(target), table(target, old=True), before_1970()
     everything = {c: q for c, q in statements().items() if isinstance(wanted.get(c), list)}
     queries = {c: q for c, q in everything.items() if c not in CASES["caveats"]}

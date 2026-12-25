@@ -228,17 +228,19 @@ Postgres, ClickHouse and Trino. The rest stays with you, mostly JSON written bac
 
 ## The 95 % promise
 
-In 25 directions, at least 95 % **of the cases measured** need nothing by hand, and the rest is reported with the reason.
+In 30 directions, at least 95 % **of the cases measured** need nothing by hand, and the rest is reported with the reason.
 Your project may use other functions: the ones that were never executed are left to you, and the report says so.
 
 | From | To | Proven on | Needs |
 |---|---|---|---|
 | BigQuery | ClickHouse, DuckDB, Postgres, Snowflake, Trino | the functions above, and a whole project, `examples/fuel` | nothing |
 | ClickHouse, DuckDB, Postgres, Snowflake, Trino | each other | the cases below | [the types of the columns](#types-of-the-columns) |
+| ClickHouse, DuckDB, Postgres, Snowflake, Trino | BigQuery | the same cases, on a real BigQuery project | the types of the columns |
 
 A test fails when one of them goes under 95 %. What the promise doesn't cover:
 
-- `coexist`, and anything **towards BigQuery**: nothing was executed there.
+- `coexist`.
+- **A complete project towards BigQuery**: the cases were executed there, no project was built.
 - **Snowflake is an emulator** (fakesnow), never a real account.
 - Settings and SQL in a Jinja string, such as an incremental strategy: they are listed apart, and yours to decide.
 - Your data. The tool never compares it: run your dbt tests on both sides.
@@ -340,8 +342,7 @@ Up to `v1.0.0`, these could give another value without being reported. In a proj
 
 ## Limits
 
-- Nothing was executed towards BigQuery: from another dialect to BigQuery, rewrites are only compiled,
-  and the functions never executed aren't reported.
+- Towards BigQuery, rewrites were executed on the test cases only: no converted project was built there.
 - Snowflake was only executed on an emulator (fakesnow), never on a real account.
 - SQL held in a Jinja string is reported, never rewritten.
 - `verify` needs a connection if your models query the warehouse while compiling.
