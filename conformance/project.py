@@ -1,7 +1,10 @@
 """Builds `examples/fuel` on BigQuery, converts it for every target, builds it there twice (the
 second run is incremental) and compares each table with BigQuery's.
 
-    FUEL_BQ_PROJECT=<project> python conformance/project.py [target ...] [--coexist] [--bigquery]
+    FUEL_BQ_PROJECT=<project> python conformance/project.py [target ...] [--coexist] [--bigquery] [--retail]
+
+`--retail` takes `examples/retail` and RETAIL_BQ_PROJECT instead. A part of it can't be automatic: a table that isn't
+built is a failure only if nothing was reported in its model, nor in what it reads.
 
 `--coexist` converts it once for all the dialects instead: the same files run everywhere.
 
@@ -22,10 +25,11 @@ from pathlib import Path
 
 import run
 
-PROJECT = run.HERE.parent / "examples" / "fuel"
-EXPECTED = run.HERE / "expected_project.json"
-SCHEMA = "dbt_portable_fuel"
-TABLES = {
+EXAMPLE = "retail" if "--retail" in sys.argv else "fuel"
+PROJECT = run.HERE.parent / "examples" / EXAMPLE
+EXPECTED = run.HERE / ("expected_project.json" if EXAMPLE == "fuel" else f"expected_{EXAMPLE}.json")
+SCHEMA = f"dbt_portable_{EXAMPLE}"
+FUEL = {
     "dim_stations": "station_id",
     "fct_daily_prices": "daily_price_id",
     "fct_app_sessions": "session_id",
@@ -33,10 +37,33 @@ TABLES = {
     "mart_monthly_station_ranking": "ranking_id",
     "mart_latest_prices": "price_id",
 }
+RETAIL = {
+    "dim_customers": "customer_id",
+    "dim_dates": "date_day",
+    "dim_products": "product_id",
+    "fct_daily_sales": "date_day",
+    "fct_orders": "order_id",
+    "fct_returns": "category, return_reason",
+    "mart_basket_pairs": "first_product_id, second_product_id",
+    "mart_categories": "product_id",
+    "mart_cohorts": "cohort, months_later",
+    "mart_customer_rfm": "customer_id",
+    "mart_event_gaps": "event_id",
+    "mart_funnel": "device_os",
+    "mart_monthly_revenue": "month",
+    "mart_order_documents": "order_id",
+    "mart_payment_methods": "order_id",
+    "mart_sessions": "customer_id, session_number",
+    "mart_tag_sales": "tag",
+    "mart_top_products": "quarter, category, position",
+    "mart_viewed_products": "product_id",
+}
+TABLES = RETAIL if EXAMPLE == "retail" else FUEL
 
 
 def build(target: str, folder: Path) -> dict[str, dict]:
-    """In its own process: dbt keeps global state, and the emulator lives in the process."""
+    """In its own process: dbt keeps global state, and the emulator lives in the process. A table that isn't built
+    gives `{"error": ...}`."""
     os.chdir(folder)
     os.environ["DBT_PROFILES_DIR"] = str(folder)
     engine = None
@@ -47,19 +74,19 @@ def build(target: str, folder: Path) -> dict[str, dict]:
     common = ["--target", target, "--quiet"]
     models = ["build", "--exclude", "resource_type:seed"]
     # --full-refresh: a container keeps the tables of the previous execution.
+    broken: dict[str, str] = {}
     for arguments in (["seed", "--full-refresh"], [*models, "--full-refresh"], models):
         result = dbtRunner().invoke([*arguments, *common])
-        if not result.success:
-            for r in result.result or []:
-                if str(r.status) in ("error", "fail"):
-                    print(f"{target}: {r.node.name}: {' '.join(str(r.message).split())[:600]}")
-            if result.exception:
-                print(f"{target}: {result.exception}")
+        for r in result.result or []:
+            if str(r.status) in ("error", "fail", "skipped") and r.node.name not in broken:
+                broken[r.node.name] = f"{r.status}: {' '.join(str(r.message).split())[:600]}"
+        if result.exception or (arguments[0] == "seed" and not result.success):
+            print(f"{target}: {result.exception or broken}")
             sys.exit(1)
     if target == "duckdb":
         import duckdb
 
-        con = duckdb.connect(str(folder / "fuel.duckdb"))
+        con = duckdb.connect(str(folder / f"{EXAMPLE}.duckdb"))
         con.execute("set timezone = 'UTC'")
         engine = lambda sql: con.execute(sql).fetchall()  # noqa: E731
     elif target == "bigquery":
@@ -67,7 +94,13 @@ def build(target: str, folder: Path) -> dict[str, dict]:
     engine = engine or run.ENGINES[target]()[0]
     tables = {}
     columns = json.loads(os.environ["COLUMNS_JSON"]) if "COLUMNS_JSON" in os.environ else _columns(folder)
+    for name, error in broken.items():
+        if name not in TABLES:
+            tables[name] = {"error": error}
     for table, key in TABLES.items():
+        if table in broken:
+            tables[table] = {"error": broken[table]}
+            continue
         names = columns[table]
         rows = engine(f"select {', '.join(names)} from {SCHEMA}.{table} order by {key}")
         tables[table] = {"columns": names, "rows": [[run.plain(v) for v in row] for row in rows]}
@@ -77,12 +110,12 @@ def build(target: str, folder: Path) -> dict[str, dict]:
 def _columns(folder: Path) -> dict[str, list[str]]:
     from google.cloud import bigquery
 
-    client = bigquery.Client(project=os.environ["FUEL_BQ_PROJECT"])
+    client = bigquery.Client(project=os.environ[f"{EXAMPLE.upper()}_BQ_PROJECT"])
     return {t: [c.name for c in client.get_table(f"{SCHEMA}.{t}").schema] for t in TABLES}
 
 
 def convert_and_build(target: str) -> tuple[str, dict | None, str]:
-    folder = Path(tempfile.mkdtemp()) / "fuel"
+    folder = Path(tempfile.mkdtemp()) / EXAMPLE
     shutil.copytree(PROJECT, folder, ignore=shutil.ignore_patterns("target", "logs", "*.duckdb*"))
     automatic = ""
     if target != "bigquery":
@@ -93,17 +126,44 @@ def convert_and_build(target: str) -> tuple[str, dict | None, str]:
             return target, None, done.stdout + done.stderr
         summary = json.loads((folder / "report.json").read_text(encoding="utf-8"))["summary"]
         automatic = f"{summary['findings']} findings, {summary['automatic_percent']} % automatic"
-    environment = dict(os.environ, FUEL_SCHEMA=SCHEMA)
+    environment = {**os.environ, f"{EXAMPLE.upper()}_SCHEMA": SCHEMA}
     if target != "bigquery":
         expected = json.loads(EXPECTED.read_text(encoding="utf-8"))
         environment["COLUMNS_JSON"] = json.dumps({t: v["columns"] for t, v in expected.items()})
     output = folder / "tables.json"
     done = subprocess.run(
-        [sys.executable, __file__, "--build", target, str(folder), str(output)], env=environment, capture_output=True, text=True
+        [sys.executable, __file__, "--build", target, str(folder), str(output), *(["--retail"] if EXAMPLE == "retail" else [])],
+        env=environment,
+        capture_output=True,
+        text=True,
     )
     if not output.exists():
         return target, None, f"{automatic}\n{done.stdout[-3000:]}{done.stderr[-1500:]}\n(in {folder})"
-    return target, json.loads(output.read_text(encoding="utf-8")), automatic
+    tables = json.loads(output.read_text(encoding="utf-8"))
+    if target != "bigquery":
+        by_hand = _by_hand(folder)
+        for name, table in tables.items():
+            if "error" in table and (reported := sorted(by_hand & _upstream(folder, name))):
+                table["by_hand"] = reported
+    return target, tables, f"{automatic} (in {folder})" if EXAMPLE == "retail" else automatic
+
+
+def _by_hand(folder: Path) -> set[str]:
+    """The models with a finding left to a human."""
+    findings = json.loads((folder / "report.json").read_text(encoding="utf-8"))["findings"]
+    return {Path(f["file"]).stem for f in findings if f["status"] == "manual"}
+
+
+def _upstream(folder: Path, name: str) -> set[str]:
+    """The model or the test, and all that it reads."""
+    nodes = json.loads((folder / "target" / "manifest.json").read_text(encoding="utf-8"))["nodes"]
+    names, left = set(), [key for key, node in nodes.items() if node["name"] == name]
+    while left:
+        node = nodes.get(left.pop())
+        if node and node["name"] not in names:
+            names.add(node["name"])
+            left += node["depends_on"]["nodes"]
+    return names
 
 
 def _last_decimal(a: object, b: object) -> bool:
@@ -114,7 +174,12 @@ def _last_decimal(a: object, b: object) -> bool:
 
 def compare(expected: dict, got: dict) -> list[str]:
     differences = []
+    for table, result in got.items():
+        if "error" in result and "by_hand" not in result:
+            differences.append(f"{table}: {result['error']}")
     for table, want in expected.items():
+        if "error" in got[table]:
+            continue
         rows = got[table]["rows"]
         if len(rows) != len(want["rows"]):
             differences.append(f"{table}: {len(rows)} rows, {len(want['rows'])} expected")
@@ -139,6 +204,9 @@ def main() -> int:
         if tables is None:
             print(message)
             return 1
+        if errors := {name: table["error"] for name, table in tables.items() if "error" in table}:
+            print(f"bigquery refuses it, nothing stored: {errors}")
+            return 1
         EXPECTED.write_text(json.dumps(tables, ensure_ascii=False) + "\n", encoding="utf-8")
         print("bigquery   " + ", ".join(f"{t} {len(v['rows'])}" for t, v in tables.items()))
     expected = json.loads(EXPECTED.read_text(encoding="utf-8"))
@@ -149,6 +217,10 @@ def main() -> int:
             differences = compare(expected, tables) if tables else ["not built"]
             failed = failed or bool(differences)
             print(f"{target:<11}{'same values as BigQuery' if not differences else 'DIFFERENT'}: {message}")
+            left = {name: table["by_hand"] for name, table in (tables or {}).items() if "by_hand" in table}
+            if left:
+                print(f"   {sum(name in TABLES for name in left)} of {len(TABLES)} tables not built, left by hand in:", end=" ")
+                print(", ".join(sorted({model for models in left.values() for model in models})))
             for difference in differences:
                 print("   " + difference)
     return int(failed)

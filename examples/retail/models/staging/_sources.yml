@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: retail
+    description: The seeds, loaded in their own schema by `dbt seed`.
+    schema: "{{ target.schema }}_raw"
+    tables:
+      - name: raw_customers
+      - name: raw_products
+      - name: raw_orders
+      - name: raw_order_items
+      - name: raw_payments
+      - name: raw_returns
+      - name: raw_events
+      - name: raw_exchange_rates
