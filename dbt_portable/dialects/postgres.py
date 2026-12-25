@@ -32,7 +32,7 @@ def _date_add(n: exp.Expr) -> str | None:
 def _date_diff(n: exp.Expr) -> str | None:
     shift = {"MONDAY": "", "SUNDAY": " + INTERVAL '1 DAY'"}.get(c.unit(n) or "")
     if shift is None:
-        return None
+        return _boundaries(n)
     end, start = (f"CAST(DATE_TRUNC('WEEK', {v.sql(D)}{shift}) AS DATE)" for v in (n.this, n.expression))
     return f"(({end} - {start}) / 7)"
 
@@ -52,6 +52,10 @@ def _bracket(n: exp.Expr) -> str | None:
         text, separator, k = item[0].sql(D), item[1].sql(D), item[2]
         # An empty text splits into no item there, into one empty item on BigQuery.
         return f"SPLIT_PART({text}, {separator}, 1)" if k == 0 else f"(STRING_TO_ARRAY({text}, {separator}))[{k + 1}]"
+    if found := c.last_item(n):
+        return f"SPLIT_PART({found[0].sql(D)}, {found[1].sql(D)}, -1)"
+    if every := c.first_of_all(n, D):
+        return f"(ARRAY_AGG({every[0]} ORDER BY {every[1]}))[1]"
     if first := c.first_not_null(n):
         value = first.value.sql(D)
         order = f"{first.key.sql(D)} DESC NULLS LAST" if first.descending else f"{first.key.sql(D)} NULLS FIRST"
@@ -61,10 +65,11 @@ def _bracket(n: exp.Expr) -> str | None:
 
 def _array_length(n: exp.Expr) -> str | None:
     split = n.this
-    if not isinstance(split, exp.Split) or not isinstance(split.expression, exp.Literal) or len(split.expression.name) != 1:
+    if not isinstance(split, exp.Split) or not isinstance(split.expression, exp.Literal) or not split.expression.name:
         return None
-    text = split.this.sql(D)
-    return f"(LENGTH({text}) - LENGTH(REPLACE({text}, {split.expression.sql(D)}, '')) + 1)"
+    text, size = split.this.sql(D), len(split.expression.name)
+    removed = f"LENGTH({text}) - LENGTH(REPLACE({text}, {split.expression.sql(D)}, ''))"
+    return f"({removed} + 1)" if size == 1 else f"(({removed}) / {size} + 1)"
 
 
 def _json(n: exp.Expr) -> str | None:
@@ -143,7 +148,37 @@ def _week(day: exp.Expr) -> str:
     return "CAST(FLOOR((EXTRACT(DOY FROM {0}) + 6 - EXTRACT(DOW FROM {0})) / 7) AS BIGINT)".format(day.sql(D))
 
 
+def _boundaries(n: exp.Expr) -> str | None:
+    """`date_part` gives a double, which a contract on an integer refuses."""
+    per_year = {"YEAR": 1, "QUARTER": 4, "MONTH": 12}.get(c.unit(n) or "")
+    if per_year is None:
+        return None
+    end, start = n.this.sql(D), n.expression.sql(D)
+    parts = [f"(EXTRACT(YEAR FROM {end}) - EXTRACT(YEAR FROM {start}))" + (f" * {per_year}" if per_year > 1 else "")]
+    if per_year > 1:
+        parts.append(f"EXTRACT({c.unit(n)} FROM {end}) - EXTRACT({c.unit(n)} FROM {start})")
+    return f"CAST({' + '.join(parts)} AS BIGINT)"
+
+
+def _days(n: exp.Expr) -> str | None:
+    found = c.days(n)
+    if found is None:
+        return None
+    start, end = (f"CAST({value.sql(D)} AS TIMESTAMP)" for value in (found.start, found.end))
+    series = f"GENERATE_SERIES({start}, {end}, INTERVAL '{found.step} DAY')"
+    return f"ARRAY(SELECT CAST(_day AS DATE) FROM {series} AS _days(_day))"  # nosec B608
+
+
+def _string_agg(n: exp.Expr) -> str | None:
+    if found := c.distinct_texts(n, D):
+        return f"STRING_AGG(DISTINCT {found[0]}, {found[1]} ORDER BY {found[0]})"
+    return c.with_default_separator(n).sql(D)
+
+
 RULES: c.Rules = {
+    exp.Format: lambda n: c.printed(n, D, "TEXT"),
+    exp.GenerateDateArray: _days,
+    exp.Timestamp: lambda n: c.as_timestamp(n, D),
     exp.ArrayToString: lambda n: c.replaced(n, D),
     # NUMERIC has no limit there.
     exp.Cast: lambda n: (
@@ -186,7 +221,7 @@ RULES: c.Rules = {
     }.get(n.name.upper()),
     exp.Greatest: lambda n: c.null_if_any(n, D),
     exp.Least: lambda n: c.null_if_any(n, D),
-    exp.GroupConcat: lambda n: c.with_default_separator(n).sql(D),
+    exp.GroupConcat: _string_agg,
     exp.Initcap: _initcap,
     exp.IgnoreNulls: lambda n: c.filtered_array(n, D),
     exp.JSONExtractScalar: _json,

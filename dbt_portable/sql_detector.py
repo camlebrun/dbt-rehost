@@ -239,7 +239,10 @@ def expression_spans(tokens: list[Token], text: str, source: str) -> Iterator[tu
 def division_spans(tokens: list[Token], windows: Iterable[tuple[int, int]]) -> Iterator[tuple[int, int, str]]:
     """Every `a / b`. Of `a / b / c`, only the first: what follows divides its result."""
     closing = matching_tokens(tokens)
+    windows = list(windows)
     window_starts = {end: start for start, end in windows}
+    window_ends = dict(windows)
+    ends = {token.end + 1: i for i, token in enumerate(tokens)}
     starts = {token.start: i for i, token in enumerate(tokens)}
     for i, token in enumerate(tokens):
         if token.token_type is not TokenType.SLASH or i == 0 or i + 1 >= len(tokens):
@@ -251,7 +254,8 @@ def division_spans(tokens: list[Token], windows: Iterable[tuple[int, int]]) -> I
         last = i + 1
         if tokens[last].token_type is TokenType.DASH and last + 1 < len(tokens):
             last += 1
-        last = closing.get(last, last)
+        over = window_ends.get(tokens[last].start)  # `n / sum(n) over ()`
+        last = closing.get(last, last) if over is None else ends[over]
         while last + 1 < len(tokens):
             if tokens[last + 1].token_type is TokenType.DOT and last + 2 < len(tokens):
                 last += 2

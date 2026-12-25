@@ -35,6 +35,10 @@ def _add(n: exp.Expr) -> str | None:
 def _bracket(n: exp.Expr) -> str | None:
     if quantile := c.quantile(n):
         return f"APPROX_PERCENTILE({quantile[0].sql(D)}, {quantile[1]})"
+    if found := c.last_item(n):
+        return f"ELEMENT_AT(SPLIT({found[0].sql(D)}, {found[1].sql(D)}), -1)"
+    if every := c.first_of_all(n, D):
+        return f"ELEMENT_AT(ARRAY_AGG({every[0]} ORDER BY {every[1]}), 1)"
     if first := c.first_not_null(n):
         value = first.value.sql(D)
         order = f"{first.key.sql(D)} DESC NULLS LAST" if first.descending else f"{first.key.sql(D)} NULLS FIRST"
@@ -43,6 +47,9 @@ def _bracket(n: exp.Expr) -> str | None:
 
 
 def _string_agg(n: exp.Expr) -> str | None:
+    if found := c.distinct_texts(n, D):
+        texts = f"ARRAY_AGG(DISTINCT {found[0]}) FILTER (WHERE {found[0]} IS NOT NULL)"
+        return f"ARRAY_JOIN(ARRAY_SORT({texts}), {found[1]})"
     parts = c.text_list(n, D)
     if parts is None or parts.key is not None:
         return None
@@ -110,7 +117,19 @@ def _epoch(n: exp.Expr) -> str:
     return f"TO_UNIXTIME(WITH_TIMEZONE({n.this.sql(D)}, 'UTC'))"
 
 
+def _days(n: exp.Expr) -> str | None:
+    found = c.days(n)
+    if found is None:
+        return None
+    start, end = (f"CAST({value.sql(D)} AS DATE)" for value in (found.start, found.end))
+    # SEQUENCE refuses an end before its start.
+    return f"IF({end} < {start}, ARRAY[], SEQUENCE({start}, {end}, INTERVAL '{found.step}' DAY))"
+
+
 RULES: c.Rules = {
+    exp.Format: lambda n: c.printed(n, D, "VARCHAR"),
+    exp.GenerateDateArray: _days,
+    exp.Timestamp: lambda n: c.as_timestamp(n, D),
     exp.ArrayToString: lambda n: c.replaced(n, D),
     exp.ParseTime: _parse_time,
     exp.TimeAdd: lambda n: f"DATE_ADD('{c.unit(n)}', {c.amount(n, D)}, {n.this.sql(D)})" if c.unit(n) in c.CLOCK_UNITS else None,

@@ -136,6 +136,8 @@ _HAS_QUALIFY = frozenset({"bigquery", "clickhouse", "databricks", "duckdb", "red
 _STAR_EXCEPT = {"clickhouse": "except", "duckdb": "exclude", "snowflake": "exclude"}
 _ORDER = "order by"
 _QUALIFY = "qualify"
+NOT_NULLABLE = "Without a row there, ClickHouse gives 0 or '' for a column that isn't Nullable, this target gives NULL."
+_THE_FIRST = re.compile(r"\s*\)\s*\[\s*(?:safe_)?offset\s*\(\s*0\s*\)\s*\]", re.IGNORECASE)
 #: 867.285 rounds to 867.29 as a NUMERIC and to 867.28 as a FLOAT64, which holds a little less.
 HALFWAY = (
     "BigQuery divides a NUMERIC exactly and a FLOAT64 approximately, this target not always the same way: "
@@ -506,24 +508,34 @@ class SqlRewriter(Rule):
                 result = self._check_expression(fragment, name, rendering, windowed, text[start:end], types)
                 verdicts = self._verdicts(fragment, windowed) if result else None
                 if self.source == "bigquery" and name.upper() == "ROUND" and _rounds_a_division(text[start:end]):
-                    result, verdicts = self._with_a_tie(fragment, result, self._verdicts(fragment, windowed))
+                    result, verdicts = self._to_check(name, fragment, result, self._verdicts(fragment, windowed), HALFWAY)
+                elif self.source == "clickhouse" and name.lower() in ("lag", "lead"):
+                    seen = {t: v for t in self.targets if (v := self._evidence(t, f"{name.capitalize()} over"))}
+                    result, verdicts = self._to_check(name, fragment, result, seen, NOT_NULLABLE)
                 _register(start, end, result, verdicts)
             if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
                 kinds[rendering.last_placeholder] = kind
         return sorted(found, key=lambda f: (f.start, f.end))
 
-    def _with_a_tie(
-        self, fragment: str, result: _Result | None, verdicts: dict[str, Verdict]
+    def _to_check(
+        self, name: str, fragment: str, result: _Result | None, verdicts: dict[str, Verdict], caveat: str
     ) -> tuple[_Result | None, dict[str, Verdict] | None]:
-        """`round(a / b, 2)`: what was executed is right, but a value halfway depends on the types."""
+        """What was executed is right, but `caveat` says what depends on the types: `round(a / b, 2)`."""
         if result and result[4] is None:  # by hand already
             return result, verdicts
-        verdicts = {t: replace(v, caveat=f"{v.caveat} {HALFWAY}".strip()) for t, v in verdicts.items()}
+        verdicts = {t: replace(v, caveat=f"{v.caveat} {caveat}".strip()) for t, v in verdicts.items()}
         if not verdicts:
             return result, None
         confidence = _weakest(v.confidence for v in verdicts.values())
         # The report lists every target, even those that keep the text as it is.
-        kind, advice, support, tier, piece, _ = result or ("ROUND(...)", "", SUPPORT_HARDCODED, confidence, Piece(fragment), ())
+        kind, advice, support, tier, piece, _ = result or (
+            f"{name.upper()}(...)",
+            "",
+            SUPPORT_HARDCODED,
+            confidence,
+            Piece(fragment),
+            (),
+        )
         return (kind, advice, support, tier, piece, tuple(verdicts)), verdicts
 
     def _check_qualify(
@@ -1169,7 +1181,7 @@ def _fused(spans: list[tuple[int, int, str]], text: str, source: str, targets: l
     lengths, splits = ("array_length", "array_size", "cardinality", "len", "length"), ("split", "str_split", "string_split")
     inner |= {(a, b) for a in lengths for b in splits}
     if source == "bigquery":
-        inner |= {("to_hex", "cast"), ("to_base64", "cast")}
+        inner |= {("to_hex", "cast"), ("to_base64", "cast"), ("unnest", "generate_date_array")}
     names = {(start, end): name.lower() for start, end, name in spans}
     fused = set()
     for (start, end), name in names.items():
@@ -1178,6 +1190,8 @@ def _fused(spans: list[tuple[int, int, str]], text: str, source: str, targets: l
             item = name == "element_at" and inner_name == "split" and after.lstrip().startswith(",")
             whole = (name, inner_name) in inner and after.strip() == ")"
             if source == "bigquery" and start < inner_start and inner_end < end:
+                # `array_reverse(split(a, ','))[offset(0)]`: the last item.
+                item = item or ((name, inner_name) == ("array_reverse", "split") and bool(_THE_FIRST.fullmatch(after)))
                 # The two separators are written there: `replace` does it.
                 item = item or (
                     (name, inner_name) == ("array_to_string", "split")

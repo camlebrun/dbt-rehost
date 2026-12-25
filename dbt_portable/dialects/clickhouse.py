@@ -60,6 +60,9 @@ def _split(n: exp.Expr) -> str:
 
 
 def _bracket(n: exp.Expr) -> str | None:
+    if found := c.last_item(n):
+        text = found[0].sql(D)
+        return f"if(isNull({text}), NULL, arrayElement(splitByString({found[1].sql(D)}, assumeNotNull({text})), -1))"
     if quantile := c.quantile(n):
         # The same rank as BigQuery. `quantileExactLow(0.25)` takes the second of 4 values, not the first.
         return f"quantileExactWeighted({quantile[1]})({quantile[0].sql(D)}, 1)"
@@ -78,6 +81,8 @@ def _array_length(n: exp.Expr) -> str | None:
 
 
 def _string_agg(n: exp.Expr) -> str | None:
+    if found := c.distinct_texts(n, D):
+        return f"if(count({found[0]}) = 0, NULL, arrayStringConcat(arraySort(groupUniqArray({found[0]})), {found[1]}))"
     parts = c.text_list(n, D)
     if parts is None:
         return None
@@ -261,7 +266,31 @@ def _time_diff(n: exp.Expr) -> str | None:
     return f"(({end}) - ({start}))"
 
 
+def _days(n: exp.Expr) -> str | None:
+    found = c.days(n)
+    if found is None:
+        return None
+    start, end = (f"toDate32({value.sql(D)})" for value in (found.start, found.end))
+    count = f"toUInt32(greatest(intDiv(ifNull(dateDiff('day', {start}, {end}), -{found.step}), {found.step}) + 1, 0))"
+    return f"arrayMap(i -> addDays(assumeNotNull({start}), i * {found.step}), range({count}))"
+
+
+def _neighbour(function: str) -> c.Rule:
+    """Without a row there, a column that isn't Nullable gives 0 or an empty text."""
+
+    def _rule(n: exp.Expr) -> str:
+        rest = [n.args[name].sql(D) for name in ("offset", "default") if n.args.get(name) is not None]
+        return f"{function}({', '.join([f'toNullable({n.this.sql(D)})', *rest])})"
+
+    return _rule
+
+
 RULES: c.Rules = {
+    exp.Format: lambda n: c.printed(n, D, "Nullable(String)"),
+    exp.GenerateDateArray: _days,
+    exp.Lag: _neighbour("lag"),
+    exp.Lead: _neighbour("lead"),
+    exp.Timestamp: lambda n: c.as_timestamp(n, D),
     exp.ArrayAgg: _ordered_array,
     exp.ArrayToString: lambda n: c.replaced(n, D),
     exp.Cast: lambda n: (

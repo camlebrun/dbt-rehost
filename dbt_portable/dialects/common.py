@@ -17,6 +17,84 @@ DATE_UNITS = {"DAY", "WEEK", "MONTH", "QUARTER", "YEAR"}
 SECONDS = {"SECOND": 1, "MINUTE": 60, "HOUR": 3_600, "DAY": 86_400}
 
 
+class Days(NamedTuple):
+    start: exp.Expr
+    end: exp.Expr
+    step: int
+
+
+def days(node: exp.Expr) -> Days | None:
+    """`GENERATE_DATE_ARRAY(start, end)`, by a number of days or weeks. Not by month: after January 31 and February 29,
+    the engines don't agree on March."""
+    if not isinstance(node, exp.GenerateDateArray):
+        return None
+    step = node.args.get("step")
+    size = {"DAY": 1, "WEEK": 7}.get((step.text("unit") if isinstance(step, exp.Interval) else "").upper())
+    count = step.this if isinstance(step, exp.Interval) else None
+    if size is None or not isinstance(count, exp.Literal) or not count.name.isdigit() or count.name == "0":
+        return None
+    return Days(node.args["start"], node.args["end"], size * int(count.name))
+
+
+def first_of_all(node: exp.Expr, dialect: str) -> tuple[str, str] | None:
+    """`ARRAY_AGG(x ORDER BY a DESC, b LIMIT 1)[OFFSET(0)]`, NULLs included -> (x, what follows ORDER BY)"""
+    if not isinstance(node.this, exp.ArrayAgg) or node.args.get("offset") != 0:
+        return None
+    order = node.this.this
+    if [e.name for e in node.expressions] != ["0"] or not isinstance(order, exp.Limit) or order.expression.name != "1":
+        return None
+    order = order.this
+    if not isinstance(order, exp.Order) or isinstance(order.this, (exp.Distinct, exp.IgnoreNulls)):
+        return None
+    terms = []
+    for key in order.expressions:
+        first = key.args.get("nulls_first")
+        terms.append(f"{key.this.sql(dialect)}{' DESC' if key.args.get('desc') else ''} NULLS {'FIRST' if first else 'LAST'}")
+    return order.this.sql(dialect), ", ".join(terms)
+
+
+def last_item(node: exp.Expr) -> tuple[exp.Expr, exp.Expr] | None:
+    """`ARRAY_REVERSE(SPLIT(text, sep))[OFFSET(0)]` -> (text, sep)"""
+    split = node.this.this if isinstance(node.this, exp.ArrayReverse) else None
+    if not isinstance(split, exp.Split) or node.args.get("offset") != 0 or [e.name for e in node.expressions] != ["0"]:
+        return None
+    return (split.this, split.expression) if isinstance(split.expression, exp.Literal) and split.expression.name else None
+
+
+def printed(node: exp.Expr, dialect: str, text: str) -> str | None:
+    """`FORMAT('%d-%s', a, b)`, whose arguments are an integer and a text: pieces put together. NULL if one of them is."""
+    template, *values = [node.this, *node.expressions]
+    if not isinstance(template, exp.Literal) or not re.fullmatch(r"(?:[^%\\]|%[ds])*", template.name):
+        return None
+    pieces = re.findall(r"%[ds]|[^%]+", template.name)
+    if sum(piece[0] == "%" for piece in pieces) != len(values) or len(pieces) < 2:
+        return None
+    left = iter(values)
+    written = []
+    for piece in pieces:
+        value = f"CAST({next(left).sql(dialect)} AS {text})" if piece[0] == "%" else None
+        written.append(value or exp.Literal.string(piece).sql(dialect))
+    return f"({' || '.join(written)})"  # CONCAT leaves a NULL out on Postgres and DuckDB
+
+
+def distinct_texts(node: exp.Expr, dialect: str) -> tuple[str, str] | None:
+    """`STRING_AGG(DISTINCT x, sep ORDER BY x)` -> (x, sep), in ascending order."""
+    order, separator = node.this, node.args.get("separator")
+    if not isinstance(order, exp.Order) or not isinstance(order.this, exp.Distinct) or len(order.this.expressions) != 1:
+        return None
+    value = order.this.expressions[0]
+    if len(order.expressions) != 1 or order.expressions[0].this != value or order.expressions[0].args.get("desc"):
+        return None
+    return value.sql(dialect), separator.sql(dialect) if separator is not None else "','"
+
+
+def as_timestamp(node: exp.Expr, dialect: str) -> str | None:
+    """`TIMESTAMP(x)`, without a zone: a type without time zone, holding UTC, as everywhere here."""
+    if node.args.get("zone") or node.expression:
+        return None
+    return exp.cast(node.this.copy(), exp.DataType.Type.TIMESTAMP).sql(dialect)
+
+
 def unit(node: exp.Expr) -> str | None:
     """`DAY`, `MONTH`..., or `MONDAY`/`SUNDAY` for a week starting that day."""
     value = node.args.get("unit")

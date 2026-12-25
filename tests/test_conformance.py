@@ -25,6 +25,8 @@ QUERIES = run.statements()
 #: What a human has to do, for each target. A change here is a decision, not an accident.
 BY_HAND = {
     "clickhouse": {
+        "array_agg(s order by n desc, id limit 1)[offset(0)]",
+        "cume_dist() over (order by g)",
         "(select max(v) from unnest(split(p, ',')) as v)",
         "cast(t as time)",
         "json_extract(j, '$.a')",
@@ -59,6 +61,7 @@ BY_HAND = {
         "to_json_string(parse_json(j))",
     },
     "snowflake": {
+        "array_agg(s order by n desc, id limit 1)[offset(0)]",
         "(select max(v) from unnest(split(p, ',')) as v)",
         "array_agg(s ignore nulls order by id)",
         "cast(n as bignumeric)",
