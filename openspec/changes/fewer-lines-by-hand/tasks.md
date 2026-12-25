@@ -1,0 +1,6 @@
+- [x] 1.1 The cases, executed on BigQuery and the five engines
+- [x] 1.2 Red: a share of a total, an integer on Postgres, `lag` on ClickHouse
+- [x] 1.3 Red: calendars, `format`, distinct texts, the last item, the first row
+- [x] 1.3b Red: `partition_by` on DuckDB
+- [x] 1.4 `examples/retail` on the five engines
+- [x] 1.5 The 20 pairs, `examples/fuel`, the README and `docs/verification.md`
