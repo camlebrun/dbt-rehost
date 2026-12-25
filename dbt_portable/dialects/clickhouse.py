@@ -6,6 +6,7 @@ from __future__ import annotations
 from sqlglot import exp
 
 from dbt_portable.dialects import common as c
+from dbt_portable.sql_detector import wider_dates
 
 D = "clickhouse"
 # %M is the month's name there, and %S isn't known by every version.
@@ -31,7 +32,26 @@ def _week(date: str, start: str) -> str:
 
 def _date_trunc(n: exp.Expr) -> str | None:
     unit = c.unit(n)
-    return _week(n.this.sql(D), unit) if unit in ("MONDAY", "SUNDAY") else None
+    return _week(n.this.sql(D), unit) if unit in ("MONDAY", "SUNDAY") else _first_day(n.this.sql(D), unit)
+
+
+def _first_day(date: str, unit: str | None) -> str | None:
+    """dateTrunc gives a Date, which starts in 1970."""
+    month = {"MONTH": f"toMonth({date})", "QUARTER": f"toQuarter({date}) * 3 - 2", "YEAR": "1"}.get(unit or "")
+    return f"makeDate32(toYear({date}), {month}, 1)" if month else None
+
+
+def _last_day(n: exp.Expr) -> str | None:
+    if (c.unit(n) or "MONTH") != "MONTH":
+        return None
+    return f"addDays(addMonths({_first_day(n.this.sql(D), 'MONTH')}, 1), -1)"
+
+
+def _date(n: exp.Expr) -> str | None:
+    zone = n.args.get("zone")
+    if n.expressions or not n.this or (zone is not None and not isinstance(zone, exp.Literal)):
+        return None
+    return f"toDate32({n.this.sql(D)}{', ' + zone.sql(D) if zone is not None else ''})"
 
 
 def _date_diff(n: exp.Expr) -> str | None:
@@ -51,7 +71,7 @@ def _timestamp_trunc(n: exp.Expr) -> str | None:
     unit = c.unit(n)
     if unit not in {"MONTH", "QUARTER", "YEAR"} or n.args.get("zone"):
         return None
-    return f"toDateTime64(dateTrunc('{unit}', {n.this.sql(D)}), 6, 'UTC')"  # a Date otherwise
+    return f"toDateTime64({_first_day(n.this.sql(D), unit)}, 6, 'UTC')"
 
 
 def _split(n: exp.Expr) -> str:
@@ -131,7 +151,8 @@ def _parse(function: str) -> c.Rule:
             text = text.replace(ours, theirs.replace("%", "\0"))
         if "%" in text:
             return None  # a directive that wasn't checked
-        parsed = f"parseDateTime({n.this.sql(D)}, '{text}', 'UTC')".replace("\0", "%")
+        # parseDateTime refuses a year before 1970.
+        parsed = f"parseDateTime64({n.this.sql(D)}, '{text}', 'UTC')".replace("\0", "%")
         return f"{function}({parsed})" if function else parsed
 
     return _rule
@@ -141,6 +162,8 @@ def _safe_cast(n: exp.Expr) -> str | None:
     kind = n.args["to"].this.name
     if kind == "DECIMAL" and not n.args["to"].expressions:
         return f"toDecimal128OrNull(trim(toString({n.this.sql(D)})), 6)"
+    if kind in ("DATETIME", "TIMESTAMP", "TIMESTAMPTZ"):  # an empty text gives 1970-01-01 otherwise
+        return f"toDateTime64OrNull(nullIf(toString({n.this.sql(D)}), ''), 6, 'UTC')"
     function = {"BIGINT": "toInt64OrNull", "DOUBLE": "toFloat64OrNull"}.get(kind)
     return f"{function}(trim(toString({n.this.sql(D)})))" if function else None
 
@@ -186,6 +209,8 @@ def _datetime_trunc(n: exp.Expr) -> str | None:
     unit = c.unit(n)
     if unit not in {*c.SECONDS, *c.DATE_UNITS} - {"WEEK"}:
         return None
+    if first := _first_day(n.this.sql(D), unit):
+        return f"toDateTime64({first}, 6, 'UTC')"
     return f"toDateTime64(dateTrunc('{unit}', {n.this.sql(D)}), 6, 'UTC')"  # a Date otherwise
 
 
@@ -286,11 +311,13 @@ def _neighbour(function: str) -> c.Rule:
 
 
 RULES: c.Rules = {
+    exp.Date: _date,
+    exp.LastDay: _last_day,
     exp.Format: lambda n: c.printed(n, D, "Nullable(String)"),
     exp.GenerateDateArray: _days,
     exp.Lag: _neighbour("lag"),
     exp.Lead: _neighbour("lead"),
-    exp.Timestamp: lambda n: c.as_timestamp(n, D),
+    exp.Timestamp: lambda n: wider_dates(text) if (text := c.as_timestamp(n, D)) else None,
     exp.ArrayAgg: _ordered_array,
     exp.ArrayToString: lambda n: c.replaced(n, D),
     exp.Cast: lambda n: (
@@ -355,13 +382,14 @@ RULES: c.Rules = {
         if n.args.get("position") or n.args.get("occurrence")
         else f"positionUTF8({n.this.sql(D)}, {n.args['substr'].sql(D)})"
     ),
-    exp.StrToDate: _parse("toDate"),
+    exp.StrToDate: _parse("toDate32"),
     exp.StrToTime: _parse(""),
     exp.Substring: _substring,
     exp.TimestampDiff: _timestamp_diff,
     exp.TimestampTrunc: _timestamp_trunc,
     exp.TryCast: _safe_cast,
     exp.UnixMillis: lambda n: f"toUnixTimestamp64Milli(toDateTime64({n.this.sql(D)}, 3, 'UTC'))",
-    exp.UnixSeconds: lambda n: f"toInt64(toUnixTimestamp({n.this.sql(D)}))",
+    # toUnixTimestamp refuses a time before 1970.
+    exp.UnixSeconds: lambda n: f"toInt64(floor(toUnixTimestamp64Milli(toDateTime64({n.this.sql(D)}, 3, 'UTC')) / 1000))",
     exp.Upper: _call("upperUTF8"),
 }

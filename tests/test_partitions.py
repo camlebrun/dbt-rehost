@@ -47,3 +47,10 @@ def test_only_where_it_is_refused():
 def test_a_yml_file_is_reported(yml):
     _, (rule,) = build_partition_rules(["duckdb"], coexist=False)
     assert len(rule.find(yml)) == 1 and rule.fix(yml) == yml
+
+
+def test_insert_overwrite_keeps_its_partitions_on_clickhouse():
+    text = f"{{{{ config(incremental_strategy='insert_overwrite', {DICT}) }}}}"
+    rule = PartitionRule(["clickhouse"], coexist=False)
+    assert rule.fix(text) == text and "manual" in rule.find(text)[0].support
+    assert "partition_by" not in PartitionRule(["duckdb"], coexist=False).fix(text)

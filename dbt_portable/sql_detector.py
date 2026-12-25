@@ -474,7 +474,8 @@ def generate(node: exp.Expr, dialect: str) -> str | None:
     if dialect in _LETTERS_ARE_PATTERNS and any(_has_text(n) for n in node.find_all(*_WITH_A_FORMAT)):
         node = node.copy().transform(_quote_the_text)
     try:
-        return node.sql(dialect, unsupported_level=ErrorLevel.RAISE)
+        written = node.sql(dialect, unsupported_level=ErrorLevel.RAISE)
+        return wider_dates(written) if dialect == "clickhouse" else written
     except (SqlglotError, AttributeError, TypeError):  # sqlglot fails on `datetime(a)` for DuckDB
         return None
     finally:
@@ -512,6 +513,12 @@ def _is_null(node: exp.Expr) -> exp.Expr:
         return node
     null = exp.Is(this=node.expressions[0], expression=exp.Null())
     return null if name == "ISNULL" else exp.Not(this=null)
+
+
+def wider_dates(sql: str) -> str:
+    """`Date` and `DateTime` start in 1970 on ClickHouse: `cast('1967-03-15' as Date)` gives 1970-01-01, without an error."""
+    sql = re.sub(r"\bNullable\(DATE\)", "Nullable(Date32)", sql, flags=re.IGNORECASE)
+    return re.sub(r"\bNullable\(DateTime(?:64)?\)", "Nullable(DateTime64(6, 'UTC'))", sql, flags=re.IGNORECASE)
 
 
 def _count_case(node: exp.Expr) -> exp.Expr:

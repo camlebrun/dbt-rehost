@@ -142,15 +142,14 @@
    },
    "Cast DATE": {
     "cases": {
-     "cast(t as date)": "CAST(t AS Nullable(DATE))"
+     "cast(t as date)": "CAST(t AS Nullable(Date32))"
     },
-    "caveat": "A date before 1970 is out of range for this target's DATE.",
     "step": "sqlglot"
    },
    "Cast DATETIME": {
     "cases": {
-     "cast(moment as datetime)": "CAST(moment AS Nullable(DateTime))",
-     "cast(t as datetime)": "CAST(t AS Nullable(DateTime))"
+     "cast(moment as datetime)": "CAST(moment AS Nullable(DateTime64(6, 'UTC')))",
+     "cast(t as datetime)": "CAST(t AS Nullable(DateTime64(6, 'UTC')))"
     },
     "step": "sqlglot"
    },
@@ -212,7 +211,7 @@
    },
    "Cast TIMESTAMP": {
     "cases": {
-     "cast(d as timestamp)": "CAST(d AS Nullable(DateTime))"
+     "cast(d as timestamp)": "CAST(d AS Nullable(DateTime64(6, 'UTC')))"
     },
     "step": "sqlglot"
    },
@@ -312,15 +311,16 @@
    },
    "Date": {
     "cases": {
-     "date(t)": "date(t)"
+     "date(t)": "toDate32(t)"
     },
-    "step": "unchanged"
+    "portable": false,
+    "step": "native"
    },
    "Date zone": {
     "cases": {
-     "date(t, 'Europe/Paris')": "date(t, 'Europe/Paris')"
+     "date(t, 'Europe/Paris')": "toDate32(t, 'Europe/Paris')"
     },
-    "step": "unchanged"
+    "step": "native"
    },
    "DateAdd DAY computed": {
     "cases": {
@@ -427,15 +427,15 @@
    },
    "DateTrunc MONTH": {
     "cases": {
-     "date_trunc(d, month)": "dateTrunc('MONTH', d)"
+     "date_trunc(d, month)": "makeDate32(toYear(d), toMonth(d), 1)"
     },
-    "step": "sqlglot"
+    "step": "native"
    },
    "DateTrunc QUARTER": {
     "cases": {
-     "date_trunc(d, quarter)": "dateTrunc('QUARTER', d)"
+     "date_trunc(d, quarter)": "makeDate32(toYear(d), toQuarter(d) * 3 - 2, 1)"
     },
-    "step": "sqlglot"
+    "step": "native"
    },
    "DateTrunc WEEK(MONDAY)": {
     "cases": {
@@ -452,9 +452,9 @@
    },
    "DateTrunc YEAR": {
     "cases": {
-     "date_trunc(d, year)": "dateTrunc('YEAR', d)"
+     "date_trunc(d, year)": "makeDate32(toYear(d), 1, 1)"
     },
-    "step": "sqlglot"
+    "step": "native"
    },
    "Datetime expression": {
     "cases": {
@@ -464,37 +464,37 @@
    },
    "DatetimeAdd DAY expression": {
     "cases": {
-     "datetime_add(cast(t as datetime), interval 1 day)": "(CAST(t AS Nullable(DateTime)) + toIntervalDay(1))"
+     "datetime_add(cast(t as datetime), interval 1 day)": "(CAST(t AS Nullable(DateTime64(6, 'UTC'))) + toIntervalDay(1))"
     },
     "step": "native"
    },
    "DatetimeDiff DAY date_part_boundary expression": {
     "cases": {
-     "datetime_diff(cast(t as datetime), cast(u as datetime), day)": "datediff(\n        day,\n        CAST(u AS Nullable(DateTime)),\n        CAST(t AS Nullable(DateTime))\n        )"
+     "datetime_diff(cast(t as datetime), cast(u as datetime), day)": "datediff(\n        day,\n        CAST(u AS Nullable(DateTime64(6, 'UTC'))),\n        CAST(t AS Nullable(DateTime64(6, 'UTC')))\n        )"
     },
     "step": "macro"
    },
    "DatetimeDiff HOUR date_part_boundary expression": {
     "cases": {
-     "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": "datediff(\n        hour,\n        CAST(u AS Nullable(DateTime)),\n        CAST(t AS Nullable(DateTime))\n        )"
+     "datetime_diff(cast(t as datetime), cast(u as datetime), hour)": "datediff(\n        hour,\n        CAST(u AS Nullable(DateTime64(6, 'UTC'))),\n        CAST(t AS Nullable(DateTime64(6, 'UTC')))\n        )"
     },
     "step": "macro"
    },
    "DatetimeSub MINUTE expression": {
     "cases": {
-     "datetime_sub(cast(t as datetime), interval 90 minute)": "(CAST(t AS Nullable(DateTime)) + toIntervalMinute(-90))"
+     "datetime_sub(cast(t as datetime), interval 90 minute)": "(CAST(t AS Nullable(DateTime64(6, 'UTC'))) + toIntervalMinute(-90))"
     },
     "step": "native"
    },
    "DatetimeTrunc HOUR": {
     "cases": {
-     "datetime_trunc(cast(t as datetime), hour)": "toDateTime64(dateTrunc('HOUR', CAST(t AS Nullable(DateTime))), 6, 'UTC')"
+     "datetime_trunc(cast(t as datetime), hour)": "toDateTime64(dateTrunc('HOUR', CAST(t AS Nullable(DateTime64(6, 'UTC')))), 6, 'UTC')"
     },
     "step": "native"
    },
    "DatetimeTrunc MONTH": {
     "cases": {
-     "datetime_trunc(cast(t as datetime), month)": "toDateTime64(dateTrunc('MONTH', CAST(t AS Nullable(DateTime))), 6, 'UTC')"
+     "datetime_trunc(cast(t as datetime), month)": "toDateTime64(makeDate32(toYear(CAST(t AS Nullable(DateTime64(6, 'UTC')))), toMonth(CAST(t AS Nullable(DateTime64(6, 'UTC')))), 1), 6, 'UTC')"
     },
     "step": "native"
    },
@@ -986,15 +986,16 @@
    },
    "LastDay": {
     "cases": {
-     "last_day(d)": "last_day(d)"
+     "last_day(d)": "addDays(addMonths(makeDate32(toYear(d), toMonth(d), 1), 1), -1)"
     },
-    "step": "unchanged"
+    "portable": false,
+    "step": "native"
    },
    "LastDay MONTH": {
     "cases": {
-     "last_day(d, month)": "LAST_DAY(d)"
+     "last_day(d, month)": "addDays(addMonths(makeDate32(toYear(d), toMonth(d), 1), 1), -1)"
     },
-    "step": "sqlglot"
+    "step": "native"
    },
    "LastValue over": {
     "cases": {
@@ -1380,31 +1381,33 @@
    },
    "StrToDate default_year %Y%d%m": {
     "cases": {
-     "parse_date('%Y%m%d', ymd)": "toDate(parseDateTime(ymd, '%Y%m%d', 'UTC'))"
+     "parse_date('%Y%m%d', concat('1964', substr(ymd, 5)))": "toDate32(parseDateTime64(concat('1964', substringUTF8(ymd, 5)), '%Y%m%d', 'UTC'))",
+     "parse_date('%Y%m%d', ymd)": "toDate32(parseDateTime64(ymd, '%Y%m%d', 'UTC'))"
     },
     "step": "native"
    },
    "StrToDate default_year %Y%d%m text": {
     "cases": {
-     "parse_date('Day %Y%m%d', concat('Day ', ymd))": "toDate(parseDateTime(concat('Day ', ymd), 'Day %Y%m%d', 'UTC'))"
+     "parse_date('Day %Y%m%d', concat('Day ', ymd))": "toDate32(parseDateTime64(concat('Day ', ymd), 'Day %Y%m%d', 'UTC'))"
     },
     "step": "native"
    },
    "StrToTime default_year %H%M%S%Y%d%m": {
     "cases": {
-     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": "parseDateTime(moment, '%Y-%m-%d %H:%i:%s', 'UTC')"
+     "parse_timestamp('%Y-%m-%d %H:%M:%S', moment)": "parseDateTime64(moment, '%Y-%m-%d %H:%i:%s', 'UTC')"
     },
     "step": "native"
    },
    "StrToTime default_year %H%M%S%Y%d%m text": {
     "cases": {
-     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))": "parseDateTime(concat(replace(moment, ' ', 'T'), 'Z'), '%Y-%m-%dT%H:%i:%sZ', 'UTC')"
+     "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))": "parseDateTime64(concat(replace(moment, ' ', 'T'), 'Z'), '%Y-%m-%dT%H:%i:%sZ', 'UTC')"
     },
     "step": "native"
    },
    "StrToTime default_year %Y%d%m": {
     "cases": {
-     "parse_timestamp('%Y%m%d', ymd)": "parseDateTime(ymd, '%Y%m%d', 'UTC')"
+     "parse_timestamp('%Y%m%d', concat('1964', substr(ymd, 5)))": "parseDateTime64(concat('1964', substringUTF8(ymd, 5)), '%Y%m%d', 'UTC')",
+     "parse_timestamp('%Y%m%d', ymd)": "parseDateTime64(ymd, '%Y%m%d', 'UTC')"
     },
     "step": "native"
    },
@@ -1472,19 +1475,19 @@
    },
    "TimeToStr %A": {
     "cases": {
-     "format_date('%A', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%W')"
+     "format_date('%A', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%W')"
     },
     "step": "macro"
    },
    "TimeToStr %B": {
     "cases": {
-     "format_date('%B', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%M')"
+     "format_date('%B', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%M')"
     },
     "step": "macro"
    },
    "TimeToStr %B%Y": {
     "cases": {
-     "format_date('%B %Y', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%M %Y')"
+     "format_date('%B %Y', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%M %Y')"
     },
     "step": "macro"
    },
@@ -1520,7 +1523,7 @@
    },
    "TimeToStr %H%M%Y%d%m": {
     "cases": {
-     "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": "formatDateTime(CAST(CAST(t AS Nullable(DateTime)) AS Nullable(DateTime)), '%Y-%m-%d %H:%i')"
+     "format_datetime('%Y-%m-%d %H:%M', cast(t as datetime))": "formatDateTime(CAST(CAST(t AS Nullable(DateTime64(6, 'UTC'))) AS Nullable(DateTime64(6, 'UTC'))), '%Y-%m-%d %H:%i')"
     },
     "step": "macro"
    },
@@ -1532,62 +1535,62 @@
    },
    "TimeToStr %Y": {
     "cases": {
-     "format_date('%Y', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y')"
+     "format_date('%Y', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%Y')"
     },
     "step": "macro"
    },
    "TimeToStr %Y%b": {
     "cases": {
-     "format_date('%b %Y', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%b %Y')"
+     "format_date('%b %Y', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%b %Y')"
     },
     "step": "macro"
    },
    "TimeToStr %Y%d%m": {
     "cases": {
-     "format_date('%F', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y-%m-%d')",
-     "format_date('%Y%m%d', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y%m%d')"
+     "format_date('%F', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%Y-%m-%d')",
+     "format_date('%Y%m%d', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%Y%m%d')"
     },
     "step": "macro"
    },
    "TimeToStr %Y%m": {
     "cases": {
-     "format_date('%Y-%m', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%Y-%m')"
+     "format_date('%Y-%m', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%Y-%m')"
     },
     "step": "macro"
    },
    "TimeToStr %a": {
     "cases": {
-     "format_date('%a', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%a')"
+     "format_date('%a', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%a')"
     },
     "step": "macro"
    },
    "TimeToStr %b%d": {
     "cases": {
-     "format_date('%b %d', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%b %d')"
+     "format_date('%b %d', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%b %d')"
     },
     "step": "macro"
    },
    "TimeToStr %d text": {
     "cases": {
-     "format_date('Day %d', d)": "formatDateTime(CAST(d AS Nullable(DATE)), 'Day %d')"
+     "format_date('Day %d', d)": "formatDateTime(CAST(d AS Nullable(Date32)), 'Day %d')"
     },
     "step": "macro"
    },
    "TimeToStr %d%m": {
     "cases": {
-     "format_date('%d/%m', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%d/%m')"
+     "format_date('%d/%m', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%d/%m')"
     },
     "step": "macro"
    },
    "TimeToStr %j": {
     "cases": {
-     "format_date('%j', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%j')"
+     "format_date('%j', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%j')"
     },
     "step": "macro"
    },
    "TimeToStr %m": {
     "cases": {
-     "format_date('%m', d)": "formatDateTime(CAST(d AS Nullable(DATE)), '%m')"
+     "format_date('%m', d)": "formatDateTime(CAST(d AS Nullable(Date32)), '%m')"
     },
     "step": "macro"
    },
@@ -1690,7 +1693,7 @@
    },
    "TimestampTrunc MONTH": {
     "cases": {
-     "timestamp_trunc(t, month)": "toDateTime64(dateTrunc('MONTH', t), 6, 'UTC')"
+     "timestamp_trunc(t, month)": "toDateTime64(makeDate32(toYear(t), toMonth(t), 1), 6, 'UTC')"
     },
     "step": "native"
    },
@@ -1726,15 +1729,15 @@
    },
    "TryCast safe DATE": {
     "cases": {
-     "safe_cast(q as date)": "CAST(q AS Nullable(DATE))"
+     "safe_cast(q as date)": "CAST(q AS Nullable(Date32))"
     },
     "step": "sqlglot"
    },
    "TryCast safe DATETIME": {
     "cases": {
-     "safe_cast(q as datetime)": "CAST(q AS Nullable(DateTime))"
+     "safe_cast(q as datetime)": "toDateTime64OrNull(nullIf(toString(q), ''), 6, 'UTC')"
     },
-    "step": "sqlglot"
+    "step": "native"
    },
    "TryCast safe FLOAT64": {
     "cases": {
@@ -1775,13 +1778,13 @@
    },
    "TryCast safe TIMESTAMP": {
     "cases": {
-     "safe_cast(q as timestamp)": "CAST(q AS Nullable(DateTime))"
+     "safe_cast(q as timestamp)": "toDateTime64OrNull(nullIf(toString(q), ''), 6, 'UTC')"
     },
-    "step": "sqlglot"
+    "step": "native"
    },
    "TsOrDsToDatetime": {
     "cases": {
-     "datetime(t)": "CAST(t AS Nullable(DateTime))"
+     "datetime(t)": "CAST(t AS Nullable(DateTime64(6, 'UTC')))"
     },
     "step": "macro"
    },
@@ -1819,7 +1822,7 @@
    },
    "UnixSeconds": {
     "cases": {
-     "unix_seconds(t)": "toInt64(toUnixTimestamp(t))"
+     "unix_seconds(t)": "toInt64(floor(toUnixTimestamp64Milli(toDateTime64(t, 3, 'UTC')) / 1000))"
     },
     "step": "native"
    },
@@ -2694,7 +2697,7 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":2} LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(j -> '$.a' AS TEXT[])"
       }
@@ -3099,6 +3102,7 @@
    },
    "StrToDate default_year %Y%d%m": {
     "cases": {
+     "parse_date('%Y%m%d', concat('1964', substr(ymd, 5)))": "CAST(STRPTIME('1970 ' || '1964' || SUBSTRING(ymd, 5), '%Y ' || '%Y%m%d') AS DATE)",
      "parse_date('%Y%m%d', ymd)": "CAST(STRPTIME('1970 ' || ymd, '%Y ' || '%Y%m%d') AS DATE)"
     },
     "step": "macro"
@@ -3123,6 +3127,7 @@
    },
    "StrToTime default_year %Y%d%m": {
     "cases": {
+     "parse_timestamp('%Y%m%d', concat('1964', substr(ymd, 5)))": "STRPTIME('1970 ' || '1964' || SUBSTRING(ymd, 5), '%Y ' || '%Y%m%d')",
      "parse_timestamp('%Y%m%d', ymd)": "STRPTIME('1970 ' || ymd, '%Y ' || '%Y%m%d')"
     },
     "step": "macro"
@@ -4846,6 +4851,7 @@
    },
    "StrToDate default_year %Y%d%m": {
     "cases": {
+     "parse_date('%Y%m%d', concat('1964', substr(ymd, 5)))": "TO_DATE('1964' || SUBSTRING(ymd FROM 5), 'YYYYMMDD')",
      "parse_date('%Y%m%d', ymd)": "TO_DATE(ymd, 'YYYYMMDD')"
     },
     "step": "macro"
@@ -4870,6 +4876,7 @@
    },
    "StrToTime default_year %Y%d%m": {
     "cases": {
+     "parse_timestamp('%Y%m%d', concat('1964', substr(ymd, 5)))": "CAST(TO_TIMESTAMP('1964' || SUBSTRING(ymd FROM 5), 'YYYYMMDD') AS TIMESTAMP)",
      "parse_timestamp('%Y%m%d', ymd)": "CAST(TO_TIMESTAMP(ymd, 'YYYYMMDD') AS TIMESTAMP)"
     },
     "step": "native"
@@ -6515,6 +6522,7 @@
    },
    "StrToDate default_year %Y%d%m": {
     "cases": {
+     "parse_date('%Y%m%d', concat('1964', substr(ymd, 5)))": "DATE(concat('1964', SUBSTRING(ymd, 5)), 'yyyymmDD')",
      "parse_date('%Y%m%d', ymd)": "DATE(ymd, 'yyyymmDD')"
     },
     "step": "sqlglot"
@@ -6523,14 +6531,14 @@
     "failures": {
      "native": {
       "parse_date('Day %Y%m%d', concat('Day ', ymd))": {
-       "got": "error: Invalid Input Error: Could not parse string \"Day 20240630\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240630 ^ Error: Literal does not match, expected \"Day\"",
+       "got": "error: Invalid Input Error: Could not parse string \"Day 20240229\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240229 ^ Error: Literal does not match, expected \"Day\"",
        "ok": false,
        "sql": "TO_DATE(concat('Day ', ymd), '\"Day\" yyyymmDD')"
       }
      },
      "sqlglot": {
       "parse_date('Day %Y%m%d', concat('Day ', ymd))": {
-       "got": "error: Invalid Input Error: Could not parse string \"Day 20240106\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240106 ^ Error: Literal does not match, expected \"Day\"",
+       "got": "error: Invalid Input Error: Could not parse string \"Day 20240107\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240107 ^ Error: Literal does not match, expected \"Day\"",
        "ok": false,
        "sql": "DATE(concat('Day ', ymd), '\"Day\" yyyymmDD')"
       }
@@ -6565,6 +6573,7 @@
    },
    "StrToTime default_year %Y%d%m": {
     "cases": {
+     "parse_timestamp('%Y%m%d', concat('1964', substr(ymd, 5)))": "TO_TIMESTAMP(concat('1964', SUBSTRING(ymd, 5)), 'yyyymmDD')",
      "parse_timestamp('%Y%m%d', ymd)": "TO_TIMESTAMP(ymd, 'yyyymmDD')"
     },
     "step": "macro"
@@ -6922,7 +6931,7 @@
     "failures": {
      "sqlglot": {
       "safe_cast(q as time)": {
-       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"7\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: time field value out of range: \"12\", expected format is ([YYYY-MM-DD ]HH:MM:SS[.MS]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIME)"
       }
@@ -6934,14 +6943,14 @@
     "failures": {
      "macro": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "try_cast(q as timestamp)"
       }
      },
      "sqlglot": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"15\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMPTZ)"
       }
@@ -7132,17 +7141,17 @@
      },
      "unchanged": {
       "approx_quantiles(id, 4)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_185811_00028_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_195155_00028_srcpj)",
        "ok": false,
        "sql": "approx_quantiles(id, 4)[offset(1)]"
       },
       "approx_quantiles(n, 10)[offset(9)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_185811_00030_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_195155_00030_srcpj)",
        "ok": false,
        "sql": "approx_quantiles(n, 10)[offset(9)]"
       },
       "approx_quantiles(n, 2)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_185811_00026_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_195155_00026_srcpj)",
        "ok": false,
        "sql": "approx_quantiles(n, 2)[offset(1)]"
       }
@@ -7184,7 +7193,7 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 26:12: Unknown type: bignumeric\", query_id=20261225_185812_00049_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 26:12: Unknown type: bignumeric\", query_id=20261225_195156_00049_srcpj)",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
@@ -7809,17 +7818,17 @@
      },
      "unchanged": {
       "json_query('{\"a\": 1.50}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_185827_00261_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_195208_00324_srcpj)",
        "ok": false,
        "sql": "json_query('{\"a\": 1.50}', '$.a')"
       },
       "json_query('{\"a\": null}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_185827_00259_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_195208_00322_srcpj)",
        "ok": false,
        "sql": "json_query('{\"a\": null}', '$.a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:27: missing {'lax', 'strict'} at '$'\", query_id=20261225_185827_00256_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:27: missing {'lax', 'strict'} at '$'\", query_id=20261225_195208_00319_srcpj)",
        "ok": false,
        "sql": "json_query(j, '$.a')"
       }
@@ -7840,21 +7849,21 @@
     "failures": {
      "macro": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_185827_00269_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_195208_00332_srcpj)",
        "ok": false,
        "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_185827_00271_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_195208_00334_srcpj)",
        "ok": false,
        "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:27: Function 'parse_json' not registered\", query_id=20261225_185827_00273_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:27: Function 'parse_json' not registered\", query_id=20261225_195209_00336_srcpj)",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -7866,21 +7875,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_185827_00275_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_195209_00338_srcpj)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_185827_00277_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_195209_00340_srcpj)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'json_value_array' not registered\", query_id=20261225_185827_00279_hpubt)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'json_value_array' not registered\", query_id=20261225_195209_00342_srcpj)",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -8271,6 +8280,7 @@
    },
    "StrToDate default_year %Y%d%m": {
     "cases": {
+     "parse_date('%Y%m%d', concat('1964', substr(ymd, 5)))": "CAST(DATE_PARSE('1964' || substr(ymd, 5), '%Y%m%d') AS DATE)",
      "parse_date('%Y%m%d', ymd)": "CAST(DATE_PARSE(ymd, '%Y%m%d') AS DATE)"
     },
     "step": "macro"
@@ -8295,6 +8305,7 @@
    },
    "StrToTime default_year %Y%d%m": {
     "cases": {
+     "parse_timestamp('%Y%m%d', concat('1964', substr(ymd, 5)))": "DATE_PARSE('1964' || substr(ymd, 5), '%Y%m%d')",
      "parse_timestamp('%Y%m%d', ymd)": "DATE_PARSE(ymd, '%Y%m%d')"
     },
     "step": "macro"

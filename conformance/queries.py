@@ -29,6 +29,7 @@ CASES = yaml.safe_load((run.HERE / "queries.yml").read_text(encoding="utf-8"))
 #: What `coexist` is measured on.
 EVERYWHERE = [*CASES["rewritten"], *CASES["everywhere"]]
 EXPECTED = run.HERE / "expected_queries.json"
+ALIASES = run.HERE / "evidence_aliases.json"
 SOURCES = ("bigquery", "clickhouse", "duckdb", "snowflake")
 TARGETS = ("postgres", "trino")
 
@@ -169,6 +170,35 @@ def coexist(wanted: dict[str, dict[str, list]]) -> int:
     return failed
 
 
+def aliases() -> int:
+    """From each source to ClickHouse. BigQuery's rows come from `--bigquery`, and are kept."""
+    stored = json.loads(ALIASES.read_text(encoding="utf-8")) if ALIASES.exists() else {}
+    failed = 0
+    for source in ("bigquery", *(d for d in run.ENGINES if d != "clickhouse")):
+        engine, version = connect("clickhouse")
+        kept = stored.get(source, {}).get("expected", {}) if source == "bigquery" and "--bigquery" not in sys.argv else None
+        if kept is not None and set(kept) != set(CASES["aliases"]):
+            print(f"aliases {source}: rows missing, nothing stored")
+            continue
+        ask = connect(source)[0] if kept is None else None
+        tool, different, wanted = rewriter(source, "clickhouse"), {}, {}
+        for query in CASES["aliases"]:
+            wanted[query] = want = rows(ask, statement(source, query)) if ask else kept[query]  # type: ignore[index]
+            if isinstance(want, str):
+                sys.exit(f"{source} refuses {query}: {want}")
+            written = tool.fix(query)
+            got = rows(engine, statement("clickhouse", written))
+            if not equal(got, want):
+                different[query] = {"sql": written, "got": got, "want": want}
+        failed += len(different)
+        print(f"aliases {source} -> clickhouse: {len(wanted)} queries, {len(different)} different")
+        for query, why in different.items():
+            print(f"   {query}\n      {why['sql']}\n      got  {why['got']}\n      want {why['want']}")
+        stored[source] = {"engine": version, "date": dt.date.today().isoformat(), "expected": wanted, "different": different}
+    ALIASES.write_text(json.dumps(stored, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    return failed
+
+
 def main() -> int:
     sources = [a for a in sys.argv[1:] if not a.startswith("--")] or list(SOURCES)
     wanted = {source: found for source in sources if (found := expected(source)) is not None}
@@ -186,7 +216,7 @@ def main() -> int:
     QUERIES_PATH.write_text(json.dumps(stored, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
     for source in set(sources) - set(wanted):
         print(f"{source}: no expected rows, nothing stored")
-    failed += coexist(wanted)
+    failed += coexist(wanted) + aliases()
     return int(failed > 0)
 
 

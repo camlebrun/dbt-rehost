@@ -77,3 +77,22 @@ def test_a_plain_rounding_says_nothing():
 def test_the_text_stays_out_of_the_format_on_snowflake():
     fixed = tool("snowflake").fix("select format_date('Day %d', d), parse_datetime('%Y-%m-%dT%H:%M:%S', s) from x")
     assert "CONCAT('Day ', TO_CHAR(" in fixed and """'YYYY-MM-DD"T"HH24:MI:SS'""" in fixed
+
+
+@pytest.mark.parametrize(
+    ("sql", "written"),
+    [
+        ("date_trunc(d, month)", "makeDate32(toYear(d), toMonth(d), 1)"),
+        ("last_day(d)", "addDays(addMonths(makeDate32("),
+        ("date(t)", "toDate32(t)"),
+        ("format_date('%Y', d)", "Nullable(Date32)"),
+        ("cast(x as date)", "Nullable(Date32)"),
+        ("cast(x as timestamp)", "Nullable(DateTime64(6, 'UTC'))"),
+    ],
+)
+def test_a_date_before_1970_on_clickhouse(sql, written):
+    """`Date` and `DateTime` start in 1970 there: `cast('1967-03-15' as Date)` gave 1970-01-01."""
+    from dbt_portable.dialects import dialect_sql
+
+    node = parse(sql, "bigquery")
+    assert written in (dialect_sql(node, "clickhouse", False) or generate(node, "clickhouse"))

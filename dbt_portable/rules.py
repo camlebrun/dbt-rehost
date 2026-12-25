@@ -237,6 +237,9 @@ def build_seed_column_type_rules(
         target_types = {
             d: {**types, "float64": exp.DataType.build("double", nullable=False).sql(d)} for d, types in target_types.items()
         }
+    if "clickhouse" in target_types:  # an empty field of the file is NULL on the others, and '' or 0 there
+        nullable = {name: f"Nullable({kind})" for name, kind in target_types["clickhouse"].items()}
+        target_types = {**target_types, "clickhouse": nullable}
     abstract_by_literal: dict[str, str] = {}
     as_source: set[str] = set()  # the author's own words, kept as they are for the source
     for name, source_literal in _exclude_date_timestamp(source_types).items():
