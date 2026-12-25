@@ -246,7 +246,7 @@ A test fails when one of them goes under 95 %. What the promise doesn't cover:
 - Your data. The tool never compares it: run your dbt tests on both sides.
 
 For your own project, `analyze` and `migrate --report` give the share of SQL expressions with nothing to do by hand. To raise it:
-run `types` first, then register a strategy for what comes back often.
+build your models on the source first, so that the types are known, then register a strategy for what comes back often.
 
 [How it is counted, and how it is kept](docs/promise-95.md).
 
@@ -289,26 +289,39 @@ measuring it, is enough for it to be written.
 ### Types of the columns
 
 Many rewrites depend on a type: `date_trunc('month', d)` isn't written the same for a date and a timestamp.
-Ask the source database for them, once, while your models are still built there:
+`migrate`, `coexist`, `diff` and `analyze` ask the source database for them, so do it while your models are still
+built there:
+
+```bash
+dbt-portable migrate --dialect-input postgres --target clickhouse --dry-run
+```
+
+`--dialect-input` is the dialect the project is written in **today** (default: `bigquery`), not the one you go to.
+
+- **What is asked**: the types of the inputs, the CTEs and the result of each model, with queries that return no row. On
+  Snowflake, it may wake a warehouse up. From BigQuery, nothing is asked: its rewrites don't use these types.
+- **When**: only for the models that have no types yet, or that changed since. When all are known, no connection is opened.
+- **What is written**: with `--yes`, `.dbt_portable/types.json`, with names of columns and their types, never data: look
+  at it before you commit it. With `--dry-run`, `diff` and `analyze`, nothing.
+- **Without an answer**: the command goes on, with the same exit code. The screen and the report say which models have no
+  types, and why. It waits 120 seconds, `--types-timeout` changes it.
+- **To stay offline**, in a CI for example: `--no-types`. The file is still used when there is one.
+
+To read the types alone, and to see them:
 
 ```bash
 dbt-portable types --dialect-input duckdb                 # every model
 dbt-portable types --dialect-input duckdb -m fct_orders   # one model, with the type of each column
 ```
 
-`--dialect-input` is the dialect the project is written in **today** (default: `bigquery`), not the one you go to.
-
-It describes the inputs, the CTEs and the result of each model, with queries that return no row, and writes
-`.dbt_portable/types.json`. `analyze` and `migrate` then use it without a connection. The file holds names of
-columns and their types, never data: look at it before you commit it.
-
 A type is **unknown** rather than guessed, and the line is left to you, when:
 
 - a name has two types in the same model, such as a `station_id` read as a text and given back as an integer;
-- the model or one of its macros changed since: run `types` again;
+- the model isn't built in the source, or one of its parents;
+- the model or one of its macros changed since, and `--no-types` was given;
 - the source is Snowflake and the column is a number: the connector doesn't say if it has decimals.
 
-Tried on BigQuery, where it billed 0 byte, DuckDB, Postgres, ClickHouse, Trino and a Snowflake emulator. Without this file,
+Tried on BigQuery, where it billed 0 byte, DuckDB, Postgres, ClickHouse, Trino and a Snowflake emulator. Without these types,
 `target/catalog.json` is used, if `dbt docs generate` wrote one.
 
 What stays with you, even with the types:
