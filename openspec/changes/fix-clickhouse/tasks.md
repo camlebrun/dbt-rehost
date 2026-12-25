@@ -1,0 +1,5 @@
+- [x] 1.1 Red: aliases, names of a join, seeds, partitions, joins on a range
+- [x] 1.2 Red: dates before 1970, on every engine
+- [x] 1.3 A literal date before 1970
+- [x] 1.4 The aliases from BigQuery, the 20 pairs, `examples/fuel`, the suite
+- [x] 1.5 README and `docs/verification.md`
