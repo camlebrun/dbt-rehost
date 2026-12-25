@@ -22,6 +22,11 @@ function listed in `conformance/cases.yml`. A step that returned something else 
 the next one is tried. If none is right, the finding stays manual and the report says what came
 back.
 
+A function that isn't in that list was never executed: it stays manual too, even when the target
+reads the same text. The report says `never executed from bigquery to postgres`, with sqlglot's
+translation when there is one. Only what changes at each run, such as `current_date()`, can't have a
+case, and isn't reported for that.
+
 If a step has no answer for one of the targets, nothing is written for that expression. It is
 reported.
 
@@ -38,6 +43,9 @@ Some SQL compiles unchanged on the target and returns another value. Only execut
 | `timestamp_diff` counts whole hours | Most `DATEDIFF` count the hours crossed |
 | `length` counts characters | ClickHouse counts bytes |
 | `a / b` on integers keeps the decimals | Postgres and Trino drop them |
+| `extract(week from d)` counts from Sunday, and starts at 0 | The others count from Monday |
+| `greatest(a, b)` is NULL as soon as one is | Postgres and ClickHouse ignore the NULL |
+| `substr(s, 0, 2)` starts at the first character | The others start one before it, and give one less |
 | `a = b` in a SELECT is a BOOL | ClickHouse gives 0 or 1 |
 | `unique_key` replaces the rows of an incremental model | Trino appends them again, unless the strategy is `merge` |
 
@@ -71,6 +79,8 @@ Jinja would read as a comment.
 | `safe_cast` to a type that wasn't executed | dbt's macro can become a plain `cast`: it fails on a bad value instead of returning NULL |
 | `to_json_string`, `json_value_array` | The spacing of the text, or the result for a missing key, changes |
 | `* except` to Postgres or Trino | It doesn't exist there: list the columns |
+| "never executed from bigquery to ..." | Nobody saw its value there. Compare it yourself, or add a case to `conformance/cases.yml` |
+| `a in unnest(b)` | BigQuery alone reads it. A list, `unnest([1, 2])`, is rewritten |
 | `QUALIFY` to Postgres or Trino, with `select *`, `distinct`, `order by` or `limit`, a column without a name, or an alias in its window | A subquery could give other rows or one more column. The reason and what to write are in the report |
 | `QUALIFY` with `coexist` | It would need two versions of the whole SELECT. `migrate` writes it |
 | `json_query`, `json_extract` | A JSON `null` comes out as the text `null` instead of NULL, and `1.50` as `1.5` |
