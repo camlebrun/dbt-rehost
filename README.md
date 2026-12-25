@@ -258,21 +258,21 @@ With the [types of the columns](#types-of-the-columns):
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 98.2 / 95.7 | 98.5 / 95.7 | 97.5 / 95.7 | 96.7 / 95.7 |
+| ClickHouse | – | 98.9 / 95.7 | 99.2 / 95.7 | 97.5 / 95.7 | 97.5 / 95.7 |
 | DuckDB | 96.8 / 98.3 | – | 99.6 / 98.3 | 97.5 / 99.1 | 98.2 / 96.7 |
 | Postgres | 97.2 / 95.7 | 98.9 / 97.4 | – | 96.5 / 95.7 | 97.5 / 96.6 |
 | Snowflake | 97.8 / 96.5 | 100.0 / 99.1 | 99.6 / 97.4 | – | 98.5 / 96.5 |
-| Trino | 96.4 / 95.7 | 99.2 / 97.4 | 99.2 / 95.7 | 97.1 / 96.6 | – |
+| Trino | 96.5 / 95.7 | 99.3 / 97.4 | 99.3 / 95.7 | 97.2 / 96.6 | – |
 
 Without them, more is left to you:
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 86.4 / 88.9 | 86.1 / 88.9 | 83.2 / 88.1 | 87.5 / 90.6 |
-| DuckDB | 85.0 / 90.9 | – | 88.8 / 95.0 | 86.7 / 92.6 | 85.3 / 90.1 |
-| Postgres | 74.9 / 88.1 | 88.1 / 91.5 | – | 85.3 / 88.1 | 80.8 / 89.8 |
-| Snowflake | 77.5 / 94.0 | 86.0 / 96.5 | 85.0 / 94.0 | – | 82.1 / 95.7 |
-| Trino | 72.5 / 84.8 | 86.6 / 84.8 | 86.2 / 86.5 | 86.6 / 86.5 | – |
+| ClickHouse | – | 80.9 / 88.9 | 81.2 / 88.9 | 77.3 / 88.1 | 82.6 / 90.6 |
+| DuckDB | 85.1 / 90.9 | – | 88.9 / 95.0 | 86.8 / 92.6 | 85.4 / 90.1 |
+| Postgres | 74.7 / 88.1 | 87.8 / 91.5 | – | 85.1 / 88.1 | 80.6 / 89.8 |
+| Snowflake | 78.0 / 94.0 | 86.1 / 96.5 | 85.1 / 94.0 | – | 82.2 / 95.7 |
+| Trino | 73.4 / 85.7 | 86.7 / 84.8 | 86.3 / 86.5 | 86.7 / 86.5 | – |
 
 `migrate` also writes `QUALIFY` as a subquery for Postgres and Trino, from BigQuery, ClickHouse, DuckDB and Snowflake: 14 whole
 queries give the same rows in each direction. The shapes it can't prove are reported, with the reason.

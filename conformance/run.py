@@ -164,14 +164,20 @@ ENGINES = {
 # -- cases -------------------------------------------------------------------------
 
 
-def table(dialect: str) -> str:
-    """The rows of cases.yml as a CTE, typed for `dialect`."""
+def _sixty_years_before(value: Any) -> str:
+    return re.sub(r"^\d{4}", lambda year: str(int(year[0]) - 60), str(value))
+
+
+def table(dialect: str, old: bool = False) -> str:
+    """The rows of cases.yml as a CTE, typed for `dialect`. `old`: with every date before 1970."""
     types = TYPES[dialect]
     selects = []
     for row in CASES["rows"]:
         cells = []
         for (name, kind), value in zip(CASES["columns"].items(), row, strict=True):
             text = str(value).lower() if kind == "bool" else str(value)
+            if old and kind in ("date", "timestamp"):
+                text = _sixty_years_before(value)
             quoted = text.replace("'", "\\'" if dialect == "bigquery" else "''")
             literal = "null" if value is None else f"'{quoted}'"
             cells.append(f"cast({literal} as {types.get(kind, 'boolean' if kind == 'bool' else kind)}) as {name}")
@@ -238,6 +244,19 @@ def execute(run: Run, sql: str, tries: int = 8) -> list | str:
         return "error: " + " ".join(str(e).split())[:200]
 
 
+_READS_A_DATE = re.compile(r"\b(?:d|d2|t|u)\b")
+
+
+def dated() -> dict[str, str]:
+    """The queries to run again before 1970: some types start there."""
+    cases = [*CASES["scalar"], *CASES["window"]]
+    return {c: q for c, q in statements().items() if c in cases and _READS_A_DATE.search(re.sub("'[^']*'", "", c))}
+
+
+def before_1970() -> dict[str, list]:
+    return json.loads(EXPECTED.read_text(encoding="utf-8"))["before_1970"]
+
+
 def expected(refresh: bool) -> dict[str, list]:
     if EXPECTED.exists() and not refresh:
         return json.loads(EXPECTED.read_text(encoding="utf-8"))["cases"]
@@ -245,10 +264,12 @@ def expected(refresh: bool) -> dict[str, list]:
     queries = statements()
     with ThreadPoolExecutor(8) as pool:
         results = dict(zip(queries, pool.map(lambda q: execute(run, table("bigquery") + q), queries.values()), strict=True))
-    refused = [f"{case}: {result}" for case, result in results.items() if isinstance(result, str)]
+        old = dated()
+        before = dict(zip(old, pool.map(lambda q: execute(run, table("bigquery", old=True) + q), old.values()), strict=True))
+    refused = [f"{case}: {result}" for found in (results, before) for case, result in found.items() if isinstance(result, str)]
     if refused:
         sys.exit(f"BigQuery refuses {len(refused)} cases, nothing stored. The first: {refused[0]}")
-    document = {"engine": engine, "date": dt.date.today().isoformat(), "cases": results}
+    document = {"engine": engine, "date": dt.date.today().isoformat(), "cases": results, "before_1970": before}
     EXPECTED.write_text(json.dumps(document, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     return results
 
@@ -305,7 +326,7 @@ def key_of(case: str) -> str:
 
 def assess(target: str, wanted: dict[str, list]) -> dict:
     run, engine = ENGINES[target]()
-    rows = table(target)
+    rows, old_rows, before = table(target), table(target, old=True), before_1970()
     everything = {c: q for c, q in statements().items() if isinstance(wanted.get(c), list)}
     queries = {c: q for c, q in everything.items() if c not in CASES["caveats"]}
     emulator = target == "snowflake"
@@ -326,6 +347,9 @@ def assess(target: str, wanted: dict[str, list]) -> dict:
             return {"sql": None, "ok": False}
         got = execute(run, rows + sql)
         ok = isinstance(got, list) and len(got) == len(wanted[case]) and all(map(same, got, wanted[case]))
+        if ok and case in before:
+            got = execute(run, old_rows + sql)
+            ok = isinstance(got, list) and all(map(same, got, before[case]))
         shown = sql.removeprefix("select id, ").removeprefix("select g, ").split(" as r from src")[0]
         return {"sql": shown, "ok": ok} if ok else {"sql": shown, "ok": ok, "got": got}
 

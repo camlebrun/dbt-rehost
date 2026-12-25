@@ -3,6 +3,33 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-25: ClickHouse
+
+OpenSpec change: `fix-clickhouse`. A maintainer converted and built `examples/retail` on ClickHouse by hand.
+
+| SQL | BigQuery | It gave, on ClickHouse |
+|---|---|---|
+| `select n + 1 as n, n * 10 as m`, n = 1 | m = 10 | 20: it reads the alias |
+| `cast('1967-03-15' as date)` | 1967-03-15 | 1970-01-01 |
+| `date_trunc`, `format_date`, `last_day` before 1970 | the date | another one, after 2100 |
+| an empty field of a seed | NULL | an empty text |
+
+**On every target**: `` order by `n` `` lost its `nulls first` when the quotes were removed. NULLs could come at the wrong end.
+
+**Why it was missed.** No case had a date before 1970, and no project gave a column the name of an alias. Every case that reads a date
+now runs a second time 60 years before, on every engine.
+
+| Check | Result |
+|---|---|
+| Test suite | 1218 pass, 1 skipped |
+| The cases, `conformance/run.py --bigquery` | 306 cases, and 96 of them again before 1970. BigQuery gave again the 304 values already stored |
+| Aliases, `conformance/queries.py --bigquery` | 10 queries, the same rows on ClickHouse from the 5 sources |
+| The 20 pairs, `conformance/pairs.py` | no wrong value, 95.8 % at worst with the types |
+| `examples/fuel` with `migrate` | same tables on the five engines, 100 % automatic |
+| `examples/retail` on ClickHouse | 13 tables of 19, with the values of BigQuery, once `asof left join` is written by hand in one model |
+
+**Not seen**: the pairs don't run before 1970. What reads the time zone of the server on ClickHouse isn't measured either.
+
 ## 2026-12-25: fewer lines by hand
 
 OpenSpec change: `fewer-lines-by-hand`. `examples/retail` was also converted and built by hand, on Postgres and DuckDB.
@@ -26,8 +53,6 @@ of NULL on ClickHouse, for a column that isn't Nullable. `array_agg` to Snowflak
 | The 20 pairs, `conformance/pairs.py` | no wrong value, 95.8 % at worst with the types |
 | Whole queries, `conformance/queries.py` | the same rows, with `migrate` and with `coexist`. BigQuery wasn't run again |
 | `examples/fuel` with `migrate` | same tables on the five engines, 100 % automatic |
-
-**Still wrong on ClickHouse, without a word**: `select n + 1 as n, n * 10 as m` reads the alias there, and the column elsewhere.
 
 ## 2026-12-25: values that differed without a word
 

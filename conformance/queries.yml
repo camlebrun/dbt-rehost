@@ -29,6 +29,19 @@ everywhere:
 filters_on_an_alias:
   - select id, row_number() over (partition by g order by id) as rank_in_g from src qualify rank_in_g <= 2
 
+# A name given again, which ClickHouse reads as the alias. From every source to ClickHouse.
+aliases:
+  - select n + 1 as n, n * 10 as m, id from src
+  - select n + 1 as n, id from src where n > 3
+  - select upper(s) as s, concat(s, 'x') as c, id from src as a
+  - select n + 1 as n, row_number() over (partition by g order by n, id) as r, id from src
+  - select n + 1 as n, n * 2 as m, id from (select id, n from src where n > 0) as positive
+  - select case when n > 3 then 1 else 0 end as n, n as y, id from src
+  - with a as (select n + 1 as n, n * 2 as m, id from src) select m + 1 as m, m as z, n, id from a where m > 2
+  - select sum(n) as n, max(n) as m, g from src group by g
+  - select distinct n + 1 as n, n - 1 as p from src
+  - select a.n + 1 as n, a.n * 2 as m, id from src as a
+
 # What an obvious subquery gets wrong: another row, one more column, a duplicate. They stay with a human.
 reported:
   - select * from src qualify row_number() over (partition by g order by id) = 1

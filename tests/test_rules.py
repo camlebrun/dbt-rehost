@@ -120,6 +120,17 @@ def seed(text, coexist=False):
     return text
 
 
+def test_an_empty_field_of_a_seed_is_null_on_clickhouse():
+    """It was an empty text: an unknown e-mail became a wrong one."""
+    types = {"float64": "Float64", "int64": "Int64", "numeric": "Decimal(28, 6)", "string": "String"}
+    text = "  email: string\n  n: int64"
+    rules = build_seed_column_type_rules(PROBED, {"clickhouse": types}, False)
+    for rule in rules:
+        text = rule.fix(text)
+    assert text == "  email: Nullable(String)\n  n: Nullable(Int64)"
+    assert all(rule.fix(text) == text for rule in rules)
+
+
 def test_seed_word_that_only_bigquery_reads():
     """Every probe gives `bigint`, but a seed is created with the word itself: Postgres refused `int64`."""
     assert seed("  id: int64") == "  id: bigint"

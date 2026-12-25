@@ -26,6 +26,7 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 from sqlglot.tokens import Token, TokenType
 
+from dbt_portable.aliases import SOURCE, Reading, old_dates, ranges_in_outer_joins, readings, without_a_name
 from dbt_portable.chain import Link, chain, kind_of
 from dbt_portable.constants import (
     CAST_TYPE_CANDIDATES,
@@ -136,6 +137,12 @@ _HAS_QUALIFY = frozenset({"bigquery", "clickhouse", "databricks", "duckdb", "red
 _STAR_EXCEPT = {"clickhouse": "except", "duckdb": "exclude", "snowflake": "exclude"}
 _ORDER = "order by"
 _QUALIFY = "qualify"
+_NAMED = "a table or a column that needs a name"
+RANGE = (
+    "clickhouse refuses a comparison between the two tables in an outer join with join_use_nulls: for the last row before "
+    "a date, write `asof left join`, and keep a single comparison"
+)
+ALIAS_FIRST = "If the table has a column with this name, ClickHouse reads the alias, and the other dialect the column."
 NOT_NULLABLE = "Without a row there, ClickHouse gives 0 or '' for a column that isn't Nullable, this target gives NULL."
 _THE_FIRST = re.compile(r"\s*\)\s*\[\s*(?:safe_)?offset\s*\(\s*0\s*\)\s*\]", re.IGNORECASE)
 #: 867.285 rounds to 867.29 as a NUMERIC and to 867.28 as a FLOAT64, which holds a little less.
@@ -394,6 +401,20 @@ class SqlRewriter(Rule):
             quoted = self._check_quotes(token, text, rendering)
             if quoted:
                 _register(token.start, token.end + 1, quoted)
+        for literal in old_dates(tokens) if "clickhouse" in self.targets and self.source != "clickhouse" else ():
+            old = "date before 1970", "", SUPPORT_HARDCODED, CONFIDENCE_RUN, Piece(literal[2]), ("clickhouse",)
+            _register(*literal[:2], old)
+        named_later: dict[tuple[int, int], str] = {}
+        if "clickhouse" in (self.source, *self.targets):
+            read, unnamed = readings(tokens, text, self.source)
+            if self.source != "clickhouse":
+                for start, end in ranges_in_outer_joins(tokens, text, self.source):
+                    refused = "outer join on a range", RANGE, SUPPORT_NO_MACRO, CONFIDENCE_RUN, None, ("clickhouse",)
+                    _register(start, end, refused)
+                named_later = dict.fromkeys(unnamed, SOURCE)
+                named_later |= {(start, end): name for start, end, name in without_a_name(tokens, text)}
+            for reading in read:
+                _register(reading.start, reading.end, *self._check_reading(reading, text))
         today: dict[tuple[int, int], str] = {}
         for start, end in today_spans(tokens) if "clickhouse" in self.targets else ():
             _register(start, end, self._check_today(text[start:end]))
@@ -463,6 +484,7 @@ class SqlRewriter(Rule):
         )
         subqueries = {(q.start, q.end): q for q in queries}
         spans += [(*span, _QUALIFY) for span in subqueries]
+        spans += [(*span, _NAMED) for span in named_later]
         spans += [(start, end, _UNNEST) for (start, _), (end, _) in named.items()]
         spans = sorted([*spans, *((start, end, _ORDER) for start, end in orders)], key=lambda s: s[1] - s[0])
         kinds: dict[str, str] = types | dict.fromkeys(today.values(), "date")
@@ -471,6 +493,14 @@ class SqlRewriter(Rule):
                 continue
             if not name:  # one value for the call around it, such as `round(sum(x) over (...), 2)`
                 rendering.add(start, end, None, None)
+                continue
+            if name == _NAMED:
+                piece = Piece(f"{rendering.fragment(start, end)} as {named_later[start, end]}")
+                if named_later[start, end] == SOURCE:  # with the columns that need it
+                    rendering.add(start, end, piece, None)
+                else:
+                    given = "column of a join without a name", "", SUPPORT_HARDCODED, CONFIDENCE_RUN, piece, ("clickhouse",)
+                    _register(start, end, given)
                 continue
             if name == _QUALIFY:
                 query = subqueries[start, end]
@@ -500,7 +530,11 @@ class SqlRewriter(Rule):
                 _register(start, end, self._check_in_list(fragment))
                 continue
             if name == _ORDER:
-                _register(start, end, self._check_order(fragment, orders[start, end]))
+                # The key itself may already be written in another way: with its table, or without its quotes.
+                sorted_by = self._check_order(rendering.fragment(start, end, itself=True), orders[start, end])
+                if sorted_by and sorted_by[4]:
+                    rendering.cover(start, end)
+                _register(start, end, sorted_by)
                 continue
             if (start, end) in chained:
                 _register(start, end, self._chain_result(fragment, name, kinds))
@@ -516,6 +550,19 @@ class SqlRewriter(Rule):
             if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
                 kinds[rendering.last_placeholder] = kind
         return sorted(found, key=lambda f: (f.start, f.end))
+
+    def _check_reading(self, name: Reading, text: str) -> tuple[_Result | None, dict[str, Verdict] | None]:
+        """`select n + 1 as n, n * 10 as m`: see aliases.py."""
+        others = tuple(t for t in self.targets if self.source == "clickhouse" or t == "clickhouse")
+        kind = "alias named as a column"
+        written = text[name.start : name.end]
+        if name.unsure:
+            said = {t: Verdict(UNCHANGED, CONFIDENCE_RUN, caveat=ALIAS_FIRST) for t in others}
+            return (kind, "", SUPPORT_HARDCODED, CONFIDENCE_RUN, Piece(written), others), said
+        if self.source != "clickhouse" and name.table is not None:
+            return (kind, "", SUPPORT_HARDCODED, CONFIDENCE_RUN, Piece(f"{name.table}.{written}"), others), None
+        advice = f"`{name.name}` is the alias on clickhouse, and the column on the others: write its table in front of it"
+        return (kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, others), None
 
     def _to_check(
         self, name: str, fragment: str, result: _Result | None, verdicts: dict[str, Verdict], caveat: str
@@ -1071,6 +1118,10 @@ class _Rendering:
             parts += [self.masked.text[cursor:inner_start], placeholder]
             cursor = inner_end
         return "".join([*parts, self.masked.text[cursor:end]])
+
+    def cover(self, start: int, end: int) -> None:
+        """What was written for exactly this text is now a part of what comes next."""
+        self._spans = [s for s in self._spans if s[:2] != (start, end)]
 
     def result(self) -> str:
         text = self.fragment(0, len(self.masked.text), itself=True)
