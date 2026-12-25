@@ -26,7 +26,7 @@ Each task is red, green, then the whole suite. The proof comes before the rewrit
 
 - [x] 4.1 `project.py --coexist` uses the option. A small project from DuckDB: the same tables on DuckDB and Postgres
 - [x] 4.1b After 1.4: `examples/fuel` has the same tables on DuckDB, ClickHouse, Postgres and Trino
-- [ ] 4.2 Ask, then build the same files on BigQuery: the same tables as before
+- [x] 4.2 Ask, then build the same files on BigQuery: the same tables as before
 - [x] 4.3 The 3 `QUALIFY` of `dbt_fuel_project`: rewritten, and a second run changes nothing
 
 ## 5. Documentation

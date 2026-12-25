@@ -15,9 +15,10 @@ OpenSpec change: `coexist-rewrite-qualify`.
 | A project of two models, one incremental, from DuckDB | same tables on DuckDB and Postgres, after a full refresh and after a second build |
 | `examples/fuel` with `migrate` | same tables on DuckDB, Postgres, ClickHouse and Trino, 100 % automatic |
 | The same with `coexist --rewrite-qualify` | same tables on DuckDB, Postgres, ClickHouse and Trino, 100 % automatic |
+| The same files, built twice on BigQuery itself | same tables as before the conversion |
 
-**Not run**: `examples/fuel` converted with `coexist`, then built on BigQuery itself, and the bytes read there on a partitioned
-table. Towards BigQuery, `QUALIFY` stays as it is or is reported. Snowflake is the emulator.
+**Not run**: the bytes read on BigQuery for a partitioned table, before and after. Towards BigQuery,
+`QUALIFY` stays as it is or is reported. Snowflake is the emulator.
 
 **Found on the way**: with `migrate` too, a name in quotes that needs none (`` `Total` ``) lost them inside the subquery and not
 outside, and Postgres refused it.
