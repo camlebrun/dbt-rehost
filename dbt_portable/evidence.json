@@ -2701,7 +2701,7 @@
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Conversion Error: Expected ARRAY, but got VARCHAR: \"y\" LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(j -> '$.a' AS TEXT[])"
       }
@@ -3565,16 +3565,18 @@
    },
    "Unnest dates DAY": {
     "cases": {
-     "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": "(select count(v) from UNNEST(CAST(GENERATE_SERIES(CAST('2024-03-02' AS DATE), CAST('2024-02-27' AS DATE), INTERVAL '1' DAY) AS DATE[])) as v)",
-     "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": "(select max(v) from UNNEST(CAST(GENERATE_SERIES(CAST('2024-02-27' AS DATE), CAST('2024-03-02' AS DATE), INTERVAL '1' DAY) AS DATE[])) as v)"
+     "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)": "(select count(v) from UNNEST(CAST(GENERATE_SERIES(CAST(CAST('2024-03-02' AS DATE) AS DATE), CAST(CAST('2024-02-27' AS DATE) AS DATE), INTERVAL 1 DAY) AS DATE[])) AS _v(v))",
+     "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)": "(select max(v) from UNNEST(CAST(GENERATE_SERIES(CAST(CAST('2024-02-27' AS DATE) AS DATE), CAST(CAST('2024-03-02' AS DATE) AS DATE), INTERVAL 1 DAY) AS DATE[])) AS _v(v))"
     },
-    "step": "macro"
+    "portable": false,
+    "step": "native"
    },
    "Unnest dates WEEK": {
     "cases": {
-     "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "(select count(v) from UNNEST(CAST(GENERATE_SERIES(CAST('2024-02-27' AS DATE), CAST('2024-03-20' AS DATE), INTERVAL '1' WEEK) AS DATE[])) as v)"
+     "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)": "(select count(v) from UNNEST(CAST(GENERATE_SERIES(CAST(CAST('2024-02-27' AS DATE) AS DATE), CAST(CAST('2024-03-20' AS DATE) AS DATE), INTERVAL 7 DAY) AS DATE[])) AS _v(v))"
     },
-    "step": "macro"
+    "portable": false,
+    "step": "native"
    },
    "Unnest list": {
     "cases": {

@@ -47,7 +47,12 @@ rewritten_anyway:
   postgres: ["date_diff(d, d2, year)", "date_diff(d, d2, quarter)", "date_diff(d, d2, month)"]  # a double, for a contract
   # A column that isn't Nullable, which the rows here can't be, gives 0 instead of NULL.
   clickhouse: ["lag(id) over (order by n, id)", "lag(n) over (order by id)", "lead(n) over (order by id)", "lag(n, 2) over (order by id)", "lag(n, 2, 0) over (order by id)"]
-  duckdb: ["(select max(v) from unnest([3, 9]) as v)", "(select max(v) from unnest(split(p, ',')) as v)"]  # before 2.0
+  duckdb:  # before 2.0
+    - "(select max(v) from unnest([3, 9]) as v)"
+    - "(select max(v) from unnest(split(p, ',')) as v)"
+    - "(select max(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as v)"
+    - "(select count(v) from unnest(generate_date_array(date '2024-03-02', date '2024-02-27')) as v)"
+    - "(select count(v) from unnest(generate_date_array(date '2024-02-27', date '2024-03-20', interval 1 week)) as v)"
 
 # Cases about a function inside another: what its result can be used for.
 counts_for:
