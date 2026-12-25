@@ -18,6 +18,17 @@ rewritten:
   - select id from src where g = 1 qualify row_number() over (order by id) = 1 union all select id from src where g = 2
   - select id from (select id, g from src qualify row_number() over (partition by g order by id) = 1) as firsts where g < 3
 
+# For `coexist` only: what is in the condition isn't written the same way on every dialect.
+everywhere:
+  - select id, n from src qualify row_number() over (partition by g order by n / 2 desc, id) = 1
+  - select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1
+  - select id, m from src qualify row_number() over (partition by g order by m, id) = 1
+
+# Among `rewritten`, what `coexist` leaves by hand from DuckDB and Snowflake: they read a column first, if the table
+# has one with this name.
+filters_on_an_alias:
+  - select id, row_number() over (partition by g order by id) as rank_in_g from src qualify rank_in_g <= 2
+
 # What an obvious subquery gets wrong: another row, one more column, a duplicate. They stay with a human.
 reported:
   - select * from src qualify row_number() over (partition by g order by id) = 1

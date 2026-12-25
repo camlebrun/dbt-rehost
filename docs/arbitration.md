@@ -82,7 +82,8 @@ Jinja would read as a comment.
 | "never executed from bigquery to ..." | Nobody saw its value there. Compare it yourself, or add a case to `conformance/cases.yml` |
 | `a in unnest(b)` | BigQuery alone reads it. A list, `unnest([1, 2])`, is rewritten |
 | `QUALIFY` to Postgres or Trino, with `select *`, `distinct`, `order by` or `limit`, a column without a name, or an alias in its window | A subquery could give other rows or one more column. The reason and what to write are in the report |
-| `QUALIFY` with `coexist` | It would need two versions of the whole SELECT. `migrate` writes it |
+| `QUALIFY` with `coexist` | The subquery works everywhere, but the source would run new SQL too: ask for it with `--rewrite-qualify`. A dialect of the run that never executed it is named in the report |
+| `qualify n = 1` with `coexist`, from DuckDB or Snowflake, where `n` is an alias | If the table has a column `n`, they filter on it, and the subquery on the alias: the tables of the source could change |
 | `json_query`, `json_extract` | A JSON `null` comes out as the text `null` instead of NULL, and `1.50` as `1.5` |
 | SQL in a Jinja string, `{{ my_macro("ifnull(a, b)") }}` | What the macro does with it can't be known |
 | `a / b` when an operand can't be read | Cast the first one to a float yourself |

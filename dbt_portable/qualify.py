@@ -15,22 +15,22 @@ from pathlib import Path
 from sqlglot import exp
 from sqlglot.tokens import Token, TokenType
 
-from dbt_portable.constants import CONFIDENCE_EMULATOR, CONFIDENCE_RUN
+from dbt_portable.constants import CONFIDENCE_EMULATOR, CONFIDENCE_RUN, KEPT, ROWS
 from dbt_portable.evidence import NATIVE, Verdict
 from dbt_portable.jinja_mask import PLACEHOLDER_PREFIX
 from dbt_portable.sql_detector import matching_tokens, parse
 
 #: What `conformance/queries.py` executed, by source then target.
 QUERIES_PATH = Path(__file__).parent / "queries.json"
-
-KEPT, ROWS = "dbt_portable_kept", "dbt_portable_rows"
+#: The same with `coexist`: one text, by source then by dialect that ran it, the source included.
+EVERYWHERE_PATH = Path(__file__).parent / "queries_everywhere.json"
 
 _SET_OPERATIONS = {TokenType.UNION, TokenType.INTERSECT, TokenType.EXCEPT}
 _AFTER = {"ORDER BY", "LIMIT", "OFFSET", "FETCH", "WINDOW"}
 _TAG = re.compile(r"\{%-?\s*(\w+)")
 _OPENING = {"if", "for", "macro", "call", "filter"}
 #: `qualify n = 1`, where `n` is an alias and a column: DuckDB and Snowflake answered with the column.
-_READS_THE_ALIAS = frozenset({"bigquery", "clickhouse"})
+READS_THE_ALIAS = frozenset({"bigquery", "clickhouse"})
 
 ANY_OF_THEM = "Nothing in the ORDER BY tells the rows of a group apart: the source keeps any of them, and so does the target."
 _SAME_NAME = "If the table already has a column named {names}, {source} filters on that column and the target on the alias."
@@ -67,25 +67,43 @@ class Qualify:
 
 def executed_queries(source: str, target: str) -> Verdict | None:
     """None when the queries weren't executed for these two, or when one gave other rows."""
-    result = _executed().get(source, {}).get(target)
+    return _verdict(QUERIES_PATH, source, target)
+
+
+def executed_everywhere(source: str, dialect: str) -> Verdict | None:
+    """The same for the text of `coexist`, which `source` runs too."""
+    return _verdict(EVERYWHERE_PATH, source, dialect)
+
+
+def _verdict(path: Path, source: str, target: str) -> Verdict | None:
+    result = _executed(path).get(source, {}).get(target)
     if result is None or result["different"]:
         return None
     confidence = CONFIDENCE_EMULATOR if result["emulator"] else CONFIDENCE_RUN
     return Verdict(NATIVE, confidence, engine=result["engine"], date=result["date"])
 
 
-@lru_cache(maxsize=1)
-def _executed() -> dict:
-    return json.loads(QUERIES_PATH.read_text(encoding="utf-8")) if QUERIES_PATH.exists() else {}
+@lru_cache(maxsize=2)
+def _executed(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
 def qualifies(
-    tokens: list[Token], text: str, source: str, target: str, restore: Callable[[str], str], reserved: frozenset[str]
+    tokens: list[Token],
+    text: str,
+    source: str,
+    target: str,
+    restore: Callable[[str], str],
+    reserved: frozenset[str],
+    loses_quotes: Callable[[str], bool],
+    everywhere: tuple[str, ...] = (),
 ) -> list[Qualify]:
-    """Every QUALIFY of the file. `restore` gives back the Jinja behind a placeholder."""
+    """Every QUALIFY of the file. `restore` gives back the Jinja behind a placeholder. `loses_quotes`: whether a
+    name in quotes is written without them. `everywhere`: the dialects that run the same text, with `coexist`."""
     closing = matching_tokens(tokens)
     found = [i for i, token in enumerate(tokens) if token.token_type is TokenType.QUALIFY]
-    return [_Reader(tokens, text, source, target, restore, reserved, closing).read(i) for i in found]
+    reader = _Reader(tokens, text, source, target, restore, reserved, loses_quotes, everywhere, closing)
+    return [reader.read(i) for i in found]
 
 
 class _Manual(Exception):
@@ -100,6 +118,8 @@ class _Reader:
     target: str
     restore: Callable[[str], str]
     reserved: frozenset[str]
+    loses_quotes: Callable[[str], bool]
+    everywhere: tuple[str, ...]
     closing: dict[int, int]
 
     def read(self, i: int) -> Qualify:
@@ -221,11 +241,19 @@ class _Reader:
         return plain, others, tuple(names)
 
     def _written(self, identifier: exp.Identifier) -> str:
-        if identifier.quoted:
-            return exp.to_identifier(identifier.name, quoted=True).sql(self.target)
-        if identifier.name.lower() in self.reserved:  # `user` alone is who is connected
-            return exp.to_identifier(identifier.name.lower(), quoted=True).sql(self.target)
-        return identifier.name
+        name = identifier.name
+        if identifier.quoted and self.loses_quotes(name):  # the inner query writes it without them
+            return name
+        if not identifier.quoted and name.lower() not in self.reserved:
+            return name
+        # `user` alone is who is connected.
+        quoted = exp.to_identifier(name if identifier.quoted else name.lower(), quoted=True)
+        written = quoted.sql(self.target)
+        # BigQuery reads `"user"` as a text. Snowflake stores `as user` as USER, which `"user"` doesn't find.
+        folded = not identifier.quoted and "snowflake" in self.everywhere
+        if folded or any(quoted.sql(dialect) != written for dialect in self.everywhere):
+            raise _Manual(f"`{name}` needs quotes, which these dialects don't write the same way: give it a plain alias")
+        return written
 
     def _condition(self, sql: str, plain: set[str], others: dict[str, exp.Expr]) -> dict:
         node = parse(sql, self.source)
@@ -244,7 +272,12 @@ class _Reader:
             )
         if any(c.table or c.name.lower() not in plain | set(others) for c in columns):
             raise _Manual(f"{shown} is an alias, and the other columns aren't selected: filter in an outer SELECT")
-        caveats = [] if self.source in _READS_THE_ALIAS else [_SAME_NAME.format(names=shown, source=self.source)]
+        caveats = [] if self.source in READS_THE_ALIAS else [_SAME_NAME.format(names=shown, source=self.source)]
+        if caveats and self.everywhere:  # the source would answer differently
+            raise _Manual(
+                f"if the table has a column named {shown}, {self.source} filters on it, and an outer SELECT on the alias: "
+                "write the window function in the condition"
+            )
         if any(_any_row(w) for name in aliased for w in others[name].find_all(exp.Window)):
             caveats.append(ANY_OF_THEM)
         return {"outside": True, "caveat": " ".join(caveats)}

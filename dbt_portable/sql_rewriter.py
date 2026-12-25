@@ -56,7 +56,7 @@ from dbt_portable.evidence import (
 from dbt_portable.findings import Match
 from dbt_portable.jinja_mask import MaskedSql, inside_spans, target_guarded_spans
 from dbt_portable.proposal import proposal
-from dbt_portable.qualify import Qualify, executed_queries, qualifies
+from dbt_portable.qualify import Qualify, executed_everywhere, executed_queries, qualifies
 from dbt_portable.reading import Difference, difference, never_executed
 from dbt_portable.rules_base import Rule, Strategy
 from dbt_portable.sql_detector import (
@@ -224,10 +224,13 @@ class SqlRewriter(Rule):
         types: dict[str, str] | None = None,
         model_types: Callable[[Path], dict[str, str] | None] = lambda path: None,
         only_executed: bool = True,
-        queries: Callable[[str, str], Verdict | None] = executed_queries,
+        queries: Callable[[str, str], Verdict | None] | None = None,
+        rewrite_qualify: bool = False,
     ) -> None:
         #: What was executed for a whole query, from a source to a target: see qualify.py.
-        self._queries = queries
+        self._queries = queries or (executed_everywhere if coexist else executed_queries)
+        #: `coexist` only: it changes the SQL that the source runs. `migrate` always does.
+        self._rewrite_qualify = rewrite_qualify or not coexist
         #: Report the functions that were never executed for this pair. Off to measure them.
         self._only_executed = only_executed
         #: Column -> `date`, `int64`...: see catalog.py.
@@ -438,7 +441,16 @@ class SqlRewriter(Rule):
                 named[start, end] = alias.end(), alias[1]
         without = tuple(t for t in self.targets if t not in _HAS_QUALIFY)
         queries = (
-            qualifies(tokens, text, self.source, without[0], rendering.masked.restore, _RESERVED | _WITHOUT_PARENTHESES)
+            qualifies(
+                tokens,
+                text,
+                self.source,
+                without[0],
+                rendering.masked.restore,
+                _RESERVED | _WITHOUT_PARENTHESES,
+                self._loses_quotes,
+                (self.source, *self.targets) if self.coexist else (),
+            )
             if without
             else []
         )
@@ -495,18 +507,21 @@ class SqlRewriter(Rule):
     def _check_qualify(
         self, query: Qualify, rendering: _Rendering, without: tuple[str, ...]
     ) -> tuple[_Result, dict[str, Verdict] | None]:
-        verdict = None if self.coexist else self._queries(self.source, without[0])
+        # With `coexist`, the source and the targets that have QUALIFY run the new text too.
+        dialects = (self.source, *self.targets) if self.coexist else without
+        verdicts = {d: replace(v, caveat=query.caveat) for d in dialects if (v := self._queries(self.source, d))}
+        missing = [d for d in dialects if d not in verdicts]
         advice = query.advice or "filter on the window function in an outer SELECT"
-        if self.coexist and not query.advice and all(self._queries(self.source, t) for t in without):
-            advice += ". `migrate` writes it"
-        elif verdict is None and not query.advice:
-            advice = f"never executed from {self.source} to {', '.join(without)}: {advice}"
-        if verdict is None or query.advice:
+        if missing and not query.advice:
+            advice = f"never executed on {', '.join(missing)} from {self.source}: {advice}"
+        elif not query.advice and not self._rewrite_qualify:
+            advice += ". `coexist --rewrite-qualify` writes it, on the source too, and so does `migrate`"
+        if missing or query.advice or not self._rewrite_qualify:
             advice = f"{', '.join(without)} has no QUALIFY: {advice}"
             return ("QUALIFY", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, without), None
         piece = Piece(query.write(rendering.fragment))
-        verdicts = {without[0]: replace(verdict, caveat=query.caveat)}
-        return ("QUALIFY", "", SUPPORT_HARDCODED, verdict.confidence, piece, without), verdicts
+        confidence = _weakest(v.confidence for v in verdicts.values())
+        return ("QUALIFY", "", SUPPORT_HARDCODED, confidence, piece, without), verdicts
 
     def _between_dates(self, sql: str, types: dict[str, str]) -> bool:
         """Whether `a - b` may be a number of days: Trino gives an interval."""
@@ -643,6 +658,11 @@ class SqlRewriter(Rule):
             macro = self._macro("escape_single_quotes")
             return kind, "", SUPPORT_NATIVE, macro.confidence, Piece(f"'{escaped}'"), foreign_strings
         return None
+
+    def _loses_quotes(self, name: str) -> bool:
+        """What `_check_quotes` does with a name that the source writes in quotes."""
+        quote = exp.to_identifier(name, quoted=True).sql(self.source)[0]
+        return self._needs_no_quotes(name) and any(quote in d.foreign_identifier_quotes for d in self._detectors.values())
 
     def _needs_no_quotes(self, name: str) -> bool:
         """Whether `name` is the same column without quotes. Not from a dialect where

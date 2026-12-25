@@ -322,6 +322,72 @@
    [
     3
    ]
+  ],
+  "select id, n from src qualify row_number() over (partition by g order by n / 2 desc, id) = 1": [
+   [
+    1,
+    7
+   ],
+   [
+    10,
+    8
+   ],
+   [
+    11,
+    6
+   ],
+   [
+    4,
+    null
+   ],
+   [
+    6,
+    10
+   ]
+  ],
+  "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1": [
+   [
+    1,
+    "Hello World"
+   ],
+   [
+    12,
+    "yy"
+   ],
+   [
+    3,
+    ""
+   ],
+   [
+    4,
+    null
+   ],
+   [
+    7,
+    "abc"
+   ]
+  ],
+  "select id, m from src qualify row_number() over (partition by g order by m, id) = 1": [
+   [
+    1,
+    2
+   ],
+   [
+    11,
+    null
+   ],
+   [
+    3,
+    0
+   ],
+   [
+    4,
+    null
+   ],
+   [
+    8,
+    null
+   ]
   ]
  }
 }

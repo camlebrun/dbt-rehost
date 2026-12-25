@@ -12,21 +12,25 @@ import yaml
 sys.path.insert(0, str(Path(__file__).parents[1] / "conformance"))
 
 from dbt_portable.evidence import Verdict
-from dbt_portable.qualify import QUERIES_PATH, executed_queries
+from dbt_portable.qualify import EVERYWHERE_PATH, QUERIES_PATH, READS_THE_ALIAS, executed_everywhere, executed_queries
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 
 CASES = yaml.safe_load((Path(__file__).parents[1] / "conformance" / "queries.yml").read_text(encoding="utf-8"))
 PROVEN = Verdict("native", "run-verified", engine="an engine", date="2026-12-24")
 
 
-def tool(source="duckdb", *targets, coexist=False, queries=lambda source, target: PROVEN):
+def tool(source="duckdb", *targets, coexist=False, queries=lambda source, target: PROVEN, **options):
     macro = Macro(True, "compile-verified")
     targets = targets or ("trino",)
-    return SqlRewriter(source, targets, lambda name: macro, coexist, lambda r: [True] * len(r), queries=queries)
+    return SqlRewriter(source, targets, lambda name: macro, coexist, lambda r: [True] * len(r), queries=queries, **options)
 
 
-def advice(sql, **kwargs):
-    found = [m for m in tool(**kwargs).find(sql) if m.kind == "QUALIFY"]
+def everywhere(source, *targets, **options):
+    return tool(source, *targets, coexist=True, rewrite_qualify=True, **options)
+
+
+def advice(sql, *dialects, **kwargs):
+    found = [m for m in tool(*dialects, **kwargs).find(sql) if m.kind == "QUALIFY"]
     assert found and all("manual" in m.support for m in found), found
     return " ".join(m.macro for m in found)
 
@@ -99,6 +103,13 @@ def test_a_reserved_name_is_quoted_outside():
     assert fixed.startswith('select "user", "Total"\nfrom (')
 
 
+def test_a_quoted_name_is_the_same_inside_and_outside():
+    """Postgres stores `Total` as `total`: `"Total"` outside was refused."""
+    sql = "select a as `Total`, b as `my col` from t qualify row_number() over (order by b) = 1"
+    fixed = tool("bigquery", "postgres").fix(sql)
+    assert fixed.startswith('select Total, "my col"\nfrom (\nselect a as Total, b as ')
+
+
 def test_each_query_of_the_same_file():
     one = "select a from t qualify row_number() over (partition by b order by c desc) = 1"
     fixed = tool().fix(f"with x as ({one}), y as (select a from x union all {one}) select * from y")
@@ -136,7 +147,7 @@ def test_what_could_give_other_rows_is_reported(sql, why):
 
 def test_coexist_and_what_was_never_executed_are_reported():
     sql = "select a from t qualify row_number() over (partition by b order by a) = 1"
-    assert "outer SELECT" in advice(sql, coexist=True)
+    assert "--rewrite-qualify" in advice(sql, coexist=True)
     assert "never executed" in advice(sql, queries=lambda source, target: None)
 
 
@@ -184,3 +195,94 @@ def test_the_stored_queries_are_the_ones_of_today():
                 "emulator-verified" if source == "snowflake" else "run-verified"
             )
     assert executed_queries("duckdb", "redshift") is None
+
+
+def test_the_stored_queries_of_coexist_are_the_ones_of_today():
+    stored = json.loads(EVERYWHERE_PATH.read_text(encoding="utf-8"))
+    assert set(stored) == {"bigquery", "clickhouse", "duckdb", "snowflake"}
+    for source, dialects in stored.items():
+        assert {"clickhouse", "duckdb", "postgres", "snowflake", "trino", source} <= set(dialects)
+        by_hand = [] if source in READS_THE_ALIAS else CASES["filters_on_an_alias"]
+        cases = [query for query in [*CASES["rewritten"], *CASES["everywhere"]] if query not in by_hand]
+        for dialect, result in dialects.items():
+            assert result["cases"] == cases and result["different"] == {}, (source, dialect)
+            emulator = "snowflake" in (source, dialect)
+            assert executed_everywhere(source, dialect).confidence == ("emulator-verified" if emulator else "run-verified")
+    assert executed_everywhere("duckdb", "redshift") is None
+
+
+def test_the_condition_stays_a_condition_when_the_file_is_read_again():
+    """From ClickHouse, a condition in a SELECT is 0 or 1. This one is read by a `where`."""
+    fixed = everywhere("clickhouse", "postgres").fix("select a, b = c as same from t qualify row_number() over (order by b) = 1")
+    assert "as dbt_portable_kept" in fixed and ") = 1) as dbt_portable_kept" in fixed
+    assert everywhere("clickhouse", "postgres").fix(fixed) == fixed
+
+
+LATEST = "select a from t qualify row_number() over (partition by b order by c desc) = 1"
+
+
+@pytest.mark.parametrize("source", ["bigquery", "clickhouse", "duckdb", "snowflake"])
+def test_coexist_writes_one_text_for_every_dialect(source):
+    sut = everywhere(source, "postgres", "trino")
+    fixed = sut.fix(LATEST)
+    assert "qualify" not in fixed.lower() and "target.type" not in fixed
+    assert fixed.startswith("select a\nfrom (") and fixed.endswith("where dbt_portable_kept")
+    assert sut.fix(fixed) == fixed
+
+
+def test_every_dialect_of_the_run_must_have_been_executed():
+    for missing in ("bigquery", "duckdb", "trino"):
+        said = advice(
+            LATEST,
+            *("bigquery", "duckdb", "trino"),
+            coexist=True,
+            rewrite_qualify=True,
+            queries=lambda source, dialect, missing=missing: None if dialect == missing else PROVEN,
+        )
+        assert f"never executed on {missing}" in said
+
+
+def test_the_confidence_is_the_lowest_of_the_run():
+    emulator = Verdict("native", "emulator-verified")
+    sut = everywhere("duckdb", "snowflake", "trino", queries=lambda s, t: emulator if t == "snowflake" else PROVEN)
+    (found,) = [m for m in sut.find(LATEST) if m.kind == "QUALIFY"]
+    assert found.confidence == "emulator-verified"
+
+
+def test_coexist_never_changes_what_the_source_answers():
+    """If the table has a column `n`, DuckDB filters on it, and the subquery on the alias."""
+    sql = "select a, row_number() over (partition by a order by b) as n from t qualify n = 1"
+    for source in ("duckdb", "snowflake"):
+        assert "`n`" in advice(sql, source, "trino", coexist=True, rewrite_qualify=True)
+    for source in ("bigquery", "clickhouse"):
+        assert "qualify" not in everywhere(source, "trino").fix(sql)
+
+
+@pytest.mark.parametrize(
+    ("source", "targets", "name", "written"),
+    [
+        ("bigquery", ("postgres",), "`Total`", "Total"),
+        ("bigquery", ("postgres",), "`my col`", None),  # `"my col"` is a text on BigQuery
+        ("bigquery", ("postgres",), "user", None),
+        ("duckdb", ("postgres", "trino"), '"my col"', '"my col"'),
+        ("duckdb", ("postgres", "trino"), "user", '"user"'),
+        ("duckdb", ("postgres", "snowflake"), "user", None),  # stored as USER there
+    ],
+)
+def test_a_name_is_written_for_every_dialect_or_reported(source, targets, name, written):
+    sql = f"select a as {name} from t qualify row_number() over (order by b) = 1"
+    if written:
+        assert everywhere(source, *targets).fix(sql).startswith(f"select {written}\nfrom (")
+    else:
+        assert "plain alias" in advice(sql, source, *targets, coexist=True, rewrite_qualify=True)
+
+
+def test_targets_that_have_qualify_keep_it_with_the_option():
+    assert everywhere("bigquery", "duckdb", "clickhouse").fix(LATEST) == LATEST
+
+
+def test_what_is_in_the_condition_still_depends_on_the_dialect():
+    sql = "select a from t qualify row_number() over (partition by b order by c / 2, a) = 1"
+    fixed = everywhere("duckdb", "postgres").fix(sql)
+    assert "qualify" not in fixed and fixed.count("dbt_portable_kept") == 2
+    assert "order by {% if target.type == 'duckdb' %}c / 2" in fixed

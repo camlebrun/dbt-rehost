@@ -55,3 +55,12 @@ def test_dialects_list_subcommand():
 def test_the_old_command_says_what_replaced_it(capsys):
     assert main(["--project-dir", "fix", "fix", "--hybrid"]) == 2
     assert "migrate --target" in " ".join(capsys.readouterr().err.split())
+
+
+def test_rewriting_qualify_is_an_option_of_coexist(capsys):
+    assert not build_parser().parse_args(["coexist", "--yes"]).rewrite_qualify
+    assert build_parser().parse_args(["coexist", "--yes", "--rewrite-qualify"]).rewrite_qualify
+    assert build_parser().parse_args(["diff", "--out", "x.md", "--rewrite-qualify"]).rewrite_qualify
+    with pytest.raises(SystemExit):
+        main(["diff", "--out", "x.md", "--mode", "migrate", "--rewrite-qualify"])
+    assert "migrate already rewrites QUALIFY" in " ".join(capsys.readouterr().err.split())

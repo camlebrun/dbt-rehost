@@ -139,3 +139,6 @@ MACRO_REFERENCE: dict[str, str] = {
     "date_trunc(datepart, date)": "Truncates a timestamp to the given datepart",
     "last_day(date, datepart)": "Last day for a given date and datepart",
 }
+
+#: The columns and the table that `qualify.py` adds.
+KEPT, ROWS = "dbt_portable_kept", "dbt_portable_rows"

@@ -3,6 +3,26 @@
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
 [README](../README.md#from-another-source-than-bigquery).
 
+## 2026-12-25: `coexist --rewrite-qualify`
+
+OpenSpec change: `coexist-rewrite-qualify`.
+
+| Check | Result |
+|---|---|
+| Test suite | 1087 pass, 1 skipped |
+| One text per source, `conformance/queries.py --bigquery` | from BigQuery and ClickHouse (17 queries), DuckDB and Snowflake (16): the same rows on the five engines, and on the source. BigQuery gave again the rows already stored |
+| `migrate`, the same script | 14 queries, the same rows in the 8 directions, as before |
+| A project of two models, one incremental, from DuckDB | same tables on DuckDB and Postgres, after a full refresh and after a second build |
+| `examples/fuel` with `migrate` | same tables on DuckDB, Postgres, ClickHouse and Trino, 100 % automatic |
+| The same with `coexist --rewrite-qualify` | same tables on DuckDB, Postgres, ClickHouse and Trino, 100 % automatic |
+| The same files, built twice on BigQuery itself | same tables as before the conversion |
+
+**Not run**: the bytes read on BigQuery for a partitioned table, before and after. Towards BigQuery,
+`QUALIFY` stays as it is or is reported. Snowflake is the emulator.
+
+**Found on the way**: with `migrate` too, a name in quotes that needs none (`` `Total` ``) lost them inside the subquery and not
+outside, and Postgres refused it.
+
 ## 2026-12-25: nothing silent from BigQuery
 
 OpenSpec change: `fix-unreported-wrong-values`. An audit of `v1.0.0` found values that differed without a word in the report.

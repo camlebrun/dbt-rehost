@@ -24,7 +24,7 @@ from sqlglot.dialects.dialect import Dialect
 from sqlglot.errors import SqlglotError
 from sqlglot.tokens import Token, TokenType
 
-from dbt_portable.constants import MACRO_REFERENCE
+from dbt_portable.constants import KEPT, MACRO_REFERENCE
 from dbt_portable.jinja_mask import PLACEHOLDER_PREFIX
 
 # sqlglot node -> dbt cross-database macro covering it. Keyed by AST node, so it
@@ -275,11 +275,12 @@ def condition_spans(tokens: list[Token], text: str, source: str) -> Iterator[tup
             at_end = j >= len(tokens) or tokens[j].token_type in _AFTER_COLUMNS
             if at_end or tokens[j].token_type is TokenType.COMMA:
                 last = j - 1
+                ours = tokens[last].text == KEPT  # a `where` reads it: it has to stay a condition
                 if last - 2 >= first and tokens[last - 1].token_type is TokenType.ALIAS:
                     last -= 2
                 while last > first and closing.get(first) == last:  # `(a = b)`
                     first, last = first + 1, last - 1
-                if last > first:
+                if last > first and not ours:
                     start, end = tokens[first].start, tokens[last].end + 1
                     if isinstance(parse(text[start:end], source), tests):
                         yield start, end, CONDITION

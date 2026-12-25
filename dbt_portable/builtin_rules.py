@@ -48,6 +48,8 @@ class BuiltinContext(RuleContext):
     compile_check: CompileCheck
     strategies: tuple[Strategy, ...] = ()
     render_calls: RenderCalls | None = None
+    #: `coexist --rewrite-qualify`.
+    rewrite_qualify: bool = False
 
     @cached_property
     def source_types(self) -> dict[str, str]:
@@ -85,6 +87,7 @@ def _sql_expressions(c: BuiltinContext) -> list[Rule]:
             c.render_calls,
             types=column_types(project_dir, c.source) if project_dir else {},
             model_types=warehouse_types.load(project_dir, c.source).of if project_dir else lambda path: None,
+            rewrite_qualify=c.rewrite_qualify,
         )
     ]
 
