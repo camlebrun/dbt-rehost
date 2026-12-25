@@ -72,6 +72,10 @@ target. `safe_cast(q as int64)` becomes:
 try_cast(q as bigint)
 ```
 
+`QUALIFY` doesn't exist on Postgres and Trino. `migrate` writes a subquery instead. `coexist` leaves it to you, unless you add
+`--rewrite-qualify`: the source then runs the subquery too, one text for every dialect. It is longer to read, and it changes
+SQL that works, so look at `--dry-run` first. It gave the same rows on the source and on the five engines.
+
 Run `migrate` once, from the original files: a second run would read the new SQL as the old
 dialect.
 
@@ -82,7 +86,7 @@ Every command accepts `--project-dir` (default: the current directory), and `--h
 | Command | What it does |
 |---|---|
 | `analyze` | Write a report of what isn't portable, as Markdown and JSON. `--out` changes its path |
-| `coexist` | Rewrite for the source and every target. Needs `--dry-run` or `--yes` |
+| `coexist` | Rewrite for the source and every target. Needs `--dry-run` or `--yes`. `--rewrite-qualify` includes `QUALIFY` |
 | `migrate --target X` | Rewrite for one dialect. Needs `--dry-run` or `--yes` |
 | `diff --out F` | Write what `coexist` would change to a Markdown file (`--mode migrate` for the other) |
 | `types` | Read the types of the columns in the source database. Fewer lines are left to you: [see below](#types-of-the-columns) |
@@ -216,8 +220,8 @@ are compared. A function counts once every one of its cases gives the same value
 | Snowflake | fakesnow 0.14.2 (emulator) | 206 of 215 |
 
 `examples/fuel` goes further: a whole project (contract, incremental model, tests) converted with
-`migrate` and built on each engine, with the same tables as on BigQuery. With `coexist`, its `QUALIFY` is left to you for Postgres
-and Trino. The rest stays with you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUMERIC`.
+`migrate` and built on each engine, with the same tables as on BigQuery. `coexist --rewrite-qualify` gives the same tables on DuckDB,
+Postgres, ClickHouse and Trino. The rest stays with you, mostly JSON written back to text, `TIME` on ClickHouse, `BYTES` and `BIGNUMERIC`.
 
 [What was tested before each merge](docs/verification.md), and what wasn't.
 [How the tool works](docs/architecture.md), as C4 diagrams.
