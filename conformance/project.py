@@ -25,6 +25,8 @@ from pathlib import Path
 
 import run
 
+from dbt_portable.sql_rewriter import HALFWAY
+
 EXAMPLE = "retail" if "--retail" in sys.argv else "fuel"
 PROJECT = run.HERE.parent / "examples" / EXAMPLE
 EXPECTED = run.HERE / ("expected_project.json" if EXAMPLE == "fuel" else f"expected_{EXAMPLE}.json")
@@ -141,17 +143,20 @@ def convert_and_build(target: str) -> tuple[str, dict | None, str]:
         return target, None, f"{automatic}\n{done.stdout[-3000:]}{done.stderr[-1500:]}\n(in {folder})"
     tables = json.loads(output.read_text(encoding="utf-8"))
     if target != "bigquery":
-        by_hand = _by_hand(folder)
+        by_hand, halfway = _reported(folder)
         for name, table in tables.items():
-            if "error" in table and (reported := sorted(by_hand & _upstream(folder, name))):
+            upstream = _upstream(folder, name)
+            if "error" in table and (reported := sorted(by_hand & upstream)):
                 table["by_hand"] = reported
+            table["halfway"] = bool(halfway & upstream)
     return target, tables, f"{automatic} (in {folder})" if EXAMPLE == "retail" else automatic
 
 
-def _by_hand(folder: Path) -> set[str]:
-    """The models with a finding left to a human."""
+def _reported(folder: Path) -> tuple[set[str], set[str]]:
+    """The models with a finding left to a human, and those where the report says that a rounding can differ."""
     findings = json.loads((folder / "report.json").read_text(encoding="utf-8"))["findings"]
-    return {Path(f["file"]).stem for f in findings if f["status"] == "manual"}
+    halfway = {Path(f["file"]).stem for f in findings if any(HALFWAY in (e["caveat"] or "") for e in f["evidence"] or [])}
+    return {Path(f["file"]).stem for f in findings if f["status"] == "manual"}, halfway
 
 
 def _upstream(folder: Path, name: str) -> set[str]:
@@ -172,6 +177,12 @@ def _last_decimal(a: object, b: object) -> bool:
     return numbers and abs(a - b) < 0.000101  # type: ignore[operator]
 
 
+def _cents(a: object, b: object) -> bool:
+    """An amount, or a sum of amounts, whose halves were rounded to the other side."""
+    numbers = isinstance(a, (int, float)) and isinstance(b, (int, float))
+    return numbers and abs(a - b) <= max(0.0101, abs(b) * 0.0001)  # type: ignore[operator]
+
+
 def compare(expected: dict, got: dict) -> list[str]:
     differences = []
     for table, result in got.items():
@@ -187,6 +198,10 @@ def compare(expected: dict, got: dict) -> list[str]:
         for i, column in enumerate(want["columns"]):
             pairs = [(a[i], b[i]) for a, b in zip(rows, want["rows"], strict=True) if not run.same(a[i], b[i])]
             wrong = [(a, b) for a, b in pairs if not _last_decimal(a, b)]
+            if got[table].get("halfway") and wrong and all(_cents(a, b) for a, b in wrong):
+                largest = max(abs(a - b) for a, b in wrong)
+                print(f"   to check, as reported: {table}.{column}, {len(wrong)} of {len(rows)} differ by {largest:.2f} at most")
+                wrong = []
             if len(pairs) > len(wrong):
                 print(f"   note: {table}.{column}, {len(pairs) - len(wrong)} of {len(rows)} averages differ by 0.0001 (rounding)")
             if wrong:

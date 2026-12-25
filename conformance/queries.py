@@ -139,6 +139,9 @@ def everywhere(dialect: str, texts: dict[str, dict[str, str]], wanted: dict[str,
 
 def coexist(wanted: dict[str, dict[str, list]]) -> int:
     complete = {source: queries for source, queries in wanted.items() if set(EVERYWHERE) <= set(queries)}
+    if "--bigquery" not in sys.argv and complete.pop("bigquery", None):  # the source runs the new text too
+        wanted = {source: queries for source, queries in wanted.items() if source != "bigquery"}
+        print("coexist bigquery: needs --bigquery, what is stored is kept")
     # Towards BigQuery, the order of NULLs was never executed: it is only measured as a source.
     dialects = [*run.ENGINES, *(["bigquery"] if "bigquery" in complete and "--bigquery" in sys.argv else [])]
     texts = {}

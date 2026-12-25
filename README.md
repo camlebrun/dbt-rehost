@@ -213,11 +213,11 @@ are compared. A function counts once every one of its cases gives the same value
 
 | Target | Executed on | Functions proven |
 |---|---|---|
-| DuckDB | DuckDB 2.0.1 | 210 of 215 |
-| Trino (Iceberg) | Trino 484 (Iceberg) | 209 of 215 |
-| Postgres | PostgreSQL 17.12 | 210 of 215 |
-| ClickHouse | ClickHouse 25.8.33.6 | 206 of 215 |
-| Snowflake | fakesnow 0.14.2 (emulator) | 206 of 215 |
+| DuckDB | DuckDB 2.0.1 | 215 of 220 |
+| Trino (Iceberg) | Trino 484 (Iceberg) | 214 of 220 |
+| Postgres | PostgreSQL 17.12 | 215 of 220 |
+| ClickHouse | ClickHouse 25.8.33.6 | 211 of 220 |
+| Snowflake | fakesnow 0.14.2 (emulator) | 209 of 220 |
 
 `examples/fuel` goes further: a whole project (contract, incremental model, tests) converted with
 `migrate` and built on each engine, with the same tables as on BigQuery. `coexist --rewrite-qualify` gives the same tables on DuckDB,
@@ -258,21 +258,21 @@ With the [types of the columns](#types-of-the-columns):
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 98.0 / 95.7 | 98.4 / 95.7 | 98.0 / 95.7 | 96.4 / 95.7 |
-| DuckDB | 97.2 / 98.3 | – | 99.6 / 98.3 | 98.4 / 99.1 | 98.0 / 96.7 |
-| Postgres | 97.6 / 95.7 | 98.8 / 97.4 | – | 97.2 / 95.7 | 97.2 / 96.6 |
+| ClickHouse | – | 98.0 / 95.7 | 98.4 / 95.7 | 97.2 / 95.7 | 96.4 / 95.7 |
+| DuckDB | 97.3 / 98.3 | – | 99.6 / 98.3 | 97.7 / 99.1 | 98.0 / 96.7 |
+| Postgres | 97.7 / 95.7 | 98.8 / 97.4 | – | 96.5 / 95.7 | 97.3 / 96.6 |
 | Snowflake | 98.0 / 96.5 | 100.0 / 99.1 | 99.6 / 97.4 | – | 98.4 / 96.5 |
-| Trino | 96.8 / 96.6 | 99.2 / 98.3 | 99.2 / 96.6 | 98.0 / 97.4 | – |
+| Trino | 96.8 / 95.7 | 99.2 / 97.4 | 99.2 / 95.7 | 97.2 / 96.6 | – |
 
 Without them, more is left to you:
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 84.8 / 88.9 | 84.4 / 88.9 | 83.2 / 88.1 | 86.0 / 90.6 |
-| DuckDB | 83.4 / 90.9 | – | 87.4 / 95.0 | 86.6 / 92.6 | 83.4 / 90.1 |
-| Postgres | 79.5 / 88.1 | 88.5 / 91.5 | – | 86.2 / 87.2 | 80.3 / 89.8 |
-| Snowflake | 80.4 / 94.0 | 87.6 / 96.5 | 86.4 / 94.0 | – | 83.2 / 95.7 |
-| Trino | 81.2 / 85.7 | 84.8 / 85.7 | 84.8 / 87.3 | 86.8 / 87.3 | – |
+| ClickHouse | – | 85.2 / 88.9 | 84.8 / 88.9 | 82.1 / 88.1 | 86.3 / 90.6 |
+| DuckDB | 84.2 / 90.9 | – | 88.1 / 95.0 | 85.8 / 92.6 | 84.2 / 90.1 |
+| Postgres | 78.5 / 88.1 | 87.3 / 91.5 | – | 84.6 / 88.1 | 79.3 / 89.8 |
+| Snowflake | 80.0 / 94.0 | 87.0 / 96.5 | 85.8 / 94.0 | – | 82.7 / 95.7 |
+| Trino | 81.7 / 84.8 | 85.2 / 84.8 | 85.2 / 86.5 | 85.6 / 86.5 | – |
 
 `migrate` also writes `QUALIFY` as a subquery for Postgres and Trino, from BigQuery, ClickHouse, DuckDB and Snowflake: 14 whole
 queries give the same rows in each direction. The shapes it can't prove are reported, with the reason.

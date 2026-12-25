@@ -7,12 +7,14 @@ import re
 from sqlglot import exp
 
 from dbt_portable.dialects import common as c
-from dbt_portable.sql_detector import generate
+from dbt_portable.sql_detector import format_text, generate
 
 D = "snowflake"
 _CLOCK = {"%H": "HH24", "%M": "MI", "%S": "SS"}
 _DATETIME = {**_CLOCK, "%Y": "YYYY", "%m": "MM", "%d": "DD"}
-_DATETIME_FORMAT = re.compile(r"(?:%[YmdHMS]|[:. /-])+")
+_DATETIME_FORMAT = re.compile(r"(?:%[YmdHMS]|[:. /-]|(?<=%d)T(?=%H))+")
+#: Directives with what separates them, or what holds letters.
+_DIRECTIVES_OR_TEXT = re.compile(r"%[-EO]?.(?:[^%\w]*%[-EO]?.)*|[^%]+")
 
 
 def _date_trunc(n: exp.Expr) -> str | None:
@@ -110,7 +112,25 @@ def _time_trunc(n: exp.Expr) -> str | None:
     return f"TIME_FROM_PARTS({', '.join(f'{u}({n.this.sql(D)})' if u in kept else '0' for u in units)})"
 
 
+def _around_the_text(n: exp.Expr) -> str | None:
+    """`FORMAT_DATE('Day %d', d)`: the emulator prints the quotes of `"Day"`, so the text stays out of the format."""
+    pattern = n.args.get("format")
+    if not isinstance(pattern, exp.Literal) or c.formatted_time(n) is not None or not format_text(pattern.name):
+        return None
+    pieces = []
+    for piece in _DIRECTIVES_OR_TEXT.findall(pattern.name):
+        if piece[0] != "%":
+            pieces.append(exp.Literal.string(piece).sql(D))
+            continue
+        part = n.copy()
+        part.set("format", exp.Literal.string(piece))
+        pieces.append(generate(part, D) or "")
+    return f"CONCAT({', '.join(pieces)})" if len(pieces) > 1 and all(pieces) else None
+
+
 def _time_format(n: exp.Expr) -> str | None:
+    if text := _around_the_text(n):
+        return text
     time, pattern = c.formatted_time(n), c.clock(n, _CLOCK)
     if time is None or not pattern:
         return None
@@ -126,7 +146,7 @@ def _parse_datetime(n: exp.Expr) -> str | None:
     text = n.args.get("format")
     if not isinstance(text, exp.Literal) or not _DATETIME_FORMAT.fullmatch(text.name):
         return None
-    pattern = re.sub("%[A-Za-z]", lambda m: _DATETIME[m.group(0)], text.name)
+    pattern = re.sub("%[A-Za-z]", lambda m: _DATETIME[m.group(0)], text.name.replace("T", '"T"'))
     return f"TO_TIMESTAMP_NTZ({n.this.sql(D)}, '{pattern}')"
 
 

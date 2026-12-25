@@ -67,6 +67,9 @@ BY_HAND = {
         "json_query('{\"a\": null}', '$.a')",
         "json_query(j, '$.a')",
         "json_value_array(j, '$.a')",
+        # The emulator only reads `"T"` in a format, no other text.
+        "parse_date('Day %Y%m%d', concat('Day ', ymd))",
+        "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
         "safe_cast(q as datetime)",
         "safe_cast(q as time)",
         "safe_cast(q as timestamp)",

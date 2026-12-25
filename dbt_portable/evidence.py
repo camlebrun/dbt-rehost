@@ -16,6 +16,7 @@ from pathlib import Path
 from sqlglot import exp
 
 from dbt_portable.constants import CONFIDENCE_EMULATOR, CONFIDENCE_RUN
+from dbt_portable.sql_detector import format_text
 
 EVIDENCE_PATH = Path(__file__).parent / "evidence.json"
 
@@ -145,7 +146,8 @@ def executed() -> dict[str, frozenset[str]]:
 def _directives(value: object) -> str:
     if not isinstance(value, exp.Literal):
         return "computed"
-    return "".join(sorted(set(re.findall(r"%[-EO]?.", value.this))))
+    directives = "".join(sorted(set(re.findall(r"%[-EO]?.", value.this))))
+    return f"{directives} text" if format_text(value.this) else directives  # `T` is a pattern on some engines
 
 
 @lru_cache(maxsize=1)

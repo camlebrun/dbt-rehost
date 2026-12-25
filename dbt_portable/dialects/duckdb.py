@@ -79,6 +79,12 @@ def _bytes(function: str) -> c.Rule:
 
 
 RULES: c.Rules = {
+    exp.Datetime: lambda n: (
+        # A TIMESTAMP is read in the time zone of the session otherwise.
+        f"(({n.this.sql(D)} AT TIME ZONE 'UTC') AT TIME ZONE {n.expression.sql(D)})"
+        if isinstance(n.args.get("expression"), exp.Literal)
+        else None
+    ),
     exp.ArrayToString: lambda n: c.replaced(n, D),
     exp.LowerHex: lambda n: f"LOWER({text})" if (text := _bytes("HEX")(n)) else None,
     exp.TimeToStr: _time_format,

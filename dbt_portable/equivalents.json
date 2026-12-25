@@ -570,7 +570,7 @@
     "date_part('epoch', t)"
    ],
    "trino": [
-    "to_unixtime(t)"
+    "to_unixtime(with_timezone(t, 'UTC'))"
    ],
    "clickhouse": [
     "toUnixTimestamp64Micro(t) / 1000000"
@@ -582,7 +582,7 @@
     "to_timestamp(e) at time zone 'UTC'"
    ],
    "trino": [
-    "cast(from_unixtime(e) as timestamp(6))"
+    "cast(from_unixtime(e, 'UTC') as timestamp(6))"
    ],
    "clickhouse": [
     "toDateTime(e, 'UTC')"
@@ -1145,11 +1145,16 @@
    ]
   },
   {
+   "snowflake": [
+    "cast(n as number(28, 6)) / 2"
+   ],
+   "postgres": [
+    "n::numeric / 2"
+   ]
+  },
+  {
    "duckdb": [
     "cast(date_trunc('month', d) as timestamptz)"
-   ],
-   "snowflake": [
-    "cast(date_trunc('month', d) as timestamp_tz)"
    ],
    "postgres": [
     "date_trunc('month', d)"
