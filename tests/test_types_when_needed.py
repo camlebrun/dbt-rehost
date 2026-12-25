@@ -154,7 +154,8 @@ def test_without_an_answer_the_command_goes_on(project, monkeypatch, capsys, bro
         monkeypatch.setattr(warehouse_types, "run_dbt", instead)
     assert run(project, "migrate", "--yes") == 0
     shown = _shown(capsys)
-    assert "Types unknown for 2 of 2 model(s)" in shown and reason in shown
+    assert "Types unknown for 2 of 2 model(s)" in shown
+    assert reason.replace(" ", "") in shown.replace(" ", "")  # the screen may cut a long path anywhere
     assert (project / "models" / "fct.sql").read_text() == FCT
     assert not (project / warehouse_types.TYPES_FILE).exists()
 
