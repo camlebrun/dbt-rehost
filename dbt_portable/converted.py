@@ -50,6 +50,11 @@ def _mirror(source: Path, folder: Path, changed: dict[Path, str], resources: set
             _link(path, folder / path.name)
 
 
+def mirror_project(project_dir: Path, folder: Path, changed: dict[Path, str] | None = None) -> None:
+    """A copy of the project in `folder`, where dbt can write. `changed`: the files with another text."""
+    _mirror(project_dir, folder, changed or {}, _resource_folders(project_dir))
+
+
 def _link(path: Path, link: Path) -> None:
     try:
         link.symlink_to(path, target_is_directory=path.is_dir())
@@ -72,8 +77,7 @@ def parse_on_target(config: ProjectConfig, dialect: str, changes: list[tuple[Pat
         return OnTarget(NOT_CHECKED)
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name) / "project"
-        changed = {path: updated for path, _, updated in changes}
-        _mirror(config.project_dir, folder, changed, _resource_folders(config.project_dir))
+        mirror_project(config.project_dir, folder, {path: updated for path, _, updated in changes})
         done = run_dbt(config, folder, dialect, ["parse"])
     if done.returncode == 0:
         return OnTarget(READ)

@@ -45,7 +45,9 @@ class Probe(NamedTuple):
     macros: frozenset[str] = frozenset()
 
 
-def run_dbt(config: ProjectConfig, folder: Path, dialect: str, command: list[str]) -> subprocess.CompletedProcess[str]:
+def run_dbt(
+    config: ProjectConfig, folder: Path, dialect: str, command: list[str], timeout: float | None = None
+) -> subprocess.CompletedProcess[str]:
     """Runs dbt on `dialect` in `folder`, a temporary project, with the user's profile."""
     # No shell=True, args are a fixed list (not a shell string built from
     # untrusted input) — the target name comes from
@@ -64,6 +66,7 @@ def run_dbt(config: ProjectConfig, folder: Path, dialect: str, command: list[str
         env={**os.environ, "DBT_SEND_ANONYMOUS_USAGE_STATS": "false", "DBT_USE_COLORS": "false", "DBT_LOG_FORMAT": "text"},
         capture_output=True,
         text=True,
+        timeout=timeout,
     )
 
 

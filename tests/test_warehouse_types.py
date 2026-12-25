@@ -135,6 +135,7 @@ def test_the_types_are_read_in_the_database(project):
     outcome = warehouse_types.read(load_project_config(project), "duckdb")
     assert set(outcome.failures) == {"models/not_built.sql", "models/reads_later.sql"}
     assert "nowhere" in outcome.failures["models/not_built.sql"]
+    assert "_probe" not in outcome.failures["models/not_built.sql"]
     assert outcome.failures["models/reads_later.sql"] == "not built in the database: later"
     known = warehouse_types.load(project, "duckdb")
     assert known.of(project / "models" / "fct.sql") == {"raw_day": "string", "price": "numeric", "d": "date", "m": "timestamp"}

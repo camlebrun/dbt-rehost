@@ -39,6 +39,7 @@ from dbt_portable.rules import (
 from dbt_portable.rules_base import Rule, RuleContext, RuleSpec, Strategy
 from dbt_portable.sql_rewriter import CompileCheck, Macro, RenderCalls, SqlRewriter
 from dbt_portable.type_probe import TypeProber
+from dbt_portable.warehouse_types import WarehouseTypes
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,8 @@ class BuiltinContext(RuleContext):
     render_calls: RenderCalls | None = None
     #: `coexist --rewrite-qualify`.
     rewrite_qualify: bool = False
+    #: What the command read in the source. None: only what is in the file.
+    known_types: WarehouseTypes | None = None
 
     @cached_property
     def source_types(self) -> dict[str, str]:
@@ -77,6 +80,7 @@ class BuiltinContext(RuleContext):
 
 def _sql_expressions(c: BuiltinContext) -> list[Rule]:
     project_dir = c.config.project_dir
+    known = c.known_types or (warehouse_types.load(project_dir, c.source) if project_dir else None)
     return [
         SqlRewriter(
             c.source,
@@ -87,7 +91,7 @@ def _sql_expressions(c: BuiltinContext) -> list[Rule]:
             c.strategies,
             c.render_calls,
             types=column_types(project_dir, c.source) if project_dir else {},
-            model_types=warehouse_types.load(project_dir, c.source).of if project_dir else lambda path: None,
+            model_types=known.of if known else lambda path: None,
             rewrite_qualify=c.rewrite_qualify,
         )
     ]

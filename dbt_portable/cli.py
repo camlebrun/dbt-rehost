@@ -67,6 +67,7 @@ from dbt_portable.registry import load_rule_files, registered_rules, registered_
 from dbt_portable.report import Reporter
 from dbt_portable.scanner import Scanner, build_file_groups
 from dbt_portable.type_probe import TypeProber
+from dbt_portable.warehouse_types import WarehouseTypes
 
 try:
     from rich_argparse import RichHelpFormatter as HelpFormatter
@@ -108,8 +109,10 @@ def _model_sql_files(config: ProjectConfig, files: list[Path]) -> list[Path]:
     return [f for f in files if f.suffix == ".sql" and config.project_dir / "models" in f.parents]
 
 
-def cmd_analyze(config: ProjectConfig, out: Path, paths: list[Path] | None, source: str, targets: list[str]) -> int:
-    scanner = Scanner(build_file_groups(config, targets, coexist=True, source=source), config.project_dir)
+def cmd_analyze(
+    config: ProjectConfig, out: Path, paths: list[Path] | None, source: str, targets: list[str], types: WarehouseTypes
+) -> int:
+    scanner = Scanner(build_file_groups(config, targets, coexist=True, source=source, known_types=types), config.project_dir)
     reporter = Reporter(config.project_dir)
 
     files, findings = scanner.collect_findings(paths)
@@ -129,6 +132,7 @@ def cmd_analyze(config: ProjectConfig, out: Path, paths: list[Path] | None, sour
         files=files,
         findings=findings,
         expressions=scanner.expressions(paths),
+        types=types,
     )
     markdown, _ = audit.write(out, report)
     reporter.analyze_summary(markdown, files, findings)
@@ -141,11 +145,12 @@ def compute_changes(
     targets: list[str],
     coexist: bool,
     paths: list[Path] | None,
+    types: WarehouseTypes,
     rewrite_qualify: bool = False,
 ) -> tuple[audit.Changes, list[Path], list[Finding]]:
     """((path, original, updated) for each file to change, files scanned, findings).
     Nothing is on disk yet, so the findings are those of the original files."""
-    groups = build_file_groups(config, targets, coexist, source, rewrite_qualify=rewrite_qualify)
+    groups = build_file_groups(config, targets, coexist, source, rewrite_qualify=rewrite_qualify, known_types=types)
     scanner = Scanner(groups, config.project_dir)
     changed = scanner.fix_all(paths)
     files, findings = scanner.collect_findings(paths)
@@ -172,13 +177,14 @@ def cmd_rewrite(
     coexist: bool,
     apply: bool,
     paths: list[Path] | None,
+    types: WarehouseTypes,
     report_path: Path | None = None,
     rewrite_qualify: bool = False,
 ) -> int:
     reporter = Reporter(config.project_dir)
-    changed, files, findings = compute_changes(config, source, targets, coexist, paths, rewrite_qualify)
+    changed, files, findings = compute_changes(config, source, targets, coexist, paths, types, rewrite_qualify)
     # Before anything is written: it is about the SQL of the source.
-    groups = build_file_groups(config, targets, coexist, source) if report_path else []
+    groups = build_file_groups(config, targets, coexist, source, known_types=types) if report_path else []
     expressions = Scanner(groups, config.project_dir).expressions(paths)
     for path, original, updated in changed:
         reporter.render_diff(path, original, updated)
@@ -201,6 +207,7 @@ def cmd_rewrite(
             applied=apply,
             on_target=on_target,
             expressions=expressions,
+            types=types,
         )
         markdown, data = audit.write(report_path, report)
         reporter.console.print(f"[bold]Report written to:[/bold] {escape(str(markdown))} and {escape(data.name)}")
@@ -214,10 +221,11 @@ def cmd_diff(
     targets: list[str],
     coexist: bool,
     paths: list[Path] | None,
+    types: WarehouseTypes,
     rewrite_qualify: bool = False,
 ) -> int:
     reporter = Reporter(config.project_dir)
-    changed, _, _ = compute_changes(config, source, targets, coexist, paths, rewrite_qualify)
+    changed, _, _ = compute_changes(config, source, targets, coexist, paths, types, rewrite_qualify)
     mode = "coexist" if coexist else "migrate"
     reporter.write_diff(out, f"dbt-portable {mode}: {source} to {', '.join(targets)}", changed)
     reporter.console.print(f"[bold]{len(changed)}[/bold] file(s) would change. Diff written to: {out}")
@@ -279,13 +287,28 @@ def cmd_types(config: ProjectConfig, source: str, models: list[str] | None) -> i
     return 0
 
 
-def _warn_about_types(config: ProjectConfig, source: str) -> None:
-    changed = warehouse_types.load(config.project_dir, source).changed
-    if changed:
-        Console(stderr=True).print(
-            f"[yellow]Types not used for {len(changed)} model(s) changed since `dbt-portable types`:[/yellow] "
-            + escape(", ".join(changed))
-        )
+def _read_types(
+    config: ProjectConfig, source: str, paths: list[Path] | None, *, write: bool, offline: bool, timeout: float
+) -> WarehouseTypes:
+    console = Console(stderr=True)
+
+    def announce(missing: int) -> None:
+        console.print(f"Reading the types of {missing} model(s) in {source}. No row is read, --no-types skips it.")
+
+    files = Scanner([], config.project_dir).models(paths)
+    types = warehouse_types.for_command(
+        config, source, files, write=write, offline=offline, timeout=timeout, before_asking=announce
+    )
+    if types.unknown:
+        console.print(f"[yellow]Types unknown for {len(types.unknown)} of {len(types.asked)} model(s):[/yellow]")
+        models_of: dict[str, list[str]] = {}
+        for path, reason in types.unknown.items():
+            models_of.setdefault(reason, []).append(Path(path).stem)
+        for reason, models in models_of.items():
+            more = f" and {len(models) - 5} more" if len(models) > 5 else ""
+            console.print(f"  - {escape(', '.join(models[:5]))}{more}: {escape(reason)}")
+        console.print(f"What depends on them is left by hand. {escape(types.to_do)}")
+    return types
 
 
 def cmd_probe_types(config: ProjectConfig, target: str, dialect_input: str) -> int:
@@ -472,6 +495,28 @@ def _add_paths_argument(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_types_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--no-types",
+        action="store_true",
+        help="Don't connect to the source to read the types of the columns. Those already read are still used",
+    )
+    parser.add_argument(
+        "--types-timeout",
+        type=_seconds,
+        default=warehouse_types.TIMEOUT,
+        metavar="SECONDS",
+        help="How long to wait for these types before going on without them (default: %(default)g)",
+    )
+
+
+def _seconds(text: str) -> float:
+    value = float(text)
+    if not 0 < value < float("inf"):
+        raise argparse.ArgumentTypeError("must be more than 0")
+    return value
+
+
 def _add_rewrite_qualify_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--rewrite-qualify",
@@ -544,6 +589,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_targets_argument(analyze_parser)
     _add_dialect_input_argument(analyze_parser)
     _add_paths_argument(analyze_parser)
+    _add_types_arguments(analyze_parser)
 
     coexist_parser = subparsers.add_parser(
         "coexist",
@@ -556,6 +602,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_targets_argument(coexist_parser)
     _add_dialect_input_argument(coexist_parser)
     _add_paths_argument(coexist_parser)
+    _add_types_arguments(coexist_parser)
     _add_rewrite_qualify_argument(coexist_parser)
 
     migrate_parser = subparsers.add_parser(
@@ -569,6 +616,7 @@ def build_parser() -> argparse.ArgumentParser:
     migrate_parser.add_argument("--target", required=True, help="Dialect to move the project to.")
     _add_dialect_input_argument(migrate_parser)
     _add_paths_argument(migrate_parser)
+    _add_types_arguments(migrate_parser)
 
     diff_parser = subparsers.add_parser(
         "diff",
@@ -582,6 +630,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_targets_argument(diff_parser)
     _add_dialect_input_argument(diff_parser)
     _add_paths_argument(diff_parser)
+    _add_types_arguments(diff_parser)
     _add_rewrite_qualify_argument(diff_parser)
 
     verify_parser = subparsers.add_parser(
@@ -723,14 +772,15 @@ def main(argv: list[str] | None = None) -> int:
             paths = [*args.paths, *model_paths(config, args.models or [])] or None
             requested = [args.target] if args.command == "migrate" else args.targets
             targets = resolve_targets(config, source, requested)
-            _warn_about_types(config, source)
+            write = getattr(args, "yes", False)
+            types = _read_types(config, source, paths, write=write, offline=args.no_types, timeout=args.types_timeout)
             if args.command == "analyze":
                 out = args.out or config.project_dir / "docs" / "cross_database_portability.md"
-                return cmd_analyze(config, out, paths, source, targets)
+                return cmd_analyze(config, out, paths, source, targets, types)
             if args.command == "diff":
-                return cmd_diff(config, args.out, source, targets, args.mode == "coexist", paths, rewrite_qualify)
+                return cmd_diff(config, args.out, source, targets, args.mode == "coexist", paths, types, rewrite_qualify)
             coexist = args.command == "coexist"
-            return cmd_rewrite(config, source, targets, coexist, args.yes, paths, args.report, rewrite_qualify)
+            return cmd_rewrite(config, source, targets, coexist, args.yes, paths, types, args.report, rewrite_qualify)
         if args.command == "verify":
             return cmd_verify(config, args.dialects, args.update)
         if args.command == "types":

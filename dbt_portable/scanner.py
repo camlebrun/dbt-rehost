@@ -17,6 +17,7 @@ from dbt_portable.registry import registered_rules, registered_strategies
 from dbt_portable.rules_base import Rule
 from dbt_portable.sql_rewriter import Macro, SqlRewriter
 from dbt_portable.type_probe import TypeProber
+from dbt_portable.warehouse_types import WarehouseTypes
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ def build_file_groups(
     prober: TypeProber | None = None,
     macro: Callable[[str], Macro] | None = None,
     rewrite_qualify: bool = False,
+    known_types: WarehouseTypes | None = None,
 ) -> list[FileGroup]:
     """The rules for rewriting `source` SQL/YAML so that it runs on `targets`, next to
     `source` (`coexist`) or instead of it."""
@@ -75,6 +77,7 @@ def build_file_groups(
         strategies=tuple(registered_strategies()),
         render_calls=lambda calls: render_calls(config, calls, targets[0]),
         rewrite_qualify=rewrite_qualify,
+        known_types=known_types,
     )
     # Registered rules first: they see the text as `analyze` reported it.
     specs = [*registered_rules(), *BUILTIN_RULES]
@@ -146,6 +149,10 @@ class Scanner:
             elif resolved.suffix in suffixes and _within_roots(resolved):
                 files.append(resolved)
         return sorted(set(files))
+
+    def models(self, paths: list[Path] | None = None) -> list[Path]:
+        """The SQL files of the models, among `paths`."""
+        return self._iter_files(paths, ["models"], (".sql",))
 
     def _iter_group_files(self, group: FileGroup, paths: list[Path] | None) -> list[Path]:
         return self._iter_files(paths, group.roots, group.suffixes)
