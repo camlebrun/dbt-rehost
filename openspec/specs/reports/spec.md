@@ -28,3 +28,31 @@ Each finding SHALL give its file, position, rule, dialects, support, confidence 
 - **WHEN** `migrate --dry-run --report report.md` is run
 - **THEN** the report is written, says that no file was changed, and the project's files are untouched
 
+### Requirement: A report says whether the types were known
+When the source isn't BigQuery, the summary of a report SHALL give the number of models whose types are known, and the reason for the others, in Markdown and in JSON.
+
+#### Scenario: Two models aren't built on the source
+- **WHEN** the types of 10 models are read and 2 of them don't exist in the database
+- **THEN** the summary says 8 of 10, and names the two models with the reason
+
+### Requirement: A manual finding names the difference
+When the knowledge base covers the function, a manual finding SHALL say which behaviour differs or which evidence is missing, instead of a general reason.
+
+#### Scenario: Missing execution
+- **WHEN** `string_agg` is manual on Snowflake because its cases were never executed there
+- **THEN** the report says so, and says that a group with only NULLs is where the dialects differ
+
+### Requirement: A rewrite shows its evidence
+For a rewrite covered by the knowledge base, the JSON report SHALL give the engine and version that executed its cases.
+
+#### Scenario: Verified on Postgres
+- **WHEN** a rewrite was verified on Postgres
+- **THEN** its JSON finding names Postgres and the version
+
+### Requirement: A report leads to the model and the line
+The report SHALL list each file with its model name and the lines left to do by hand, and give the share of findings rewritten automatically.
+
+#### Scenario: One line to do by hand
+- **WHEN** a finding on line 7 of `fct_orders.sql` is left to a human
+- **THEN** the report shows `fct_orders` with line 7, and the JSON has `manual_lines: [7]`
+

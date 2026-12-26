@@ -4,7 +4,7 @@
 How a rewrite is chosen and written, for one target or for several, and how drift is caught.
 ## Requirements
 ### Requirement: Arbitration order is strict — macro, then sqlglot, then hardcode
-For every finding the system attempts to auto-fix, it SHALL attempt resolution in this order and SHALL NOT skip a step for convenience: (1) a native dbt cross-database macro, verified via the compiled output showing which adapter-dispatched implementation was used; (2) a `sqlglot` transpile from the source to the target dialect, verified by compiling and diffing rendered output on both dialects; (3) a manually-authored hardcoded expression, used only when neither of the above succeeds, and only shipped after empirical verification (`dbt show`/`dbt run`) when the concern is a runtime value rather than syntax.
+For every finding the system attempts to auto-fix, it SHALL attempt resolution in this order and SHALL NOT skip a step for convenience: (1) a native dbt cross-database macro, verified via the compiled output showing which adapter-dispatched implementation was used; (2) a `sqlglot` transpile from the source to the target dialect, verified by compiling and diffing rendered output on both dialects and, when the source is BigQuery, by an execution on the target; (3) a manually-authored hardcoded expression, used only when neither of the above succeeds, and only shipped after empirical verification (`dbt show`/`dbt run`) when the concern is a runtime value rather than syntax.
 
 #### Scenario: Native macro available and unambiguous
 - **WHEN** a found expression has a dbt cross-database macro with a fixed, unambiguous argument mapping
@@ -23,7 +23,7 @@ For every finding the system attempts to auto-fix, it SHALL attempt resolution i
 - **THEN** the system does not use it and reports the finding
 
 #### Scenario: No macro, sqlglot succeeds
-- **WHEN** no cross-database macro exists for a found expression, and a Jinja-masked `sqlglot.transpile` produces a compiling, diff-verified equivalent on the target dialect
+- **WHEN** no cross-database macro exists for a found expression, and a Jinja-masked `sqlglot.transpile` produces a compiling, diff-verified equivalent on the target dialect, whose cases were executed there when the source is BigQuery
 - **THEN** the system auto-rewrites using the transpiled expression
 
 #### Scenario: Neither macro nor sqlglot suffice
@@ -136,7 +136,7 @@ With `migrate`, when the target has no `QUALIFY`, the system SHALL write a subqu
 - **THEN** the `QUALIFY` is reported, not rewritten
 
 ### Requirement: A QUALIFY that can't be proven is reported
-The system SHALL report a `QUALIFY`, with its reason, and SHALL NOT rewrite it, when the subquery could return other rows or other columns: `select *`, a column without a name or a name given twice, `distinct`, `order by` or `limit` after it, a name of the condition that is also the alias of another expression, or Jinja that decides the columns. With `coexist` it SHALL always be reported.
+The system SHALL report a `QUALIFY`, with its reason, and SHALL NOT rewrite it, when the subquery could return other rows or other columns: `select *`, a column without a name or a name given twice, `distinct`, `order by` or `limit` after it, a name of the condition that is also the alias of another expression, or Jinja that decides the columns. With `coexist` it SHALL also be reported for a name that needs quotes when the dialects of the run don't write them the same way, and it SHALL be reported unless `--rewrite-qualify` is given.
 
 #### Scenario: A limit after the filter
 - **WHEN** a model contains `select a from t qualify row_number() over (partition by a order by b) = 1 order by a limit 2`
@@ -150,10 +150,378 @@ The system SHALL report a `QUALIFY`, with its reason, and SHALL NOT rewrite it, 
 - **WHEN** a model contains `select -a as a from t qualify row_number() over (order by a) = 1`
 - **THEN** it is reported, because `a` isn't the same thing on every source
 
+#### Scenario: A name in quotes
+- **WHEN** a model written for BigQuery contains ``select id as `my col` from t qualify row_number() over (partition by g order by id) = 1`` and is converted with `coexist --rewrite-qualify --target postgres`
+- **THEN** it is reported, and the advice is to give a plain alias
+
+#### Scenario: Quotes that aren't needed
+- **WHEN** the same model is written with `` `Total` `` and converted with `migrate` or `coexist --rewrite-qualify`
+- **THEN** the inner and the outer query both write `Total` without quotes
+
 ### Requirement: Rows that nothing tells apart are said
 When every key of the `order by` of the window is also in its `partition by`, or when it has no `order by`, the system SHALL rewrite the `QUALIFY` and the report SHALL say that the source may keep any of these rows.
 
 #### Scenario: Ordered by a key of the group
 - **WHEN** a model contains `qualify row_number() over (partition by station_id, day order by day desc) = 1`
 - **THEN** it is rewritten, and listed in "Rewritten, but to check"
+
+### Requirement: A function never executed from BigQuery is reported
+When the source is BigQuery, the system SHALL report a function, or a shape of its arguments, that has no execution on the target, whether its SQL reads the same there or sqlglot translates it. The finding SHALL be manual, SHALL name the source and the target, and SHALL propose sqlglot's translation when there is one. The lookup SHALL be indexed by abstract function per dialect, never by pair. SQL from a strategy registered by the user SHALL still be written.
+
+#### Scenario: It reads the same and was never executed
+- **WHEN** a model contains a function that no case has, and the target reads the same text
+- **THEN** the report has a manual finding `never executed from bigquery to <target>`, and the SQL is unchanged
+
+#### Scenario: Only sqlglot translates it
+- **WHEN** a model contains `format_date('%U', d)` and the target is Postgres
+- **THEN** the finding is manual, the SQL is unchanged, and the translation is only proposed
+
+#### Scenario: The share says it
+- **WHEN** the only finding of a project is a function that was never executed
+- **THEN** the share of SQL expressions with nothing to do by hand is under 100 %
+
+### Requirement: The week of a date counts from Sunday
+From BigQuery, `extract(week from d)` SHALL return BigQuery's number on the target: weeks start on Sunday, and the days before the first Sunday are in week 0. It SHALL be written by the hand-written step with the tier `run-verified` (`emulator-verified` on an emulator), or reported.
+
+#### Scenario: A Monday in the second week
+- **WHEN** `extract(week from date '2024-01-08')` is converted to DuckDB, Postgres or Trino
+- **THEN** it returns 1, not 2, or the finding is manual
+
+#### Scenario: Before the first Sunday
+- **WHEN** `extract(week from date '2024-01-06')` is converted
+- **THEN** it returns 0, or the finding is manual
+
+### Requirement: A NULL argument makes `greatest` and `least` NULL
+From BigQuery, `greatest` and `least` SHALL return NULL as soon as one argument is NULL, on every target. Where the engine ignores NULL, the hand-written step SHALL write the test, with the tier `run-verified`.
+
+#### Scenario: One NULL on Postgres
+- **WHEN** `greatest(a, b)` is converted to Postgres and `b` is NULL
+- **THEN** the result is NULL
+
+### Requirement: `substr` from position 0 starts at the first character
+From BigQuery, a start written `0` SHALL give the same text as a start of 1. It SHALL be written by the hand-written step with the tier `run-verified`, or reported. A start that is computed SHALL be reported unless its cases, 0 included, were executed.
+
+#### Scenario: Position 0
+- **WHEN** `substr('hello', 0, 2)` is converted to any target
+- **THEN** it returns `he`, or the finding is manual
+
+### Requirement: A search in an array is rewritten or reported
+From BigQuery, `x in unnest([a, b])` SHALL be written `x in (a, b)` by the hand-written step, with the tier `run-verified`, when the list is written in the SQL. In any other case, on a target that refuses it, it SHALL be reported.
+
+#### Scenario: A list
+- **WHEN** `status in unnest(['paid', 'sent'])` is converted to Postgres
+- **THEN** it becomes `status in ('paid', 'sent')`
+
+#### Scenario: An array column
+- **WHEN** `x in unnest(tags)` is converted to Postgres
+- **THEN** the finding is manual
+
+### Requirement: A window without a frame is reported for Snowflake
+When Snowflake is the source or the target, `last_value`, `nth_value`, and `first_value` that skips NULL, over a window with an order and no frame, SHALL be reported as manual: Snowflake reads the whole group, the others stop at the current row.
+
+#### Scenario: No frame
+- **WHEN** `last_value(a) over (order by b)` is converted to Snowflake
+- **THEN** the finding is manual and says to write the frame
+
+### Requirement: A NULL is a value for `first_value` and `last_value`
+From BigQuery to ClickHouse, `first_value` and `last_value` SHALL be written, by the hand-written step with the tier `run-verified`, with the functions that keep NULL. From ClickHouse, they SHALL be written with `ignore nulls`, or reported.
+
+#### Scenario: The last value is NULL
+- **WHEN** the last row of a group is NULL and the target is ClickHouse
+- **THEN** `last_value` returns NULL
+
+### Requirement: `regexp_replace` replaces as many matches as the source
+From DuckDB and Postgres, `regexp_replace` SHALL replace the first match without the flag `g`, and all of them with it, on every target. It SHALL be written by the hand-written step where it was executed, and reported elsewhere, as well as with any other flag.
+
+#### Scenario: The first match on ClickHouse
+- **WHEN** `regexp_replace(a, 'x', 'y')` is converted from DuckDB to ClickHouse
+- **THEN** it becomes `replaceRegexpOne(a, 'x', 'y')`
+
+#### Scenario: The first match on Trino
+- **WHEN** `regexp_replace(a, 'x', 'y')` is converted from Postgres to Trino
+- **THEN** the finding is manual, and says that Trino replaces every match
+
+### Requirement: Nothing right means reported
+When every step of a function returned another value or was refused on the target, the system SHALL report it even if the target reads the same text.
+
+#### Scenario: An array column on ClickHouse
+- **WHEN** `from unnest(tags) as x` is converted to ClickHouse
+- **THEN** the finding is manual
+
+### Requirement: The types of a seed are the ones of the target
+The system SHALL convert a type written in the `column_types` of a seed when the target doesn't have this word, even if a cast gives the same type everywhere. Types SHALL be indexed by abstract type per dialect, never by pair. This is a hand-written rewrite, step 3 of the arbitration, run-verified on DuckDB, Postgres, Trino and ClickHouse, and emulator-verified on Snowflake.
+
+#### Scenario: A key of BigQuery
+- **WHEN** a seed has `column_types: {id: int64}` and the project is converted for Postgres
+- **THEN** the type is `bigint`, and `dbt seed` creates the table
+
+### Requirement: A second project is compared table by table
+`examples/retail` SHALL be converted, built twice on each engine and compared with BigQuery. A table that isn't built SHALL be counted as left by hand only when the report names its model or one that it reads.
+
+#### Scenario: Nothing was reported
+- **WHEN** a model is refused by the target and neither it nor what it reads has a line left by hand
+- **THEN** the campaign fails and names the model
+
+### Requirement: A division by a window keeps its decimals
+The system SHALL convert `a / f(b) over (...)` as any other division, with the step of the arbitration proven for a division on this dialect, run-verified, and emulator-verified on Snowflake.
+
+#### Scenario: The share of a total
+- **WHEN** `n / sum(n) over ()` is converted for Postgres, and `n` is an integer
+- **THEN** the result has decimals, as on BigQuery
+
+### Requirement: A calendar is written on every target
+`from unnest(generate_date_array(a, b)) as day`, by a number of days or weeks, SHALL be written by hand for each dialect, step 3 of the arbitration, run-verified, and emulator-verified on Snowflake. By month, or with a column in its bounds on ClickHouse and Snowflake, it SHALL be reported.
+
+#### Scenario: Every day of a month
+- **WHEN** a model reads `unnest(generate_date_array(date '2024-02-27', date '2024-03-02')) as day` and is converted for Postgres
+- **THEN** it gives 5 days, February 29 included
+
+### Requirement: A partition of BigQuery doesn't stop DuckDB
+When the target is DuckDB, `migrate` SHALL remove `partition_by` when it is a dictionary, and `coexist` SHALL keep it for the source only. It changes how the table is stored, none of its rows. This is a hand-written rewrite, step 3 of the arbitration, run-verified on DuckDB. In a `.yml` file, it SHALL be reported.
+
+#### Scenario: A table partitioned by month
+- **WHEN** a model has `config(partition_by={'field': 'day', 'data_type': 'date', 'granularity': 'month'})` and is converted for DuckDB
+- **THEN** the model is built, with the same rows as on BigQuery
+
+### Requirement: No row before gives NULL
+`lag` and `lead` without a default SHALL give NULL when there is no such row, whatever the column is. This is step 3 of the arbitration on ClickHouse, run-verified.
+
+#### Scenario: The first row on ClickHouse
+- **WHEN** `lag(id) over (order by id)` is converted for ClickHouse and `id` isn't Nullable
+- **THEN** the first row gives NULL, not 0
+
+### Requirement: An alias never hides a column on ClickHouse
+When a SELECT gives an expression the name of a column that it reads elsewhere, the system SHALL write this column with its table for ClickHouse, step 3 of the arbitration, run-verified. When the FROM holds several tables, it SHALL be reported.
+
+#### Scenario: A column read after its alias
+- **WHEN** `select n + 1 as n, n * 10 as m from t` is converted for ClickHouse
+- **THEN** `m` is computed from the column, as on BigQuery
+
+### Requirement: Dates before 1970 are kept on ClickHouse
+Types SHALL be indexed by abstract type per dialect, never by pair, and a date or a timestamp SHALL be written with a type that holds the years 1900 to 2299. This is step 3 of the arbitration, run-verified.
+
+#### Scenario: A date of birth
+- **WHEN** `date_trunc(cast('1967-03-15' as date), month)` is converted for ClickHouse
+- **THEN** the result is 1967-03-01
+
+### Requirement: What ClickHouse refuses in a join is reported
+An outer join whose condition compares two tables with anything but an equality SHALL be reported for ClickHouse, run-verified.
+
+#### Scenario: The last rate before a day
+- **WHEN** a model has `left join rates on a.currency = rates.currency and rates.valid_from <= a.day`
+- **THEN** it is reported, and the advice names `asof left join`
+
+### Requirement: An exact function is never written as an approximate one
+When a source writes an approximate function of another warehouse with its exact function, the reverse reading SHALL NOT be
+used: the exact function SHALL stay exact on every target.
+
+#### Scenario: A distinct count from Postgres
+- **WHEN** `count(distinct customer_id)` is converted from Postgres to any target
+- **THEN** the written SQL counts exactly
+
+### Requirement: BigQuery is a proven target
+A rewrite toward BigQuery SHALL only be written when BigQuery returned the source's values for it. An `order by` without a
+place for NULLs SHALL keep them at the end where the source has them.
+
+#### Scenario: A window from DuckDB
+- **WHEN** `row_number() over (order by n)` is converted from DuckDB to BigQuery
+- **THEN** it is written `row_number() over (order by n is null, n)`
+
+### Requirement: The types are read by the command that needs them
+When the source isn't BigQuery, `migrate`, `coexist`, `diff` and `analyze` SHALL read in the source database the types of the models that have none, or whose file or macros changed since. No row SHALL be read. Types SHALL be indexed by abstract type per dialect, never by pair, and SHALL only choose between rewrites already proven: the arbitration step and the confidence tier don't change.
+
+#### Scenario: A first migration
+- **WHEN** `migrate --dialect-input postgres --target clickhouse --yes` is run on a project built on Postgres, without a types file
+- **THEN** the types are read first, and the SQL is the same as after `dbt-portable types`
+
+#### Scenario: Types already known
+- **WHEN** every model has types and none changed
+- **THEN** no connection is opened
+
+#### Scenario: From BigQuery
+- **WHEN** the source is BigQuery
+- **THEN** no connection is opened for the types
+
+### Requirement: Missing types never stop a migration
+When the types can't be read, the command SHALL go on, SHALL leave by hand what depends on them, and SHALL say for how many models and why. It SHALL stop waiting for the database after a limit.
+
+#### Scenario: The database is stopped
+- **WHEN** `migrate` is run and the source database doesn't answer
+- **THEN** the project is converted, the screen says that the types are unknown and how to read them, and the exit code is the one of a success
+
+### Requirement: A dry run doesn't touch the project to read the types
+With `--dry-run`, and for `diff` and `analyze`, the types SHALL be used without writing the types file or a temporary model in the project.
+
+#### Scenario: A dry run on a clean repository
+- **WHEN** `migrate --dry-run` reads the types of a project
+- **THEN** no file of the project is created, changed or removed
+
+### Requirement: A failed case blocks an automatic rewrite
+When an abstract function has cases executed on the target, the system SHALL write SQL from an arbitration step (dbt macro, sqlglot or hand-written) only if that SQL passes them, with the tier `run-verified`, or `emulator-verified` on an emulator. When a step fails, the next SHALL be tried. This lookup SHALL be indexed by abstract function per dialect, never by pair.
+
+#### Scenario: sqlglot returns another value
+- **WHEN** sqlglot's SQL for `to_hex` fails its cases on the target and the hand-written SQL passes them
+- **THEN** the hand-written SQL is written, with the tier `run-verified`
+
+#### Scenario: No step passes
+- **WHEN** every step fails its cases
+- **THEN** the original SQL is unchanged and the finding is manual
+
+### Requirement: No option forces an unproven rewrite
+The system SHALL NOT offer an option that writes hand-written SQL whose cases were not executed on the target. That SQL, at the hand-written step and below `run-verified`, SHALL only be proposed in the report.
+
+#### Scenario: Never executed on Snowflake
+- **WHEN** the entry for `regex_contains` has no execution on Snowflake
+- **THEN** the finding is manual and the report proposes the SQL
+
+### Requirement: SQL that reads the same is checked too
+Where execution showed that the same text returns another value on the target, the system SHALL report it and rewrite it: a division of integers, or a condition used as a column.
+
+#### Scenario: Division of integers on Trino
+- **WHEN** a model contains `a / b` and the target is Trino
+- **THEN** `a` is cast to a DOUBLE
+
+### Requirement: A float keeps its precision
+`float64` SHALL NOT become a bare `decimal` on a dialect whose default scale drops decimals: Snowflake, Trino, ClickHouse and DuckDB.
+
+#### Scenario: A latitude on DuckDB
+- **WHEN** `cast(latitude as float64)` and its contract are migrated to DuckDB
+- **THEN** both are written as DOUBLE, and 43.3055 is not rounded
+
+### Requirement: SQL written by hand is only written where it was executed
+When a function's value differs between the source and the target, the system SHALL write its own SQL only for a target where that SQL was executed. For any other target it SHALL leave the finding to a human and propose that SQL.
+
+#### Scenario: Whole hours on DuckDB
+- **WHEN** `migrate` to DuckDB rewrites `timestamp_diff(a, b, hour)`
+- **THEN** the file contains `DATE_SUB('HOUR', b, a)`, which counts whole hours like BigQuery
+
+#### Scenario: Proposed on Snowflake
+- **WHEN** `migrate` to Snowflake finds `regexp_contains(a, r'x')`
+- **THEN** the file is unchanged there, and the report proposes `(REGEXP_INSTR(a, 'x') > 0)`
+
+### Requirement: `migrate` suggests native SQL
+In `migrate`, the suggestion of a finding left to a human SHALL NOT be a dbt macro.
+
+#### Scenario: No macro signature
+- **WHEN** `migrate` leaves a `string_agg` to a human
+- **THEN** the suggestion is SQL of the target, with the columns of the original expression
+
+### Requirement: Functions only the source has are reported
+The system SHALL report a BigQuery function the target doesn't have, even if sqlglot reads it the same on both.
+
+#### Scenario: farm_fingerprint
+- **WHEN** the target is Snowflake and a model calls `farm_fingerprint(a)`
+- **THEN** it is reported as manual
+
+### Requirement: `coexist` can write QUALIFY for every dialect
+With `coexist --rewrite-qualify`, when a target has no `QUALIFY`, the system SHALL write the subquery of `migrate` once, for the source and every target. This is a hand-written rewrite, step 3 of the arbitration. It SHALL only be written when the cases were executed with the same rows on the source and on every target of the run, and SHALL carry the lowest confidence among them: run-verified, or emulator-verified when Snowflake is one of them.
+
+#### Scenario: One text for all
+- **WHEN** a model written for DuckDB with a `QUALIFY` is converted with `coexist --rewrite-qualify --target postgres --target trino`
+- **THEN** the file holds one `SELECT` without `QUALIFY` and without a condition on `target.type` around it
+- **AND** it gives the same rows on DuckDB, Postgres and Trino
+
+#### Scenario: A dialect that was never executed
+- **WHEN** the cases were not executed on one dialect of the run, the source included
+- **THEN** the `QUALIFY` is reported, and the report names this dialect
+
+#### Scenario: The source could answer differently
+- **WHEN** a model written for DuckDB or Snowflake contains `select a, row_number() over (partition by a order by b) as n from t qualify n = 1`
+- **THEN** it is reported, because the source filters on a column `n` if the table has one
+
+#### Scenario: Every target has QUALIFY
+- **WHEN** the source is BigQuery and the targets are DuckDB and ClickHouse
+- **THEN** the `QUALIFY` is left as it is
+
+#### Scenario: A second run
+- **WHEN** `coexist --rewrite-qualify` is run again on its own output
+- **THEN** the file is unchanged
+
+### Requirement: No silent wrong value from any source
+From every source to every target, a conversion whose execution returned another value than the source SHALL be reported, and SHALL NOT be written. A test SHALL count these cases for each pair and fail above 0.
+
+#### Scenario: Division from DuckDB to Trino
+- **WHEN** a DuckDB model contains `a / b`, which reads the same on Trino
+- **THEN** a finding is reported, because Trino drops the decimals of integers
+
+#### Scenario: A test as a column on ClickHouse
+- **WHEN** a ClickHouse model selects `startsWith(s, 'H')`, which is 0 or 1 there
+- **THEN** it becomes a number on the target, and stays a condition in a WHERE
+
+#### Scenario: Only the emulator says so
+- **WHEN** a Trino model contains `d + interval '1' day`, goes to Snowflake, and the type of `d` is unknown
+- **THEN** it is reported, because the emulator gives a TIMESTAMP and no real account was used
+
+#### Scenario: Bytes instead of characters
+- **WHEN** a Postgres model contains `upper(s)` and goes to ClickHouse
+- **THEN** it is written `upperUTF8(s)`, or reported
+
+### Requirement: A function never executed is reported
+Between two dialects whose pair was measured, a function that no case executed with the right value SHALL be reported with that reason, and SHALL NOT be written. A pair that was never measured SHALL be left as it was.
+
+#### Scenario: No case has this function
+- **WHEN** a DuckDB model contains `atan2(a, b)`, goes to Postgres, and no case has it
+- **THEN** it is left as it is, and the report says `never executed from duckdb to postgres`
+
+### Requirement: The rate is published per source and target
+The system SHALL publish, for each executed pair, the share of cases that are right without hand work, manual, refused by the engine, or wrong.
+
+#### Scenario: Reading the README
+- **WHEN** a user wants to go from ClickHouse to Snowflake
+- **THEN** the README gives the measured rate for that pair, not BigQuery's
+
+#### Scenario: A name that takes a DATE or a TIMESTAMP
+- **WHEN** a Trino model contains `date_trunc('month', d)` and goes to DuckDB
+- **THEN** it is reported, because DuckDB returns a TIMESTAMP for a DATE
+
+### Requirement: 95 % per source and target
+With the types of the columns known, at least 95 % of the cases SHALL be right without hand work, for each source and target and for each of the two sets: the SQL this tool writes, and the SQL people write. A test SHALL fail below. The rate without types SHALL be published and SHALL NOT have a floor. No wrong value SHALL be accepted to raise a rate.
+
+#### Scenario: One set is under the floor
+- **WHEN** ClickHouse to Snowflake is at 97 % on the SQL this tool writes and at 88 % on the SQL people write
+- **THEN** the pair is under the floor
+
+### Requirement: Two executed halves make a rewrite
+When an expression has the shape of SQL executed on the source for a case, the system SHALL write the SQL executed on the target for the same case, with the arguments of the expression. When the meaning depends on the type of an argument, that type SHALL be known.
+
+#### Scenario: From Trino to Postgres
+- **WHEN** a Trino model contains `date_trunc('month', created)` and `created` is a DATE
+- **THEN** Postgres gets `CAST(DATE_TRUNC('MONTH', created) AS DATE)`
+
+#### Scenario: The type is unknown
+- **WHEN** nothing says whether `created` is a DATE or a TIMESTAMP
+- **THEN** it is reported
+
+### Requirement: Types come from dbt's catalog
+When `target/catalog.json` exists, the system SHALL read the types of the columns in it. A name with two different types in the catalog, or given again by an alias in the file, SHALL be unknown.
+
+#### Scenario: The same name, two types
+- **WHEN** `created` is a DATE in one table and a TIMESTAMP in another
+- **THEN** its type is unknown and nothing is written from it
+
+### Requirement: The order of NULLs is kept
+In a window, and in a query with a LIMIT, the system SHALL write `nulls first` or `nulls last` when the source and the target don't put NULLs at the same end.
+
+#### Scenario: A window from BigQuery to Trino
+- **WHEN** a model contains `row_number() over (order by n)`
+- **THEN** it becomes `row_number() over (order by n nulls first)`
+
+### Requirement: Types are read in the source database
+The system SHALL provide a command that reads, in the source database, the types of the inputs, the CTEs and the result of each model, and stores them per model. It SHALL NOT read rows.
+
+#### Scenario: A column made in a CTE
+- **WHEN** a CTE contains `cast(raw_date as date) as d` and the model selects `date_trunc('month', d)`
+- **THEN** `d` is known as a date, and the expression is rewritten without a human
+
+#### Scenario: The same name in two models
+- **WHEN** `station_id` is a text in one model and an integer in another
+- **THEN** each model uses its own type
+
+#### Scenario: The same name with two types in one model
+- **WHEN** a model reads `station_id` as a text and gives it back as an integer
+- **THEN** its type is unknown in that model
+
+#### Scenario: A model changed since
+- **WHEN** the compiled SQL of a model isn't the one that was described
+- **THEN** its stored types are not used, and the report says so
 

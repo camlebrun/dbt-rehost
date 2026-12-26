@@ -1,0 +1,17 @@
+name: retail
+version: 1.0.0
+profile: retail
+flags:
+  send_anonymous_usage_stats: false
+models:
+  retail:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
+seeds:
+  retail:
+    raw:
+      +schema: raw

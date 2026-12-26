@@ -1,0 +1,73 @@
+version: 2
+
+# Everything but the keys and the counts is text, as a loader would leave it.
+seeds:
+  - name: raw_customers
+    config:
+      column_types:
+        id: bigint
+        name: text
+        email: text
+        country: text
+        birth_date: text
+        phone: text
+        created_at: text
+        preferences: text
+  - name: raw_events
+    config:
+      column_types:
+        id: bigint
+        customer_id: bigint
+        occurred_at: text
+        url: text
+        payload: text
+  - name: raw_exchange_rates
+    config:
+      column_types:
+        valid_from: text
+        currency: text
+        rate: text
+  - name: raw_order_items
+    config:
+      column_types:
+        id: bigint
+        order_id: bigint
+        product_id: bigint
+        quantity: bigint
+        unit_price: text
+        discount_percent: text
+  - name: raw_orders
+    config:
+      column_types:
+        id: bigint
+        customer_id: bigint
+        ordered_at: text
+        status: text
+        currency: text
+        tags: text
+        coupon: text
+  - name: raw_payments
+    config:
+      column_types:
+        id: bigint
+        order_id: bigint
+        method: text
+        amount_cents: bigint
+        paid_epoch: bigint
+        result: text
+  - name: raw_products
+    config:
+      column_types:
+        id: bigint
+        sku: text
+        title: text
+        category_path: text
+        price: text
+        attributes: text
+        is_active: text
+  - name: raw_returns
+    config:
+      column_types:
+        order_item_id: bigint
+        returned_on: text
+        reason: text
