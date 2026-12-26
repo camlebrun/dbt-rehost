@@ -1,5 +1,12 @@
 # SQL as people write it on each engine, on the rows of cases.yml. The source gives the expected
 # value. Run by `python conformance/pairs.py`.
+# Values on the edge of a rounding, see the last rows of cases.yml. They are chosen to fail, so they aren't part of
+# the rates: each must be right, or said.
+edges:
+  - round(x / 2, 2)
+  - floor(x / 0.7)
+  - ceil(x / 0.7)
+
 common:
   - upper(s)
   - lower(s)

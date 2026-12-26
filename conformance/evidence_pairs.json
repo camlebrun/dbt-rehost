@@ -1,5 +1,5 @@
 {
- "date": "2026-12-26",
+ "date": "2026-12-27",
  "pairs": {
   "clickhouse -> bigquery": {
    "cases, no types": {
@@ -63,6 +63,22 @@
     "loud": [],
     "manual": [
      "row_number() over (order by n desc, id)"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
     ],
     "wrong": []
    },
@@ -166,6 +182,22 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 118,
     "loud": [],
@@ -262,6 +294,22 @@
     ],
     "manual": [
      "json_value_array(j, '$.a')"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
     ],
     "wrong": []
    },
@@ -385,6 +433,22 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 118,
     "loud": [],
@@ -485,6 +549,24 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 118,
     "loud": [],
@@ -577,6 +659,24 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 122,
     "loud": [],
@@ -664,6 +764,22 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 122,
     "loud": [
@@ -736,6 +852,24 @@
     "loud": [],
     "manual": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
     ],
     "wrong": []
    },
@@ -824,6 +958,18 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 122,
     "loud": [],
@@ -909,6 +1055,22 @@
     "manual": [
      "repeat(s, 2)",
      "row_number() over (order by n desc, id)"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
     ],
     "wrong": []
    },
@@ -1011,6 +1173,20 @@
    },
    "cases, types": {
     "cases": 290,
+    "loud": [],
+    "manual": [],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
     "loud": [],
     "manual": [],
     "wrong": []
@@ -1122,6 +1298,23 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 118,
     "loud": [
@@ -1200,6 +1393,24 @@
      "cast('43.30551' as float64)",
      "cast(n as bignumeric)",
      "cast(n as float64)"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
     ],
     "wrong": []
    },
@@ -1292,6 +1503,24 @@
      "parse_timestamp('%Y-%m-%dT%H:%M:%SZ', concat(replace(moment, ' ', 'T'), 'Z'))",
      "safe_cast(q as datetime)",
      "safe_cast(q as timestamp)"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
     ],
     "wrong": []
    },
@@ -1402,6 +1631,18 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 118,
     "loud": [
@@ -1493,6 +1734,24 @@
     "cases": 283,
     "loud": [],
     "manual": [],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
     "wrong": []
    },
    "natural, no types": {
@@ -1603,6 +1862,22 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 117,
     "loud": [],
@@ -1681,6 +1956,18 @@
     "manual": [],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 117,
     "loud": [],
@@ -1755,6 +2042,24 @@
     "loud": [],
     "manual": [
      "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
     ],
     "wrong": []
    },
@@ -1854,6 +2159,22 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 117,
     "loud": [],
@@ -1931,6 +2252,20 @@
     "manual": [
      "row_number() over (order by n desc, id)"
     ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
     "wrong": []
    },
    "natural, no types": {
@@ -2044,6 +2379,23 @@
     ],
     "wrong": []
    },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)"
+    ],
+    "wrong": []
+   },
    "natural, no types": {
     "cases": 119,
     "loud": [
@@ -2133,6 +2485,24 @@
     "manual": [
      "row_number() over (order by n desc, id)",
      "safe_cast(q as time)"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
     ],
     "wrong": []
    },
@@ -2228,6 +2598,18 @@
     "manual": [
      "safe_cast(q as time)"
     ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [],
     "wrong": []
    },
    "natural, no types": {
@@ -2328,6 +2710,24 @@
      "safe_cast(q as datetime)",
      "safe_cast(q as time)",
      "safe_cast(q as timestamp)"
+    ],
+    "wrong": []
+   },
+   "edges, no types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
+    ],
+    "wrong": []
+   },
+   "edges, types": {
+    "cases": 3,
+    "loud": [],
+    "manual": [
+     "ceil(x / 0.7)",
+     "round(x / 2, 2)"
     ],
     "wrong": []
    },

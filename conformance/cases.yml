@@ -22,6 +22,10 @@ rows:
   - [10, 4, zz, null, null, 8, 1, 0.25, null, false, 2024-01-07, null, "2024-01-07 12:00:00", null, null, null, 60, null, null]
   - [11, 5, null, "e", "8", 6, null, 1.25, "4", true, null, 2024-06-30, null, "2024-06-30 08:00:00", null, "20240630", 61, null, "2024-02-29 23:30:15"]
   - [12, 5, yy, null, null, null, 7, null, null, null, 2024-06-30, null, "2024-06-30 23:59:59", null, '{"a":"y"}', null, null, same, null]
+  # On the edge of a rounding, in a group of their own: 2.01 / 2 is 1.005 and 2.1 / 0.7 is 3, which floating point
+  # holds a little under and a little over.
+  - [13, 6, edge, "f", "20", 11, 5, 3.25, "2.01", true, 2024-05-15, 2024-05-16, "2024-05-15 09:20:00", "2024-05-15 10:20:00", '{"a":{"b":3},"k":"e"}', "20240515", 120, same, "2024-02-29 23:30:15"]
+  - [14, 6, rim, "g", "25", 12, 7, 5.75, "2.1", false, 2024-09-10, 2024-09-12, "2024-09-10 16:40:00", "2024-09-10 17:45:00", '{"a":{"b":4},"k":"r"}', "20240910", 180, same, "2024-02-29 23:30:15"]
 
 # Known differences that depend on the type of a column, which SQL alone doesn't show. They
 # don't block the function: the report mentions them.

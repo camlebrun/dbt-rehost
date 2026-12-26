@@ -234,6 +234,8 @@ def test_the_stored_pairs_are_about_the_rules_of_today():
         source, target = pair.split(" -> ")
         for label, types in pairs.TYPED.items():
             now = SqlRewriter(source, [target], lambda name: macro, False, lambda r: [True] * len(r), types=types)
+            # An edge said to be checked is counted as by hand without being manual: only their number is compared.
+            assert kinds[f"edges, {label}"]["cases"] == len(pairs.edges(source)), pair
             for kind, queries in {"cases": pairs.originals(source), "natural": pairs.natural(source)}.items():
                 measured = kinds[f"{kind}, {label}"]
                 refused = _refused_by_the_source(source, kind)

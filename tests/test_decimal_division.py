@@ -7,7 +7,7 @@ import pytest
 
 from dbt_portable import audit
 from dbt_portable.findings import Finding
-from dbt_portable.sql_rewriter import ALIAS_FIRST, IN_FLOATS, Macro, SqlRewriter
+from dbt_portable.sql_rewriter import ALIAS_FIRST, ON_THE_EDGE, Macro, SqlRewriter
 
 TYPES = {"price": "numeric", "ratio": "float64", "qty": "int64"}
 CUT = ["round(price / 100, 2)", "round(avg(price), 2)", "floor(price / 3)", "ceil(price / 0.7)", "cast(price / 3 as int)"]
@@ -18,7 +18,7 @@ SHORT = "(price / 3)::int"
 def said(source, target, sql, types=TYPES):
     macro = Macro(True, "compile-verified")
     tool = SqlRewriter(source, [target], lambda name: macro, False, lambda r: [True] * len(r), types=types)
-    return any(IN_FLOATS in v.caveat for m in tool.find(f"select {sql} as r from t") for v in m.evidence.values())
+    return any(ON_THE_EDGE in v.caveat for m in tool.find(f"select {sql} as r from t") for v in m.evidence.values())
 
 
 @pytest.mark.parametrize("source", ["bigquery", "postgres", "trino"])
@@ -44,15 +44,26 @@ def test_nothing_to_say_without_a_cut_decimal_division(sql):
     assert not said("postgres", "duckdb", sql)
 
 
-@pytest.mark.parametrize("target", ["trino", "snowflake", "clickhouse"])
-def test_nothing_to_say_for_another_target(target):
-    assert not said("postgres", target, "round(price / 100, 2)")
+@pytest.mark.parametrize(
+    ("source", "target"), [("postgres", "trino"), ("postgres", "bigquery"), ("trino", "postgres"), ("duckdb", "duckdb")]
+)
+def test_nothing_to_say_between_dialects_that_divide_alike(source, target):
+    assert not said(source, target, "round(price / 100, 2)")
+
+
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [("duckdb", "postgres"), ("clickhouse", "trino"), ("postgres", "clickhouse"), ("postgres", "snowflake")],
+)
+@pytest.mark.parametrize("sql", ["round(price / 100, 2)", "ceil(price / 0.7)"])
+def test_a_cut_division_is_said_both_ways(source, target, sql):
+    assert said(source, target, sql)
 
 
 @pytest.mark.parametrize(
     ("source", "target", "sql", "notice"),
     [
-        ("postgres", "duckdb", "select round(avg(price), 2) as r from t", IN_FLOATS),
+        ("postgres", "duckdb", "select round(avg(price), 2) as r from t", ON_THE_EDGE),
         ("duckdb", "clickhouse", "select a + 1 as b, b * 2 as c from t", ALIAS_FIRST),
     ],
 )

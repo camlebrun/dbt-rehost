@@ -151,11 +151,13 @@ HALFWAY = (
     "BigQuery divides a NUMERIC exactly and a FLOAT64 approximately, this target not always the same way: "
     "a value exactly halfway can be rounded to the other side, 0.01 apart for 2 decimals."
 )
-#: `avg(price)` is exact on the source. DuckDB gives a DOUBLE, a hair under or over the edge.
-IN_FLOATS = (
-    "DuckDB divides and averages decimals in floating point: a value on the edge can be cut one step lower or higher. "
+#: `ceil(2.1 / 0.7)` is 3 in decimal and 4 in floating point, so it depends on the side that divides.
+ON_THE_EDGE = (
+    "The two dialects don't divide or average decimals the same way (floating point on DuckDB and Snowflake's emulator, "
+    "truncated on ClickHouse): a value on the edge can be cut one step lower or higher. "
     "On DuckDB 2.0, `decimal_division(a, b, 10)` keeps a division exact."
 )
+#: They agree with each other.
 _EXACT_DECIMALS = frozenset({"bigquery", "postgres", "trino"})
 _UNNEST = "unnest as"
 #: Not reserved everywhere, but alone they are a value, not a column.
@@ -553,14 +555,11 @@ class SqlRewriter(Rule):
                 elif self.source == "clickhouse" and name.lower() in ("lag", "lead"):
                     seen = {t: v for t in self.targets if (v := self._evidence(t, f"{name.capitalize()} over"))}
                     result, verdicts = self._to_check(name, fragment, result, seen, NOT_NULLABLE)
-            if (
-                self.source in _EXACT_DECIMALS
-                and "duckdb" in self.targets
-                and _cuts_a_division(parse(text[start:end], self.source), types, self.source)
-            ):
-                # Every target of the rewrite stays listed, the notice is for DuckDB only.
-                seen = {t: Verdict(UNCHANGED, CONFIDENCE_RUN) for t in (*(result[5] if result else ()), "duckdb")}
-                result, verdicts = self._to_check(name, fragment, result, seen | (verdicts or {}), IN_FLOATS, only="duckdb")
+            apart = tuple(t for t in self.targets if t != self.source and not {self.source, t} <= _EXACT_DECIMALS)
+            if apart and _cuts_a_division(parse(text[start:end], self.source), types, self.source):
+                # Every target of the rewrite stays listed, the notice is for those that divide otherwise.
+                seen = {t: Verdict(UNCHANGED, CONFIDENCE_RUN) for t in (*(result[5] if result else ()), *apart)}
+                result, verdicts = self._to_check(name, fragment, result, seen | (verdicts or {}), ON_THE_EDGE, only=apart)
             _register(start, end, result, verdicts)
             if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
                 kinds[rendering.last_placeholder] = kind
@@ -580,12 +579,21 @@ class SqlRewriter(Rule):
         return (kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, others), None
 
     def _to_check(
-        self, name: str, fragment: str, result: _Result | None, verdicts: dict[str, Verdict], caveat: str, only: str = ""
+        self,
+        name: str,
+        fragment: str,
+        result: _Result | None,
+        verdicts: dict[str, Verdict],
+        caveat: str,
+        only: tuple[str, ...] = (),
     ) -> tuple[_Result | None, dict[str, Verdict] | None]:
         """What was executed is right, but `caveat` says what depends on the types: `round(a / b, 2)`."""
         if result and result[4] is None:  # by hand already
             return result, verdicts
-        verdicts = {t: replace(v, caveat=f"{v.caveat} {caveat}".strip()) if only in ("", t) else v for t, v in verdicts.items()}
+        verdicts = {
+            t: replace(v, caveat=f"{v.caveat} {caveat}".strip()) if not only or t in only else v
+            for t, v in verdicts.items()
+        }
         if not verdicts:
             return result, None
         confidence = _weakest(v.confidence for v in verdicts.values())
@@ -1293,8 +1301,9 @@ def _cuts_a_division(node: exp.Expr | None, types: dict[str, str], source: str) 
     for inner in node.find_all(exp.Div, exp.SafeDivide, exp.Avg):
         average = isinstance(inner, exp.Avg)
         kinds = {kind_of(side, types) for side in ((inner.this,) if average else (inner.this, inner.expression))}
-        # Integers: truncated by the source, or floating there already. Their average is exact on Postgres.
-        if "float64" in kinds or (kinds == {"int64"} and (source == "bigquery" or not average)):
+        # Integers: truncated by an exact source, or floating on BigQuery already. Their average is exact on Postgres.
+        integers = kinds == {"int64"} and source in _EXACT_DECIMALS and (source == "bigquery" or not average)
+        if "float64" in kinds or integers:
             continue
         return True
     return False

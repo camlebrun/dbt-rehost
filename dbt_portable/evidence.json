@@ -1592,21 +1592,21 @@
     "failures": {
      "macro": {
       "array_agg(s order by n desc, id limit 1)[offset(0)]": {
-       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 9927 (ORDER) (line 26, col 23): ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1] as r fro",
+       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 11648 (ORDER) (line 30, col 23): ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1] as r fr",
        "ok": false,
        "sql": "ARRAY_AGG(s ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1]"
       }
      },
      "sqlglot": {
       "array_agg(s order by n desc, id limit 1)[offset(0)]": {
-       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 9927 (ORDER) (line 26, col 23): ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1] as r fro",
+       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 11648 (ORDER) (line 30, col 23): ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1] as r fr",
        "ok": false,
        "sql": "ARRAY_AGG(s ORDER BY n DESC, id NULLS FIRST LIMIT 1)[1]"
       }
      },
      "unchanged": {
       "array_agg(s order by n desc, id limit 1)[offset(0)]": {
-       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 9927 (order) (line 26, col 23): order by n desc, id limit 1)[offset(0)] as r from sr",
+       "got": "error: Received ClickHouse exception, code: 62, server response: Code: 62. DB::Exception: Syntax error: failed at position 11648 (order) (line 30, col 23): order by n desc, id limit 1)[offset(0)] as r from s",
        "ok": false,
        "sql": "array_agg(s order by n desc, id limit 1)[offset(0)]"
       }
@@ -2258,13 +2258,17 @@
         "{\"b\":2}",
         null,
         null,
-        "\"y\""
+        "\"y\"",
+        "{\"b\":3}",
+        "{\"b\":4}"
        ],
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        "1.5",
+        "1.5",
         "1.5",
         "1.5",
         "1.5",
@@ -2294,6 +2298,8 @@
         "null",
         "null",
         "null",
+        "null",
+        "null",
         "null"
        ],
        "ok": false,
@@ -2312,7 +2318,9 @@
         "{\"b\":2}",
         null,
         null,
-        "\"y\""
+        "\"y\"",
+        "{\"b\":3}",
+        "{\"b\":4}"
        ],
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
@@ -2332,13 +2340,17 @@
         "{\"b\":2}",
         null,
         null,
-        "\"y\""
+        "\"y\"",
+        "{\"b\":3}",
+        "{\"b\":4}"
        ],
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        "1.5",
+        "1.5",
         "1.5",
         "1.5",
         "1.5",
@@ -2368,6 +2380,8 @@
         "null",
         "null",
         "null",
+        "null",
+        "null",
         "null"
        ],
        "ok": false,
@@ -2386,7 +2400,9 @@
         "{\"b\":2}",
         null,
         null,
-        "\"y\""
+        "\"y\"",
+        "{\"b\":3}",
+        "{\"b\":4}"
        ],
        "ok": false,
        "sql": "JSONExtractRaw(j, 'a')"
@@ -3535,7 +3551,7 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: Catalog Error: Type with name bignumeric does not exist! Did you mean \"bignum\"? LINE 26: select id, cast(n as bignumeric) as r from src order by id ^^^^^^^^^^",
+       "got": "error: Catalog Error: Type with name bignumeric does not exist! Did you mean \"bignum\"? LINE 30: select id, cast(n as bignumeric) as r from src order by id ^^^^^^^^^^",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
@@ -4094,6 +4110,8 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -4101,6 +4119,8 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -4132,6 +4152,8 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -4139,6 +4161,8 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -4158,17 +4182,17 @@
      },
      "unchanged": {
       "json_query('{\"a\": 1.50}', '$.a')": {
-       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 26: select id, json_query('{\"a\": 1.50}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 30: select id, json_query('{\"a\": 1.50}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "json_query('{\"a\": 1.50}', '$.a')"
       },
       "json_query('{\"a\": null}', '$.a')": {
-       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 26: select id, json_query('{\"a\": null}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 30: select id, json_query('{\"a\": null}', '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "json_query('{\"a\": null}', '$.a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 26: select id, json_query(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name json_query does not exist! Did you mean \"json_quote\"? LINE 30: select id, json_query(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "json_query(j, '$.a')"
       }
@@ -4190,14 +4214,14 @@
     "failures": {
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": "error: Catalog Error: Scalar Function with name parse_json does not exist! Did you mean \"parse_dirname\"? LINE 26: select id, CAST(TO_JSON(parse_json(j)) AS TEXT) as r from src order by id ^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name parse_json does not exist! Did you mean \"parse_dirname\"? LINE 30: select id, CAST(TO_JSON(parse_json(j)) AS TEXT) as r from src order by id ^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(TO_JSON(parse_json(j)) AS TEXT)"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 26: select id, to_json_string(parse_json(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name to_json_string does not exist! Did you mean \"to_json\"? LINE 30: select id, to_json_string(parse_json(j)) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -4209,21 +4233,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Conversion Error: Expected ARRAY, but got VARCHAR: \"y\" LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Conversion Error: Expected ARRAY, but got VARCHAR: \"z\" LINE 30: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(j -> '$.a' AS TEXT[])"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":1} LINE 30: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(j -> '$.a' AS TEXT[])"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Catalog Error: Scalar Function with name json_value_array does not exist! Did you mean \"json_value\"? LINE 26: select id, json_value_array(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Catalog Error: Scalar Function with name json_value_array does not exist! Did you mean \"json_value\"? LINE 30: select id, json_value_array(j, '$.a') as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -4995,6 +5019,8 @@
         null,
         null,
         null,
+        null,
+        null,
         null
        ],
        "ok": false,
@@ -5015,6 +5041,8 @@
         null,
         null,
         null,
+        null,
+        null,
         null
        ],
        "ok": false,
@@ -5023,7 +5051,7 @@
      },
      "unchanged": {
       "safe_cast(q as time)": {
-       "got": "error: Parser Error: syntax error at or near \"as\" LINE 26: select id, safe_cast(q as time) as r from src order by id ^^",
+       "got": "error: Parser Error: syntax error at or near \"as\" LINE 30: select id, safe_cast(q as time) as r from src order by id ^^",
        "ok": false,
        "sql": "safe_cast(q as time)"
       }
@@ -5745,28 +5773,28 @@
     "failures": {
      "macro": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
-       "got": "error: syntax error at or near \"ignore\" LINE 26: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "got": "error: syntax error at or near \"ignore\" LINE 30: select id, last_value(n ignore nulls) over (order by id null... ^",
        "ok": false,
        "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
       }
      },
      "native": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
-       "got": "error: syntax error at or near \"ignore\" LINE 26: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "got": "error: syntax error at or near \"ignore\" LINE 30: select id, last_value(n ignore nulls) over (order by id null... ^",
        "ok": false,
        "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
       }
      },
      "sqlglot": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
-       "got": "error: syntax error at or near \"ignore\" LINE 26: select id, last_value(n ignore nulls) over (order by id null... ^",
+       "got": "error: syntax error at or near \"ignore\" LINE 30: select id, last_value(n ignore nulls) over (order by id null... ^",
        "ok": false,
        "sql": "last_value(n ignore nulls) over (order by id nulls first rows between unbounded preceding and current row)"
       }
      },
      "unchanged": {
       "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)": {
-       "got": "error: syntax error at or near \"ignore\" LINE 26: select id, last_value(n ignore nulls) over (order by id rows... ^",
+       "got": "error: syntax error at or near \"ignore\" LINE 30: select id, last_value(n ignore nulls) over (order by id rows... ^",
        "ok": false,
        "sql": "last_value(n ignore nulls) over (order by id rows between unbounded preceding and current row)"
       }
@@ -5810,12 +5838,14 @@
     "failures": {
      "macro": {
       "json_extract(j, '$.a')": {
-       "got": "error: function json_extract_path(text, unknown) does not exist LINE 26: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 30: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        1.5,
+        1.5,
         1.5,
         1.5,
         1.5,
@@ -5833,19 +5863,21 @@
        "sql": "JSON_EXTRACT_PATH('{\"a\": 1.50}', 'a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: function json_extract_path(text, unknown) does not exist LINE 26: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 30: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       }
      },
      "sqlglot": {
       "json_extract(j, '$.a')": {
-       "got": "error: function json_extract_path(text, unknown) does not exist LINE 26: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 30: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        1.5,
+        1.5,
         1.5,
         1.5,
         1.5,
@@ -5863,19 +5895,21 @@
        "sql": "JSON_EXTRACT_PATH('{\"a\": 1.50}', 'a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: function json_extract_path(text, unknown) does not exist LINE 26: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
+       "got": "error: function json_extract_path(text, unknown) does not exist LINE 30: select id, JSON_EXTRACT_PATH(j, 'a') as r from src order by ... ^ HINT: No function matches the given name and argument types. You mig",
        "ok": false,
        "sql": "JSON_EXTRACT_PATH(j, 'a')"
       }
      },
      "unchanged": {
       "json_extract(j, '$.a')": {
-       "got": "error: function json_extract(text, unknown) does not exist LINE 26: select id, json_extract(j, '$.a') as r from src order by id ^ HINT: No function matches the given name and argument types. You might need t",
+       "got": "error: function json_extract(text, unknown) does not exist LINE 30: select id, json_extract(j, '$.a') as r from src order by id ^ HINT: No function matches the given name and argument types. You might need t",
        "ok": false,
        "sql": "json_extract(j, '$.a')"
       },
       "json_query('{\"a\": 1.50}', '$.a')": {
        "got": [
+        1.5,
+        1.5,
         1.5,
         1.5,
         1.5,
@@ -5908,7 +5942,9 @@
         "dict {'b': 2}",
         null,
         null,
-        "y"
+        "y",
+        "dict {'b': 3}",
+        "dict {'b': 4}"
        ],
        "ok": false,
        "sql": "json_query(j, '$.a')"
@@ -5930,21 +5966,21 @@
     "failures": {
      "macro": {
       "to_json_string(parse_json(j))": {
-       "got": "error: function parse_json(text) does not exist LINE 26: select id, JSON_FORMAT(parse_json(j)) as r from src order by... ^ HINT: No function matches the given name and argument types. You might need to add e",
+       "got": "error: function parse_json(text) does not exist LINE 30: select id, JSON_FORMAT(parse_json(j)) as r from src order by... ^ HINT: No function matches the given name and argument types. You might need to add e",
        "ok": false,
        "sql": "JSON_FORMAT(parse_json(j))"
       }
      },
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": "error: function parse_json(text) does not exist LINE 26: select id, JSON_FORMAT(parse_json(j)) as r from src order by... ^ HINT: No function matches the given name and argument types. You might need to add e",
+       "got": "error: function parse_json(text) does not exist LINE 30: select id, JSON_FORMAT(parse_json(j)) as r from src order by... ^ HINT: No function matches the given name and argument types. You might need to add e",
        "ok": false,
        "sql": "JSON_FORMAT(parse_json(j))"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: function parse_json(text) does not exist LINE 26: select id, to_json_string(parse_json(j)) as r from src order... ^ HINT: No function matches the given name and argument types. You might need to add e",
+       "got": "error: function parse_json(text) does not exist LINE 30: select id, to_json_string(parse_json(j)) as r from src order... ^ HINT: No function matches the given name and argument types. You might need to add e",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -5956,21 +5992,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 26: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
+       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 30: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 26: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
+       "got": "error: function j_s_o_n_value_array(text, unknown) does not exist LINE 30: select id, J_S_O_N_VALUE_ARRAY(j, 'a') as r from src order b... ^ HINT: No function matches the given name and argument types. You m",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, 'a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: function json_value_array(text, unknown) does not exist LINE 26: select id, json_value_array(j, '$.a') as r from src order by... ^ HINT: No function matches the given name and argument types. You migh",
+       "got": "error: function json_value_array(text, unknown) does not exist LINE 30: select id, json_value_array(j, '$.a') as r from src order by... ^ HINT: No function matches the given name and argument types. You migh",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -6732,7 +6768,7 @@
     "failures": {
      "unchanged": {
       "safe_cast(q as time)": {
-       "got": "error: syntax error at or near \"as\" LINE 26: select id, safe_cast(q as time) as r from src order by id ^",
+       "got": "error: syntax error at or near \"as\" LINE 30: select id, safe_cast(q as time) as r from src order by id ^",
        "ok": false,
        "sql": "safe_cast(q as time)"
       }
@@ -7453,7 +7489,8 @@
         "[\"\",\"O'Neil 7\"]",
         "[null]",
         "[\"abc\",null,\"ete\",\"zz\"]",
-        "[null,\"yy\"]"
+        "[null,\"yy\"]",
+        "[\"edge\",\"rim\"]"
        ],
        "ok": false,
        "sql": "ARRAY_AGG(s) WITHIN GROUP (ORDER BY id NULLS FIRST)"
@@ -7515,6 +7552,8 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -7522,6 +7561,8 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -7553,6 +7594,8 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -7560,6 +7603,8 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -7606,7 +7651,9 @@
         "{\"a\":{\"b\":2}}",
         null,
         null,
-        "{\"a\":\"y\"}"
+        "{\"a\":\"y\"}",
+        "{\"a\":{\"b\":3},\"k\":\"e\"}",
+        "{\"a\":{\"b\":4},\"k\":\"r\"}"
        ],
        "ok": false,
        "sql": "TO_JSON(parse_json(j))"
@@ -7626,7 +7673,9 @@
         "{\"a\":{\"b\":2}}",
         null,
         null,
-        "{\"a\":\"y\"}"
+        "{\"a\":\"y\"}",
+        "{\"a\":{\"b\":3},\"k\":\"e\"}",
+        "{\"a\":{\"b\":4},\"k\":\"r\"}"
        ],
        "ok": false,
        "sql": "TO_JSON(parse_json(j))"
@@ -8045,14 +8094,14 @@
     "failures": {
      "native": {
       "parse_date('Day %Y%m%d', concat('Day ', ymd))": {
-       "got": "error: Invalid Input Error: Could not parse string \"Day 20240229\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240229 ^ Error: Literal does not match, expected \"Day\"",
+       "got": "error: Invalid Input Error: Could not parse string \"Day 20240515\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240515 ^ Error: Literal does not match, expected \"Day\"",
        "ok": false,
        "sql": "TO_DATE(concat('Day ', ymd), '\"Day\" yyyymmDD')"
       }
      },
      "sqlglot": {
       "parse_date('Day %Y%m%d', concat('Day ', ymd))": {
-       "got": "error: Invalid Input Error: Could not parse string \"Day 20240630\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240630 ^ Error: Literal does not match, expected \"Day\"",
+       "got": "error: Invalid Input Error: Could not parse string \"Day 20240229\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240229 ^ Error: Literal does not match, expected \"Day\"",
        "ok": false,
        "sql": "DATE(concat('Day ', ymd), '\"Day\" yyyymmDD')"
       }
@@ -8414,7 +8463,7 @@
      },
      "sqlglot": {
       "safe_cast(q as datetime)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMP)"
       }
@@ -8457,14 +8506,14 @@
     "failures": {
      "macro": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "try_cast(q as timestamp)"
       }
      },
      "sqlglot": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"8\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"20\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMPTZ)"
       }
@@ -8512,7 +8561,7 @@
     "failures": {
      "sqlglot": {
       "(select max(v) from unnest(split(p, ',')) as v)": {
-       "got": "error: 001003 (42000): Expecting ). Line 26, Col: 41. 'same' as varchar) as label, cast(null as varchar) as moment ) select id, (select max(v) from value FROM TABLE(FLATTEN(INPUT => split(p, ','))) AS _u(seq",
+       "got": "error: 001003 (42000): Expecting ). Line 30, Col: 41. ) as label, cast('2024-02-29 23:30:15' as varchar) as moment ) select id, (select max(v) from value FROM TABLE(FLATTEN(INPUT => split(p, ','))) AS _u(seq",
        "ok": false,
        "sql": "(select max(v) from value FROM TABLE(FLATTEN(INPUT => split(p, ','))) AS _u(seq, key, path, index, value, this) as v)"
       }
@@ -8636,7 +8685,8 @@
         3,
         4,
         8,
-        11
+        11,
+        13
        ],
        "ok": false,
        "sql": "APPROX_PERCENTILE(id, 0.25)"
@@ -8647,7 +8697,8 @@
         10,
         null,
         4,
-        6
+        6,
+        12
        ],
        "ok": false,
        "sql": "APPROX_PERCENTILE(n, 0.5)"
@@ -8655,17 +8706,17 @@
      },
      "unchanged": {
       "approx_quantiles(id, 4)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261226_120101_00026_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:11: Function 'approx_quantiles' not registered\", query_id=20261226_222107_00026_wpj9t)",
        "ok": false,
        "sql": "approx_quantiles(id, 4)[offset(1)]"
       },
       "approx_quantiles(n, 10)[offset(9)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261226_120101_00028_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:11: Function 'approx_quantiles' not registered\", query_id=20261226_222107_00028_wpj9t)",
        "ok": false,
        "sql": "approx_quantiles(n, 10)[offset(9)]"
       },
       "approx_quantiles(n, 2)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261226_120101_00024_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:11: Function 'approx_quantiles' not registered\", query_id=20261226_222106_00024_wpj9t)",
        "ok": false,
        "sql": "approx_quantiles(n, 2)[offset(1)]"
       }
@@ -8707,7 +8758,7 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 26:12: Unknown type: bignumeric\", query_id=20261226_120102_00047_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 30:12: Unknown type: bignumeric\", query_id=20261226_222108_00047_wpj9t)",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
@@ -9269,6 +9320,8 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -9276,6 +9329,8 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -9307,6 +9362,8 @@
         "1.5",
         "1.5",
         "1.5",
+        "1.5",
+        "1.5",
         "1.5"
        ],
        "ok": false,
@@ -9314,6 +9371,8 @@
       },
       "json_query('{\"a\": null}', '$.a')": {
        "got": [
+        "null",
+        "null",
         "null",
         "null",
         "null",
@@ -9333,17 +9392,17 @@
      },
      "unchanged": {
       "json_query('{\"a\": 1.50}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261226_120114_00326_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 30:39: missing {'lax', 'strict'} at '$'\", query_id=20261226_222134_00326_wpj9t)",
        "ok": false,
        "sql": "json_query('{\"a\": 1.50}', '$.a')"
       },
       "json_query('{\"a\": null}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261226_120114_00324_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 30:39: missing {'lax', 'strict'} at '$'\", query_id=20261226_222134_00324_wpj9t)",
        "ok": false,
        "sql": "json_query('{\"a\": null}', '$.a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:27: missing {'lax', 'strict'} at '$'\", query_id=20261226_120114_00321_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 30:27: missing {'lax', 'strict'} at '$'\", query_id=20261226_222134_00321_wpj9t)",
        "ok": false,
        "sql": "json_query(j, '$.a')"
       }
@@ -9364,21 +9423,21 @@
     "failures": {
      "macro": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261226_120114_00334_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:29: Function 'parse_json' not registered\", query_id=20261226_222135_00334_wpj9t)",
        "ok": false,
        "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261226_120114_00336_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:29: Function 'parse_json' not registered\", query_id=20261226_222135_00336_wpj9t)",
        "ok": false,
        "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:27: Function 'parse_json' not registered\", query_id=20261226_120114_00338_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:27: Function 'parse_json' not registered\", query_id=20261226_222135_00338_wpj9t)",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -9390,21 +9449,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261226_120114_00340_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261226_222135_00340_wpj9t)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261226_120114_00342_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261226_222135_00342_wpj9t)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'json_value_array' not registered\", query_id=20261226_120114_00344_vsra6)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 30:12: Function 'json_value_array' not registered\", query_id=20261226_222135_00344_wpj9t)",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }
@@ -10300,6 +10359,14 @@
         [
          "yy",
          "yy"
+        ],
+        [
+         "edge",
+         "edge"
+        ],
+        [
+         "rim",
+         "rim"
         ]
        ],
        "ok": false,

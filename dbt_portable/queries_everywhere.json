@@ -20,7 +20,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "BigQuery"
@@ -45,7 +45,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "ClickHouse 25.8.33.6"
@@ -70,7 +70,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "DuckDB 2.0.1"
@@ -95,7 +95,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "PostgreSQL 17.12"
@@ -120,7 +120,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": true,
    "engine": "fakesnow 0.14.2 (emulator)"
@@ -145,7 +145,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "Trino 484 (Iceberg)"
@@ -172,7 +172,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "ClickHouse 25.8.33.6"
@@ -197,7 +197,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "DuckDB 2.0.1"
@@ -222,7 +222,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "PostgreSQL 17.12"
@@ -247,7 +247,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": true,
    "engine": "fakesnow 0.14.2 (emulator)"
@@ -272,7 +272,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "Trino 484 (Iceberg)"
@@ -298,7 +298,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "ClickHouse 25.8.33.6"
@@ -322,7 +322,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "DuckDB 2.0.1"
@@ -346,7 +346,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "PostgreSQL 17.12"
@@ -370,7 +370,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": true,
    "engine": "fakesnow 0.14.2 (emulator)"
@@ -394,7 +394,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": false,
    "engine": "Trino 484 (Iceberg)"
@@ -420,7 +420,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": true,
    "engine": "ClickHouse 25.8.33.6"
@@ -444,7 +444,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": true,
    "engine": "DuckDB 2.0.1"
@@ -468,7 +468,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": true,
    "engine": "PostgreSQL 17.12"
@@ -492,7 +492,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": true,
    "engine": "fakesnow 0.14.2 (emulator)"
@@ -516,7 +516,7 @@
     "select id, s from src qualify row_number() over (partition by g order by coalesce(s, 'z'), id desc) = 1",
     "select id, m from src qualify row_number() over (partition by g order by m, id) = 1"
    ],
-   "date": "2026-12-25",
+   "date": "2026-12-26",
    "different": {},
    "emulator": true,
    "engine": "Trino 484 (Iceberg)"
