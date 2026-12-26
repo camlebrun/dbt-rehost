@@ -151,7 +151,7 @@ def _finding(f: Finding, project_dir: Path, targets: list[str], compiled: bool) 
         "evidence": [
             {"dialect": d, "engine": v.engine, "date": v.date, "caveat": v.caveat or None}
             for d, v in f.evidence.items()
-            if v.step and v.engine and status != MANUAL
+            if (v.step and v.engine or v.caveat) and status != MANUAL
         ],
     }
 
