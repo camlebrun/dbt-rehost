@@ -107,10 +107,14 @@ def chain(node: exp.Expr | None, source: str, target: str, types: Types) -> Link
     the type of a column decides and isn't known."""
     links: list[Link] = []
     wanted: dict[str, set[str]] = {}  # an argument of unknown type -> what the cases take there
+    covers: dict[str, set[tuple[str, str]]] = {}  # SQL of the target -> (argument, type) it ran on
     # The same values first: another literal is only accepted when nothing says it exactly.
     # Then the case that says the most: `a / 1000.0` is part of it rather than an argument.
-    found = sorted(matches(node, source), key=lambda m: _left_to_arguments(m[1]))
+    # Last, between two equals: the case whose columns have the types of these ones.
+    found = sorted(matches(node, source), key=lambda m: (_left_to_arguments(m[1]), _other_types(m[1], types)))
     for template, bindings in found:
+        if links and _says_less(bindings, links[0].arguments):
+            continue
         fits = _fits(template, bindings, source, types)
         if fits is False:
             continue
@@ -120,23 +124,48 @@ def chain(node: exp.Expr | None, source: str, target: str, types: Types) -> Link
             return None
         for name, value in bindings.items():
             if name in CASE_COLUMNS and kind_of(value, types) is None:
-                case_kind = CASE_COLUMNS[name]
-                wanted.setdefault(value.sql(), set()).add("number" if case_kind in _NUMBERS else case_kind)
+                wanted.setdefault(value.sql(), set()).add(_family(CASE_COLUMNS[name]))
         executed = _written(target).get(template.case)
         sql = _substitute(executed, target, template, bindings, source) if executed else None
         if sql is not None:
             tiers = [CONFIDENCE_EMULATOR if d == "snowflake" else CONFIDENCE_RUN for d in (source, target)]
             links.append(Link(sql, min(tiers, key=CONFIDENCE_ORDER.index), tuple(bindings.values())))
+            covers.setdefault(sql, set()).update(
+                (value.sql(), _family(CASE_COLUMNS[name])) for name, value in bindings.items() if name in CASE_COLUMNS
+            )
             if len(links) == 1 and not wanted and CASE_COLUMNS.keys() >= bindings.keys():
                 break  # the case itself, and every type is known
-    if not links or (len(set(links)) > 1 and any(len(kinds) > 1 for kinds in wanted.values())):
+    if not links:
         return None
-    return links[0]
+    open_types = {(value, kind) for value, kinds in wanted.items() if len(kinds) > 1 for kind in kinds}
+    if len(set(links)) == 1 or not open_types:
+        return links[0]
+    # Written alike for every type the argument may have: the type doesn't decide.
+    return next((link for link in links if open_types <= covers[link.sql]), None)
+
+
+def _family(kind: str) -> str:
+    return "number" if kind in _NUMBERS else kind
+
+
+def _says_less(bindings: Bindings, read: tuple[exp.Expr, ...]) -> bool:
+    """`toDate32(x)` next to a parsed text: what another case spells out is one argument here."""
+    size = sum(len(list(value.walk())) for value in bindings.values())
+    return size > sum(len(list(value.walk())) for value in read) and any(
+        not isinstance(value, (exp.Column, exp.Literal)) for value in bindings.values()
+    )
 
 
 def _left_to_arguments(bindings: Bindings) -> tuple[int, int]:
     literals = sum(name not in CASE_COLUMNS for name in bindings)
     return literals, sum(len(list(value.walk())) for value in bindings.values())
+
+
+def _other_types(bindings: Bindings, types: Types) -> int:
+    """`toDate32(d)` of a date: the case on a date before the one on a timestamp."""
+    return sum(
+        name in CASE_COLUMNS and kind_of(value, types) not in (None, CASE_COLUMNS[name]) for name, value in bindings.items()
+    )
 
 
 def kind_of(node: exp.Expr, types: Types) -> str | None:

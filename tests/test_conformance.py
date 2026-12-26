@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "conformance"))
 
+import equivalents
 import run
 
 from dbt_portable import evidence
@@ -311,3 +312,11 @@ def test_what_needs_nothing_is_an_expression_too():
     query = "select sum(a) as s, to_json_string(b) as j, c from t group by c"
     assert tool("postgres").expressions(query) == 2
     assert tool("postgres").expressions("select a from t") == 0
+
+
+def test_a_bigquery_proof_stays_with_its_own_entry():
+    """Two entries can write BigQuery alike and mean something else: only the first one ran there."""
+    written = ["unix_micros(t) / 1000000"]
+    before = [{"duckdb": ["epoch(t)"], "bigquery": written}]
+    assert equivalents.carried(written, {"duckdb": ["epoch(t)"]}, None, before) == {"bigquery": written}
+    assert equivalents.carried(written, {"trino": ["to_unixtime(t)"]}, None, before) == {}

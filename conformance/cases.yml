@@ -290,6 +290,7 @@ scalar:
   - timestamp_add(t, interval 30 minute)
   - date_add(d, interval 6 day)
   - date(t)
+  - date(d)
   - date(t, 'Europe/Paris')
   - unix_seconds(t)
   - unix_millis(t)

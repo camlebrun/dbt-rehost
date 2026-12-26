@@ -40,6 +40,12 @@ def _listed(entry: dict, dialect: str) -> list[str]:
     return sql if isinstance(sql, list) else [sql]
 
 
+def carried(lines: list[str], proven: dict[str, list[str]], case: str | None, before: list[dict]) -> dict[str, list[str]]:
+    """What an earlier run proved on BigQuery, for this entry only: the same lines on every other engine."""
+    entry = {**({"case": case} if case else {}), **proven, "bigquery": lines}
+    return {"bigquery": lines} if entry in before else {}
+
+
 def main() -> int:
     # BigQuery queries a real project: only when asked. Otherwise what was proven there stays.
     engines = run.TARGETS if "--bigquery" in sys.argv else run.ENGINES
@@ -64,9 +70,7 @@ def main() -> int:
                     refused += 1
                     print(f"{dialect:<11}{sql[:90]}\n{'':<11}got    {str(got)[:170]}\n{'':<11}wanted {str(reference)[:170]}")
         if "bigquery" not in engines and "bigquery" in entry:
-            lines = _listed(entry, "bigquery")
-            same = [e for e in before["entries"] if e.get("bigquery") == lines and e.get("case") == case]
-            proven.update({"bigquery": lines} if same else {})
+            proven.update(carried(_listed(entry, "bigquery"), proven, case, before["entries"]))
         if len(proven) > 1 or (case and proven):
             kept.append({**({"case": case} if case else {}), **proven})
     versions = {d: version for d, (version, _) in seen.items()}

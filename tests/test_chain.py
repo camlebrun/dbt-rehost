@@ -310,3 +310,26 @@ def test_nulls_stay_at_the_same_end_on_bigquery(source, sql, expected):
 def test_to_bigquery_an_unknown_type_is_left_to_a_human(source, sql):
     """BigQuery has one function for a DATE and another for a TIMESTAMP, and `d - d2` is an interval there."""
     assert convert(source, "bigquery", sql, types={}) == "manual"
+
+
+@pytest.mark.parametrize(("column", "written"), [("d", "date(d)"), ("t", "extract(date from t)")])
+def test_the_case_with_the_type_of_the_column_comes_first(column, written):
+    """`extract(date from d)` of a date is refused by BigQuery: the case ran on a timestamp."""
+    node = parse(f"toDate32({column})", "clickhouse")
+
+    assert chain(node, "clickhouse", "bigquery", {"d": "date", "t": "timestamp"}).sql == written
+
+
+@pytest.mark.parametrize("target", ["duckdb", "snowflake"])
+def test_two_types_written_alike_need_no_type(target):
+    """`toDate32(x)`: the cases on a date and on a timestamp write the same here, so either is right."""
+    link = chain(parse("toDate32(x)", "clickhouse"), "clickhouse", target, {})
+
+    assert link is not None and link.sql.lower() == "date(x)"
+
+
+def test_a_case_that_says_less_does_not_hide_the_one_that_says_more():
+    """`toDate32(…)` around a parsed text is that parsing, not a date of an unknown type."""
+    node = parse("toDate32(parseDateTime64(ymd, '%Y%m%d', 'UTC'))", "clickhouse")
+
+    assert chain(node, "clickhouse", "snowflake", {}).sql == "DATE(ymd, 'yyyymmDD')"

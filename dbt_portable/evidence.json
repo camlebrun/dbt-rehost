@@ -1,6 +1,6 @@
 {
  "bigquery": {
-  "date": "2026-12-25",
+  "date": "2026-12-26",
   "emulator": false,
   "engine": "BigQuery",
   "functions": {
@@ -237,6 +237,7 @@
    },
    "Date": {
     "cases": {
+     "date(d)": "date(d)",
      "date(t)": "date(t)"
     },
     "step": "unchanged"
@@ -1509,7 +1510,7 @@
   }
  },
  "clickhouse": {
-  "date": "2026-12-25",
+  "date": "2026-12-26",
   "emulator": false,
   "engine": "ClickHouse 25.8.33.6",
   "functions": {
@@ -1820,6 +1821,7 @@
    },
    "Date": {
     "cases": {
+     "date(d)": "toDate32(d)",
      "date(t)": "toDate32(t)"
     },
     "portable": false,
@@ -3424,7 +3426,7 @@
   }
  },
  "duckdb": {
-  "date": "2026-12-25",
+  "date": "2026-12-26",
   "emulator": false,
   "engine": "DuckDB 2.0.1",
   "functions": {
@@ -3669,6 +3671,7 @@
    },
    "Date": {
     "cases": {
+     "date(d)": "date(d)",
      "date(t)": "date(t)"
     },
     "step": "unchanged"
@@ -4206,7 +4209,7 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: Conversion Error: Expected ARRAY, but got OBJECT: {\"b\":2} LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
+       "got": "error: Conversion Error: Expected ARRAY, but got VARCHAR: \"y\" LINE 26: select id, CAST(j -> '$.a' AS TEXT[]) as r from src order by id ^^^^^^^^^^^^^^^^^^^^^^^^^^",
        "ok": false,
        "sql": "CAST(j -> '$.a' AS TEXT[])"
       }
@@ -5120,7 +5123,7 @@
   }
  },
  "postgres": {
-  "date": "2026-12-25",
+  "date": "2026-12-26",
   "emulator": false,
   "engine": "PostgreSQL 17.12",
   "functions": {
@@ -5360,6 +5363,7 @@
    },
    "Date": {
     "cases": {
+     "date(d)": "date(d)",
      "date(t)": "date(t)"
     },
     "step": "unchanged"
@@ -6826,7 +6830,7 @@
   }
  },
  "snowflake": {
-  "date": "2026-12-25",
+  "date": "2026-12-26",
   "emulator": true,
   "engine": "fakesnow 0.14.2 (emulator)",
   "functions": {
@@ -7077,6 +7081,7 @@
    },
    "Date": {
     "cases": {
+     "date(d)": "DATE(d)",
      "date(t)": "DATE(t)"
     },
     "step": "sqlglot"
@@ -8047,7 +8052,7 @@
      },
      "sqlglot": {
       "parse_date('Day %Y%m%d', concat('Day ', ymd))": {
-       "got": "error: Invalid Input Error: Could not parse string \"Day 20240107\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240107 ^ Error: Literal does not match, expected \"Day\"",
+       "got": "error: Invalid Input Error: Could not parse string \"Day 20240630\" according to format specifier \"\"Day\" %Y%m%d\" Day 20240630 ^ Error: Literal does not match, expected \"Day\"",
        "ok": false,
        "sql": "DATE(concat('Day ', ymd), '\"Day\" yyyymmDD')"
       }
@@ -8402,7 +8407,7 @@
     "failures": {
      "macro": {
       "safe_cast(q as datetime)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"12abc\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "try_cast(q as timestamp)"
       }
@@ -8459,7 +8464,7 @@
      },
      "sqlglot": {
       "safe_cast(q as timestamp)": {
-       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"15\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
+       "got": "error: 100035 (22007): Conversion Error: invalid timestamp field format: \"8\", expected format is (YYYY-MM-DD HH:MM[:SS[.US]][±HH[:MM[:SS]]| ZONE]) when casting from source column Q",
        "ok": false,
        "sql": "CAST(q AS TIMESTAMPTZ)"
       }
@@ -8555,7 +8560,7 @@
   }
  },
  "trino": {
-  "date": "2026-12-25",
+  "date": "2026-12-26",
   "emulator": false,
   "engine": "Trino 484 (Iceberg)",
   "functions": {
@@ -8650,17 +8655,17 @@
      },
      "unchanged": {
       "approx_quantiles(id, 4)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_195155_00028_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261226_120101_00026_vsra6)",
        "ok": false,
        "sql": "approx_quantiles(id, 4)[offset(1)]"
       },
       "approx_quantiles(n, 10)[offset(9)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_195155_00030_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261226_120101_00028_vsra6)",
        "ok": false,
        "sql": "approx_quantiles(n, 10)[offset(9)]"
       },
       "approx_quantiles(n, 2)[offset(1)]": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261225_195155_00026_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:11: Function 'approx_quantiles' not registered\", query_id=20261226_120101_00024_vsra6)",
        "ok": false,
        "sql": "approx_quantiles(n, 2)[offset(1)]"
       }
@@ -8702,7 +8707,7 @@
     "failures": {
      "unchanged": {
       "cast(n as bignumeric)": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 26:12: Unknown type: bignumeric\", query_id=20261225_195156_00049_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=TYPE_MISMATCH, message=\"line 26:12: Unknown type: bignumeric\", query_id=20261226_120102_00047_vsra6)",
        "ok": false,
        "sql": "cast(n as bignumeric)"
       }
@@ -8837,6 +8842,7 @@
    },
    "Date": {
     "cases": {
+     "date(d)": "date(d)",
      "date(t)": "date(t)"
     },
     "step": "unchanged"
@@ -9327,17 +9333,17 @@
      },
      "unchanged": {
       "json_query('{\"a\": 1.50}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_195208_00324_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261226_120114_00326_vsra6)",
        "ok": false,
        "sql": "json_query('{\"a\": 1.50}', '$.a')"
       },
       "json_query('{\"a\": null}', '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261225_195208_00322_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:39: missing {'lax', 'strict'} at '$'\", query_id=20261226_120114_00324_vsra6)",
        "ok": false,
        "sql": "json_query('{\"a\": null}', '$.a')"
       },
       "json_query(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:27: missing {'lax', 'strict'} at '$'\", query_id=20261225_195208_00319_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=SYNTAX_ERROR, message=\"line 26:27: missing {'lax', 'strict'} at '$'\", query_id=20261226_120114_00321_vsra6)",
        "ok": false,
        "sql": "json_query(j, '$.a')"
       }
@@ -9358,21 +9364,21 @@
     "failures": {
      "macro": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_195208_00332_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261226_120114_00334_vsra6)",
        "ok": false,
        "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "sqlglot": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261225_195208_00334_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:29: Function 'parse_json' not registered\", query_id=20261226_120114_00336_vsra6)",
        "ok": false,
        "sql": "JSON_FORMAT(CAST(parse_json(j) AS JSON))"
       }
      },
      "unchanged": {
       "to_json_string(parse_json(j))": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:27: Function 'parse_json' not registered\", query_id=20261225_195209_00336_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:27: Function 'parse_json' not registered\", query_id=20261226_120114_00338_vsra6)",
        "ok": false,
        "sql": "to_json_string(parse_json(j))"
       }
@@ -9384,21 +9390,21 @@
     "failures": {
      "macro": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_195209_00338_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261226_120114_00340_vsra6)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "sqlglot": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261225_195209_00340_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'j_s_o_n_value_array' not registered\", query_id=20261226_120114_00342_vsra6)",
        "ok": false,
        "sql": "J_S_O_N_VALUE_ARRAY(j, '$.a')"
       }
      },
      "unchanged": {
       "json_value_array(j, '$.a')": {
-       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'json_value_array' not registered\", query_id=20261225_195209_00342_srcpj)",
+       "got": "error: TrinoUserError(type=USER_ERROR, name=FUNCTION_NOT_FOUND, message=\"line 26:12: Function 'json_value_array' not registered\", query_id=20261226_120114_00344_vsra6)",
        "ok": false,
        "sql": "json_value_array(j, '$.a')"
       }

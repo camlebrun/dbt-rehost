@@ -1,6 +1,6 @@
 # dbt-portable
 
-![tests](https://img.shields.io/badge/tests-1067%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-1281%20passing-brightgreen)
 ![coverage](https://img.shields.io/badge/coverage-93%25-brightgreen)
 ![lint](https://img.shields.io/badge/lint-ruff-brightgreen)
 ![type--check](https://img.shields.io/badge/type--check-mypy-brightgreen)
@@ -270,11 +270,11 @@ Without them, more is left to you:
 
 | From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
 |---|---|---|---|---|---|
-| ClickHouse | – | 80.9 / 88.9 | 81.2 / 88.9 | 77.3 / 88.1 | 82.6 / 90.6 |
-| DuckDB | 85.1 / 90.9 | – | 88.9 / 95.0 | 86.8 / 92.6 | 85.4 / 90.1 |
-| Postgres | 74.7 / 88.1 | 87.8 / 91.5 | – | 85.1 / 88.1 | 80.6 / 89.8 |
-| Snowflake | 78.0 / 94.0 | 86.1 / 96.5 | 85.1 / 94.0 | – | 82.2 / 95.7 |
-| Trino | 73.4 / 85.7 | 86.7 / 84.8 | 86.3 / 86.5 | 86.7 / 86.5 | – |
+| ClickHouse | – | 83.0 / 88.9 | 83.4 / 88.9 | 77.4 / 88.1 | 84.8 / 90.6 |
+| DuckDB | 86.2 / 92.6 | – | 89.3 / 95.0 | 86.8 / 92.6 | 85.8 / 90.1 |
+| Postgres | 81.7 / 88.9 | 90.3 / 91.5 | – | 87.2 / 88.1 | 83.1 / 89.8 |
+| Snowflake | 80.5 / 94.0 | 86.9 / 96.5 | 85.8 / 94.0 | – | 83.0 / 95.7 |
+| Trino | 84.6 / 87.3 | 86.7 / 84.8 | 86.4 / 86.5 | 86.7 / 86.5 | – |
 
 `migrate` also writes `QUALIFY` as a subquery for Postgres and Trino, from BigQuery, ClickHouse, DuckDB and Snowflake: 14 whole
 queries give the same rows in each direction. The shapes it can't prove are reported, with the reason.
