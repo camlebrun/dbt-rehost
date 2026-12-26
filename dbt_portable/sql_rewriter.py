@@ -151,6 +151,12 @@ HALFWAY = (
     "BigQuery divides a NUMERIC exactly and a FLOAT64 approximately, this target not always the same way: "
     "a value exactly halfway can be rounded to the other side, 0.01 apart for 2 decimals."
 )
+#: `avg(price)` is exact on the source. DuckDB gives a DOUBLE, a hair under or over the edge.
+IN_FLOATS = (
+    "DuckDB divides and averages decimals in floating point: a value on the edge can be cut one step lower or higher. "
+    "On DuckDB 2.0, `decimal_division(a, b, 10)` keeps a division exact."
+)
+_EXACT_DECIMALS = frozenset({"bigquery", "postgres", "trino"})
 _UNNEST = "unnest as"
 #: Not reserved everywhere, but alone they are a value, not a column.
 _WITHOUT_PARENTHESES = frozenset({"current_catalog", "current_role", "current_schema", "system_user"})
@@ -538,7 +544,7 @@ class SqlRewriter(Rule):
                 _register(start, end, sorted_by)
                 continue
             if (start, end) in chained:
-                _register(start, end, self._chain_result(fragment, name, kinds))
+                result, verdicts = self._chain_result(fragment, name, kinds), None
             else:
                 result = self._check_expression(fragment, name, rendering, windowed, text[start:end], types)
                 verdicts = self._verdicts(fragment, windowed) if result else None
@@ -547,7 +553,15 @@ class SqlRewriter(Rule):
                 elif self.source == "clickhouse" and name.lower() in ("lag", "lead"):
                     seen = {t: v for t in self.targets if (v := self._evidence(t, f"{name.capitalize()} over"))}
                     result, verdicts = self._to_check(name, fragment, result, seen, NOT_NULLABLE)
-                _register(start, end, result, verdicts)
+            if (
+                self.source in _EXACT_DECIMALS
+                and "duckdb" in self.targets
+                and _cuts_a_division(parse(text[start:end], self.source), types, self.source)
+            ):
+                # Every target of the rewrite stays listed, the notice is for DuckDB only.
+                seen = {t: Verdict(UNCHANGED, CONFIDENCE_RUN) for t in (*(result[5] if result else ()), "duckdb")}
+                result, verdicts = self._to_check(name, fragment, result, seen | (verdicts or {}), IN_FLOATS, only="duckdb")
+            _register(start, end, result, verdicts)
             if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
                 kinds[rendering.last_placeholder] = kind
         return sorted(found, key=lambda f: (f.start, f.end))
@@ -566,12 +580,12 @@ class SqlRewriter(Rule):
         return (kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, others), None
 
     def _to_check(
-        self, name: str, fragment: str, result: _Result | None, verdicts: dict[str, Verdict], caveat: str
+        self, name: str, fragment: str, result: _Result | None, verdicts: dict[str, Verdict], caveat: str, only: str = ""
     ) -> tuple[_Result | None, dict[str, Verdict] | None]:
         """What was executed is right, but `caveat` says what depends on the types: `round(a / b, 2)`."""
         if result and result[4] is None:  # by hand already
             return result, verdicts
-        verdicts = {t: replace(v, caveat=f"{v.caveat} {caveat}".strip()) for t, v in verdicts.items()}
+        verdicts = {t: replace(v, caveat=f"{v.caveat} {caveat}".strip()) if only in ("", t) else v for t, v in verdicts.items()}
         if not verdicts:
             return result, None
         confidence = _weakest(v.confidence for v in verdicts.values())
@@ -1269,6 +1283,21 @@ def _fused(spans: list[tuple[int, int, str]], text: str, source: str, targets: l
 def _rounds_a_division(sql: str) -> bool:
     node = parse(sql, "bigquery")
     return isinstance(node, exp.Round) and node.find(exp.Div, exp.SafeDivide, exp.Avg) is not None
+
+
+def _cuts_a_division(node: exp.Expr | None, types: dict[str, str], source: str) -> bool:
+    """`round`, `floor`, `ceil` or an integer cast over a division or an average that may be of decimals."""
+    cast = isinstance(node, exp.Cast) and node.to.this in exp.DataType.INTEGER_TYPES
+    if node is None or not (cast or isinstance(node, (exp.Round, exp.Floor, exp.Ceil))):
+        return False
+    for inner in node.find_all(exp.Div, exp.SafeDivide, exp.Avg):
+        average = isinstance(inner, exp.Avg)
+        kinds = {kind_of(side, types) for side in ((inner.this,) if average else (inner.this, inner.expression))}
+        # Integers: truncated by the source, or floating there already. Their average is exact on Postgres.
+        if "float64" in kinds or (kinds == {"int64"} and (source == "bigquery" or not average)):
+            continue
+        return True
+    return False
 
 
 def _weakest(tiers: Iterable[str]) -> str:
