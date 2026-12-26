@@ -31,9 +31,7 @@ from dbt_portable.rules import (
     build_jinja_rules,
     build_other_contract_types_rules,
     build_seed_column_type_rules,
-    build_seed_missing_column_types_rules,
     build_source_database_rule,
-    build_source_external_location_rules,
     build_undefined_database_rule,
 )
 from dbt_portable.rules_base import Rule, RuleContext, RuleSpec, Strategy
@@ -190,13 +188,6 @@ BUILTIN_RULES: tuple[RuleSpec, ...] = (
         lambda c: [c.strategy_rules()[1]],
     ),
     RuleSpec(
-        "source-external-location",
-        ("models_yml",),
-        SUPPORT_TARGET_TERNARY,
-        CONFIDENCE_COMPILE,
-        lambda c: build_source_external_location_rules(c.coexist) if c.bigquery_to_duckdb else [],
-    ),
-    RuleSpec(
         "incremental-predicates",
         ("models_yml",),
         SUPPORT_TARGET_TERNARY,
@@ -204,15 +195,6 @@ BUILTIN_RULES: tuple[RuleSpec, ...] = (
         lambda c: [build_incremental_predicates_rule(c.coexist)] if c.bigquery_to_duckdb else [],
     ),
     RuleSpec("seed-column-types", ("seeds_yml",), SUPPORT_TARGET_TERNARY, CONFIDENCE_COMPILE, _seed_column_types),
-    RuleSpec(
-        "seed-missing-column-types",
-        ("seeds_yml",),
-        SUPPORT_TARGET_TERNARY,
-        CONFIDENCE_COMPILE,
-        lambda c: build_seed_missing_column_types_rules(c.coexist)
-        if c.source == "bigquery" and c.targets == ("duckdb",)
-        else [],
-    ),
     # Compares a model with its contract, so it needs both files at once and can't be a
     # Rule: cli.py runs contract_consistency.py itself. Listed because it reports too.
     RuleSpec("contract-consistency", ("sql", "models_yml"), SUPPORT_NATIVE, CONFIDENCE_SQLGLOT, lambda c: []),

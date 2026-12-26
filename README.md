@@ -194,6 +194,20 @@ def try_cast(node, target):
 
 
 register_strategy("postgres-try-cast", try_cast, confidence=CONFIDENCE_COMPILE)
+
+# What is true of your project only belongs here too: where a source of yours is read on DuckDB, for example.
+register_rule(
+    "orders-on-duckdb",
+    RegexRule(
+        re.compile(r"^(?P<indent> *)identifier: orders$", re.MULTILINE),
+        kind="source read from files",
+        describe=lambda m: "external_location",
+        replacement=lambda m: (
+            f"{m[0]}\n{m['indent']}meta:\n{m['indent']}  external_location: \"read_parquet('data/orders/*.parquet')\""
+        ),
+    ),
+    confidence=CONFIDENCE_RUN,
+)
 ```
 
 - `confidence` is mandatory: a tier, or a function returning one per finding. Use
