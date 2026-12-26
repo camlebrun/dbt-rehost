@@ -1,17 +1,21 @@
 """Types of the columns, read in the source database for each model: its inputs, its CTEs and its result.
 
-No row is read: every query is wrapped in `where false limit 0`. The other commands use the file this
-writes and stay offline. What the database didn't describe is unknown, never guessed.
+No row is read: every query is wrapped in `where false limit 0`. dbt works on a copy of the project, so
+nothing is left in it. What the database didn't describe is unknown, never guessed.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess  # nosec B404
 import tempfile
-from dataclasses import dataclass, field
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,12 +25,16 @@ from sqlglot.errors import SqlglotError
 from sqlglot.tokens import TokenType
 
 from dbt_portable.catalog import kind
-from dbt_portable.project import ProjectConfig
+from dbt_portable.converted import mirror_project
+from dbt_portable.probe_base import run_dbt
+from dbt_portable.project import ProjectConfig, ProjectConfigError
 
 TYPES_FILE = Path(".dbt_portable") / "types.json"
 _VERSION = 1
 _PROBE_NAME = "_probe_column_types"
 _MARK = "DBT_PORTABLE_TYPES"
+#: Seconds a command waits for the types. `dbt-portable types` has no limit.
+TIMEOUT = 120.0
 
 #: How to ask for the types of `sql`, where dbt's own answer loses some.
 _ASK = {
@@ -69,6 +77,12 @@ class WarehouseTypes:
     models: dict[str, dict[str, str]] = field(default_factory=dict)
     #: Models whose file or macros changed since their types were read.
     changed: list[str] = field(default_factory=list)
+    #: The models a command reads. Empty when their types don't matter: from BigQuery.
+    asked: list[str] = field(default_factory=list)
+    #: Those without types -> why.
+    unknown: dict[str, str] = field(default_factory=dict)
+    #: How to know them.
+    to_do: str = ""
 
     def of(self, path: Path) -> dict[str, str] | None:
         """Lower-case name -> kind. None for a file that was never described."""
@@ -147,21 +161,58 @@ def _redefined(tree: exp.Expr, ctes: list[exp.CTE]) -> set[str]:
 # -- asking -----------------------------------------------------------------------
 
 
-def _dbt_compile(config: ProjectConfig, dialect: str, target_path: str, select: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # nosec B603 B607 — fixed args, no shell
-        [
-            *("dbt", "--log-format", "text", "--no-use-colors", "compile", "--target", config.resolve_target_name(dialect)),
-            *("--target-path", target_path, "--no-populate-cache"),
-            *(["--select", *select] if select else []),
-        ],
-        cwd=config.project_dir,
-        capture_output=True,
-        text=True,
-    )
+class NoAnswer(RuntimeError):
+    """dbt or the database didn't answer. `reason` is the short version."""
+
+    def __init__(self, message: str, reason: str) -> None:
+        super().__init__(message)
+        self.reason = reason
 
 
-def _failed(config: ProjectConfig, dialect: str, done: subprocess.CompletedProcess[str]) -> RuntimeError:
-    return RuntimeError(f"`dbt compile --target {config.resolve_target_name(dialect)}` failed:\n{done.stdout}\n{done.stderr}")
+@dataclass(frozen=True)
+class _Copy:
+    """A copy of the project, and until when dbt can work on it."""
+
+    config: ProjectConfig
+    dialect: str
+    folder: Path
+    timeout: float | None
+    started: float = field(default_factory=time.monotonic)
+
+    def compile(self, select: list[str]) -> subprocess.CompletedProcess[str]:
+        command = ["compile", "--no-populate-cache", *(["--select", *select] if select else [])]
+        left = None if self.timeout is None else max(0.01, self.started + self.timeout - time.monotonic())
+        try:
+            done = run_dbt(self.config, self.folder, self.dialect, command, timeout=left)
+        except subprocess.TimeoutExpired:
+            reason = f"no answer after {self.timeout:g} s"
+            raise NoAnswer(reason, reason) from None
+        for shown in {str(self.folder), str(self.folder.resolve())}:  # the user knows their own folder
+            done.stdout = done.stdout.replace(shown, str(self.config.project_dir))
+        return done
+
+    def failed(self, done: subprocess.CompletedProcess[str]) -> NoAnswer:
+        command = f"`dbt compile --target {self.config.resolve_target_name(self.dialect)}` failed"
+        return NoAnswer(f"{command}:\n{done.stdout}\n{done.stderr}", f"{command}: {_reason(done.stdout or done.stderr)}")
+
+
+@contextmanager
+def _copy(config: ProjectConfig, dialect: str, timeout: float | None) -> Iterator[_Copy]:
+    target = config.resolve_target_name(dialect)
+    with tempfile.TemporaryDirectory() as name:
+        root = Path(name).resolve()
+        # Deep enough for a database in `../`: see below.
+        folder = root / "1" / "2" / "3" / "project"
+        folder.parent.mkdir(parents=True)
+        mirror_project(config.project_dir, folder)
+        # The file of a DuckDB database can be anywhere, and its path is relative to the project.
+        path = config.profile_outputs[target].get("path")
+        if isinstance(path, str) and not os.path.isabs(path):
+            real, link = Path(os.path.normpath(config.project_dir / path)), Path(os.path.normpath(folder / path))
+            if real.exists() and not link.exists() and link.is_relative_to(root):
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(real)
+        yield _Copy(config, dialect, folder, timeout)
 
 
 def _literal(text: str) -> str:
@@ -197,13 +248,11 @@ def _probe_sql(dialect: str, asks: list[_Ask]) -> str:
     return "select 1 as a\n{%- if execute -%}\n" + "\n".join(blocks) + "\n{%- endif -%}\n"
 
 
-def _describe(
-    config: ProjectConfig, dialect: str, target_path: str, asks: dict[str, _Ask]
-) -> tuple[dict[str, list[list[str]]], dict[str, str]]:
+def _describe(copy: _Copy, asks: dict[str, _Ask]) -> tuple[dict[str, list[list[str]]], dict[str, str]]:
     """(query -> its columns, model -> why it has none)."""
     answers: dict[str, list[list[str]]] = {}
     failures: dict[str, str] = {}
-    probe = config.project_dir / "models" / f"{_PROBE_NAME}.sql"
+    probe = copy.folder / "models" / f"{_PROBE_NAME}.sql"
     while True:
         left = {
             path: _Ask(missing, ask.relations)
@@ -214,8 +263,8 @@ def _describe(
             return answers, failures
         paths, now = list(left), list(left.values())
         try:
-            probe.write_text(_probe_sql(dialect, now), encoding="utf-8")
-            done = _dbt_compile(config, dialect, target_path, [_PROBE_NAME])
+            probe.write_text(_probe_sql(copy.dialect, now), encoding="utf-8")
+            done = copy.compile([_PROBE_NAME])
         finally:
             probe.unlink(missing_ok=True)
         current: str | None = None
@@ -231,7 +280,7 @@ def _describe(
         if done.returncode == 0:
             return answers, failures
         if not ready or current is None:  # not a refused query: no connection, a broken project...
-            raise _failed(config, dialect, done)
+            raise copy.failed(done)
         reason = _reason(done.stdout)
         failures |= {path: reason for path, ask in left.items() if current in ask.queries}
 
@@ -239,7 +288,8 @@ def _describe(
 def _reason(output: str) -> str:
     lines = [re.sub(r"^\d\d:\d\d:\d\d\s*", "", line).strip() for line in output.splitlines() if _MARK not in line]
     start = next((i for i, line in enumerate(lines) if "Error" in line), 0)
-    return " ".join(line for line in lines[start:] if line)[:300]
+    text = " ".join(line for line in lines[start:] if line)
+    return re.sub(rf"^Runtime Error (.*?) in model {_PROBE_NAME} \(\S+\)", r"\1:", text)[:300]
 
 
 # -- the file -----------------------------------------------------------------------
@@ -268,14 +318,14 @@ def _macro_files(node: dict[str, Any], manifest: dict[str, Any], package: str) -
     return files
 
 
-def read(config: ProjectConfig, dialect: str, models: list[str] | None = None) -> Outcome:
-    """Asks the database, and stores the answer. `models`: only these, the others are kept."""
+def _ask(config: ProjectConfig, dialect: str, select: list[str], timeout: float | None = None) -> Outcome:
+    """Asks the database. Nothing is written in the project. `select`: only these, as dbt names them."""
     outcome = Outcome()
-    with tempfile.TemporaryDirectory() as target_path:
-        done = _dbt_compile(config, dialect, target_path, models or [])
+    with _copy(config, dialect, timeout) as copy:
+        done = copy.compile(select)
         if done.returncode:
-            raise _failed(config, dialect, done)
-        manifest = json.loads((Path(target_path) / "manifest.json").read_text(encoding="utf-8"))
+            raise copy.failed(done)
+        manifest = json.loads((copy.folder / "target" / "manifest.json").read_text(encoding="utf-8"))
         package = manifest["metadata"]["project_name"]
         nodes = manifest["nodes"]
         asks: dict[str, _Ask] = {}
@@ -298,7 +348,7 @@ def read(config: ProjectConfig, dialect: str, models: list[str] | None = None) -
                 "columns": {},
                 "redefined": sorted(asked.redefined),
             }
-        answers, failures = _describe(config, dialect, target_path, asks)
+        answers, failures = _describe(copy, asks)
         outcome.failures |= failures
 
     for path, ask in asks.items():
@@ -311,9 +361,60 @@ def read(config: ProjectConfig, dialect: str, models: list[str] | None = None) -
         outcome.models[path]["columns"] = {name: sorted(types[name]) for name in sorted(types)}
     for path in outcome.failures:
         outcome.models.pop(path, None)
+    return outcome
+
+
+def read(config: ProjectConfig, dialect: str, models: list[str] | None = None) -> Outcome:
+    """Asks the database, and stores the answer. `models`: only these, the others are kept."""
+    outcome = _ask(config, dialect, models or [])
     if outcome.models:
         _save(config.project_dir, dialect, outcome, keep_others=bool(models))
     return outcome
+
+
+def for_command(
+    config: ProjectConfig,
+    dialect: str,
+    files: list[Path],
+    *,
+    write: bool,
+    offline: bool = False,
+    timeout: float = TIMEOUT,
+    before_asking: Callable[[int], None] = lambda missing: None,
+) -> WarehouseTypes:
+    """The types of these models, asked for those that have none. Never an error when nobody answers:
+    their types are unknown, with the reason. `write`: keep the answers in the file."""
+    stored = load(config.project_dir, dialect)
+    if dialect == "bigquery":  # its rewrites don't use the types of the columns
+        return stored
+    asked = [f.relative_to(config.project_dir).as_posix() for f in files]
+    missing = [path for path in asked if path not in stored.models or path in stored.changed]
+    if offline or not missing:
+        why = {p: "changed since its types were read" if p in stored.changed else "never read" for p in missing}
+        unknown = {p: f"{reason}, and --no-types was given" for p, reason in why.items()}
+        return replace(stored, asked=asked, unknown=unknown, to_do="Run it again without --no-types.")
+    before_asking(len(missing))
+    try:
+        to_do = f"Build them in {dialect} (`dbt build --target {config.resolve_target_name(dialect)}`), then run this again."
+        outcome = _ask(config, dialect, [f"path:{path}" for path in missing], timeout)
+    except NoAnswer as exc:
+        to_do = f"Check that dbt reaches {dialect}, and that the models are built there. --types-timeout waits longer."
+        return replace(stored, asked=asked, unknown=dict.fromkeys(missing, exc.reason), to_do=to_do)
+    except (OSError, ValueError, ProjectConfigError) as exc:  # no dbt, no such target in the profile...
+        to_do = "`dbt-portable doctor` checks the profile and the adapters."
+        return replace(stored, asked=asked, unknown=dict.fromkeys(missing, " ".join(str(exc).split())), to_do=to_do)
+    found = {path: entry for path, entry in outcome.models.items() if path in missing}
+    if write and found:
+        # What couldn't be read again is kept: it describes the project before, and isn't used for a changed file.
+        _save(config.project_dir, dialect, Outcome(found), keep_others=True)
+    return WarehouseTypes(
+        config.project_dir,
+        {**stored.models, **{path: kinds(entry, dialect) for path, entry in found.items()}},
+        [path for path in stored.changed if path not in found],
+        asked,
+        {p: outcome.failures.get(p, "dbt doesn't compile it, is it disabled?") for p in missing if p not in found},
+        to_do,
+    )
 
 
 def _stored(project_dir: Path) -> dict[str, Any] | None:

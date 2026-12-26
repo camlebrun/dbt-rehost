@@ -66,6 +66,29 @@ project converted to the Snowflake emulator: 48 customers for 49.
 - `examples/fuel` from BigQuery: same values on DuckDB, Postgres, ClickHouse and Trino.
 - Not tested: the complete Postgres project wasn't built again after the fix.
 
+## 2026-12-25: `migrate` reads the types itself
+
+`examples/retail`, converted from BigQuery to Postgres, and built there: 59 of 66 nodes, 3 models fail and 4 are skipped.
+Then converted from Postgres, in three ways:
+
+| Lines by hand | `types`, then `migrate --no-types` | `migrate` alone | `migrate`, Postgres out of reach |
+|---|---|---|---|
+| To ClickHouse | 33 of 391 | 33 of 391 | 41 of 387 |
+| To DuckDB | 29 of 348 | 29 of 348 | 40 of 344 |
+| Models whose types are known | 32 of 34 | 32 of 34 | 0 of 34 |
+
+- The first two columns write the same files, `types.json` included.
+- The two models without types are not built on Postgres. The report names them.
+- Out of reach, the exit code is 0, and the screen and the report say why.
+- A dry run, `diff` and `analyze` change no file of the project: tested on DuckDB.
+
+### Not tested
+
+- "Out of reach" is a closed port. A server that accepts the connection and never answers was only simulated, with a
+  `dbt` that sleeps.
+- Snowflake, Trino and ClickHouse as the source, with this command. `types` was tried on them before.
+- Windows.
+
 ## 2026-12-25: ClickHouse
 
 OpenSpec change: `fix-clickhouse`. A maintainer converted and built `examples/retail` on ClickHouse by hand.

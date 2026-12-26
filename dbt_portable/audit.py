@@ -23,6 +23,7 @@ from dbt_portable.constants import (
 )
 from dbt_portable.converted import READ, REFUSED, OnTarget
 from dbt_portable.findings import Finding
+from dbt_portable.warehouse_types import WarehouseTypes
 
 #: Raised when a field is renamed or removed, not when one is added.
 SCHEMA_VERSION = 1
@@ -60,6 +61,7 @@ def build(
     applied: bool = False,
     on_target: OnTarget | None = None,
     expressions: int | None = None,
+    types: WarehouseTypes | None = None,
 ) -> dict[str, Any]:
     """`changes` is None for `analyze`, which compiles nothing: what depends on a
     compilation is then still unknown."""
@@ -91,6 +93,14 @@ def build(
                 "nothing_by_hand_percent": round(100 * (expressions - by_hand) / expressions, 1),
             }
             if expressions
+            else None,
+            "types": {
+                "models": len(types.asked),
+                "known": len(types.asked) - len(types.unknown),
+                "unknown": [{"file": p, "model": _model(p), "reason": why} for p, why in sorted(types.unknown.items())],
+                "to_do": types.to_do if types.unknown else None,
+            }
+            if types and types.asked
             else None,
             "findings": len(items),
             "by_status": {s: status[s] for s in _STATUS_LABELS},
@@ -204,6 +214,10 @@ def to_markdown(report: dict[str, Any]) -> str:
         share = f"{found['nothing_by_hand_percent']} % of {found['total']}"
         lines.append(f"| SQL expressions with nothing to do by hand | {share} |")
 
+    if types := summary["types"]:
+        lines.append(f"| Models whose types are known | {types['known']} of {types['models']} |")
+
+    lines += _unknown_types(report)
     lines += _dbt_on_target(report)
     lines += ["", "## Models and files", ""]
     lines += ["| Model | File | Findings | By hand | Lines to do by hand |", "|---|---|---|---|---|"]
@@ -269,6 +283,23 @@ def to_markdown(report: dict[str, Any]) -> str:
         lines += [f"| `dbt.{macro}` | {purpose} |" for macro, purpose in MACRO_REFERENCE.items()]
         lines += ["", "https://docs.getdbt.com/reference/dbt-jinja-functions/cross-database-macros"]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)) + "\n"
+
+
+def _unknown_types(report: dict[str, Any]) -> list[str]:
+    types = report["summary"]["types"]
+    if not types or not types["unknown"]:
+        return []
+    rows = [f"| `{u['file']}` | {_cell(u['reason'])} |" for u in types["unknown"]]
+    return [
+        "",
+        f"## Models whose types are unknown ({len(rows)})",
+        "",
+        f"What depends on the type of a column is left by hand there. {types['to_do']}",
+        "",
+        "| Model | Why |",
+        "|---|---|",
+        *rows,
+    ]
 
 
 def _dbt_on_target(report: dict[str, Any]) -> list[str]:

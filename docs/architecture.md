@@ -27,7 +27,8 @@ flowchart TB
     tool -->|"types: only the types of the columns"| source
 ```
 
-`analyze` and `migrate` need no connection. `types` does, and reads no row. The tool never runs a model and never compares data.
+`analyze`, `migrate`, `coexist` and `diff` connect to the source when the types of some models are missing, unless it is
+BigQuery or `--no-types` is given. They go on without an answer. `types` needs the connection. None of them reads a row. The tool never runs a model and never compares data.
 
 ## 2. Containers
 
@@ -50,7 +51,7 @@ flowchart TB
     dbt["<b>dbt Core v1</b>"]
     project[("<b>dbt project</b>")]
     report["<b>Report</b><br/>Markdown and JSON"]
-    types[("<b>types.json</b><br/>in the dbt project, written by the command types")]
+    types[("<b>types.json</b><br/>in the dbt project, written by types,<br/>and by migrate and coexist with --yes")]
 
     user --> cli
     cli --> engine
@@ -61,7 +62,7 @@ flowchart TB
     engine -->|"dbt compile, as a subprocess"| dbt
     conformance -->|"same SQL on both sides"| engines
     conformance -->|"writes, never by hand"| proofs
-    engine -->|"writes once, then reads"| types
+    engine -->|"writes what is missing, then reads"| types
 ```
 
 The proofs are the heart of the tool. They are measured before a release and shipped in the package, so a
@@ -106,7 +107,8 @@ flowchart TB
     chain --> evidence
     registry --> catalog
     registry --> warehouse
-    cli -->|"types"| warehouse
+    cli -->|"before a rewrite, and types"| warehouse
+    warehouse --> probes
     rewriter --> probes
     yaml --> probes
 ```
@@ -130,6 +132,8 @@ sequenceDiagram
     participant dbt
 
     User->>CLI: migrate --target snowflake --dry-run
+    CLI->>dbt: the types of the models that have none, unless from BigQuery
+    dbt-->>CLI: the types, or why they are unknown
     CLI->>Scanner: files of the project
     Scanner->>Rewriter: all the SQL files
     loop each expression, the innermost first
@@ -164,7 +168,7 @@ report gives them a lower confidence, see [the README](../README.md#reading-the-
 
 - For the type of a column: `types.json`, for that very model. Without it, the catalog, for the whole project.
 - To compile, the tool makes a temporary dbt project with your macros and none of your models, so a model that refuses
-  the target doesn't stop it. Only `types` writes a temporary model in `models/`, then removes it.
+  the target doesn't stop it. To read the types, it works on a copy of your project: nothing is left in `models/`.
 - `analyze` doesn't compile the translations: it says `if_it_compiles`.
 - `verify` compiles the project's own models. It needs a connection if one of them queries the warehouse.
 - `coexist` goes through the same parts, with several targets at once and dbt's macros kept.
