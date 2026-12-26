@@ -33,7 +33,7 @@ from dbt_portable import evidence as ev
 from dbt_portable.compile_check import compile_check, render_calls
 from dbt_portable.project import load_project_config
 from dbt_portable.sql_detector import expression_spans, parse
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_portable.sql_rewriter import ON_THE_EDGE, Macro, SqlRewriter
 
 CASES = yaml.safe_load((run.HERE / "natural.yml").read_text(encoding="utf-8"))
 #: What a project has with a catalog, and without.
@@ -95,14 +95,25 @@ def natural(source: str) -> dict[str, str]:
     }
 
 
+def edges(source: str) -> dict[str, str]:
+    """The same everywhere: they are not part of the rates."""
+    return {e: f"select id, {e} as r from src order by id" for e in CASES["edges"]}
+
+
 def is_manual(tool: SqlRewriter, query: str) -> bool:
     return any("manual" in match.support for match in tool.find(query))
 
 
+def is_said(tool: SqlRewriter, query: str) -> bool:
+    """The report asks to check this value towards DuckDB: a difference there isn't a silent one."""
+    return any(ON_THE_EDGE in verdict.caveat for match in tool.find(query) for verdict in match.evidence.values())
+
+
 def assess(source: str, target: str) -> dict[str, dict[str, tuple[str, str, str]]]:
     """set of cases -> case -> (outcome, query on the source, query written)"""
-    wanted = {"cases": run.expected(refresh=False), "natural": _on_source(source)}
+    wanted = {"cases": run.expected(refresh=False), "natural": _on_source(source), "edges": _on_source(source)}
     queries = {"cases": originals(source), "natural": {c: q for c, q in natural(source).items() if c in wanted["natural"]}}
+    queries["edges"] = edges(source)
     engine, _ = run.TARGETS[target]()
     done: dict[str, Any] = {}
     outcomes: dict[str, dict] = {}
@@ -120,7 +131,8 @@ def assess(source: str, target: str) -> dict[str, dict[str, tuple[str, str, str]
                         done[written] = run.execute(engine, run.table(target) + written)
                     got, want = done[written], wanted[kind][case]
                     equal = isinstance(got, list) and len(got) == len(want) and all(map(run.same, got, want))
-                    outcome = "right" if equal else "wrong" if isinstance(got, list) else "loud"
+                    said = isinstance(got, list) and not equal and is_said(tool, query)
+                    outcome = "right" if equal else "manual" if said else "wrong" if isinstance(got, list) else "loud"
                 result[case] = (outcome, query, written)
     return outcomes
 
@@ -128,7 +140,7 @@ def assess(source: str, target: str) -> dict[str, dict[str, tuple[str, str, str]
 @lru_cache(maxsize=8)
 def _on_source(source: str) -> dict[str, list]:
     engine, _ = run.ENGINES[source]()
-    results = {case: run.execute(engine, run.table(source) + query) for case, query in natural(source).items()}
+    results = {case: run.execute(engine, run.table(source) + query) for case, query in (natural(source) | edges(source)).items()}
     for case, result in results.items():
         if isinstance(result, str):
             print(f"{source} refuses {case}: {result[:120]}", file=sys.stderr)

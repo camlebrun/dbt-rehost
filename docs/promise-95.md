@@ -38,3 +38,6 @@ the rate is.
 
 Tests fail when a direction goes under 95 %, when a value is wrong, when a rule changed since it was executed, or when the README
 doesn't give the rates measured. `sqlglot` is fixed to the version measured: another one writes other SQL.
+
+The queries under `edges` in `conformance/natural.yml` are not part of the rates: their values are on the edge of a
+rounding, chosen to fail. Their rule is stricter: each gives the source's values, or the report says to check it.
