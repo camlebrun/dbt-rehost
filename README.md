@@ -244,6 +244,8 @@ A test fails when one of them goes under 95 %. What the promise doesn't cover:
 - **Snowflake is an emulator** (fakesnow), never a real account.
 - Settings and SQL in a Jinja string, such as an incremental strategy: they are listed apart, and yours to decide.
 - Your data. The tool never compares it: run your dbt tests on both sides.
+- **Decimals on DuckDB.** `/` and `avg` give a floating point number there. When `round`, `floor`, `ceil` or an integer
+  cast holds one, the report asks you to check it. A comparison, or a value rounded in another model, isn't detected.
 
 For your own project, `analyze` and `migrate --report` give the share of SQL expressions with nothing to do by hand. To raise it:
 build your models on the source first, so that the types are known, then register a strategy for what comes back often.
