@@ -331,3 +331,28 @@ def test_no_command_writes_macro_files(project):
     for command in (["coexist", "--yes"], ["rules", "list"], ["init", "--force"]):
         run(project, *command)
     assert list((project / "macros").iterdir()) == []
+
+
+STRANGER_YML = """version: 2
+sources:
+  - name: shop
+    tables:
+      - name: orders
+        freshness:
+          error_after: {count: 49, period: hour}
+      - name: archive
+        freshness:
+          error_after: {count: 120, period: day}
+seeds:
+  - name: seed_scraping__stations_brands
+"""
+
+
+@pytest.mark.parametrize("command", [["migrate", "--target", "duckdb"], ["coexist"]])
+def test_nothing_of_one_project_is_added_to_another(project, command):
+    """A freshness threshold or a seed name says nothing about where someone else's data is."""
+    (project / "models" / "sources.yml").write_text(STRANGER_YML, encoding="utf-8")
+
+    run(project, *command, "--yes", "--no-types")
+
+    assert (project / "models" / "sources.yml").read_text(encoding="utf-8") == STRANGER_YML

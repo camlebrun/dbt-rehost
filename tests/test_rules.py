@@ -10,9 +10,7 @@ from dbt_portable.rules import (
     build_jinja_rules,
     build_other_contract_types_rules,
     build_seed_column_type_rules,
-    build_seed_missing_column_types_rules,
     build_source_database_rule,
-    build_source_external_location_rules,
 )
 
 
@@ -52,12 +50,6 @@ def test_seed_rule_is_absent_when_literals_agree():
     assert build_seed_column_type_rules({"string": "string"}, {"trino": {"string": "STRING"}}, True) == []
 
 
-def test_missing_seed_column_types_are_inserted():
-    rules = build_seed_missing_column_types_rules(coexist=True)
-    fixed = rules[0].fix("  - name: seed_scraping__stations_brands\n  - name: other_seed\n")
-    assert "column_types:" in fixed and "station_id:" in fixed
-
-
 def test_source_database():
     text = "    database: my-project"
     coexist = build_source_database_rule("snowflake", True).fix(text)
@@ -69,13 +61,6 @@ def test_incremental_predicates():
     text = "  incremental_predicates: [\"date_diff(a, b, day) > 0\"]"
     assert "none if target.type == 'duckdb'" in build_incremental_predicates_rule(True).fix(text)
     assert build_incremental_predicates_rule(False).fix(text) == "  incremental_predicates: null"
-
-
-@pytest.mark.parametrize("coexist", [True, False])
-def test_external_location_is_inserted(coexist):
-    fixed = build_source_external_location_rules(coexist)[0].fix("    error_after: {count: 49, period: hour}\n")
-    assert "external_location:" in fixed
-    assert ("target.type" in fixed) is coexist
 
 
 def test_decimal_division():
