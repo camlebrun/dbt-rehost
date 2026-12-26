@@ -21,3 +21,12 @@ Each task is red, green, then the whole suite. Section 1 comes first: it is abou
 - [x] 3.1 `examples/fuel`, `migrate`: same values on the engines, and the table of `proposal.md` measured by the tool
 - [ ] 3.2 The share of known types in the report and in the README
 - [x] 3.3 Then go back to `real-project-coverage`, 3.1
+
+## Closed without doing (2026-12-26)
+
+The boxes above stay unchecked: this was not done.
+
+- 2.1c: decimals on a real Snowflake account, none available.
+- 2.4: the `data_type` of the YAML as a source of types. Without the database, only `target/catalog.json` is read.
+- 3.2: the share of known types in the README. The report gives the models whose types are known.
+- Removed from the specs: types from the YAML, and `analyze` and `migrate` staying offline (see `types-in-migrate`).

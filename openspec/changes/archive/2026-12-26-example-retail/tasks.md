@@ -10,5 +10,5 @@
 
 ## 3. After
 
-- [ ] 3.1 A change for the other defects, starting with the values that differ in silence
-- [ ] 3.2 `docs/verification.md` and the README, once the defects are fixed
+- [x] 3.1 A change for the other defects, starting with the values that differ in silence
+- [x] 3.2 `docs/verification.md` and the README, once the defects are fixed

@@ -54,3 +54,42 @@ The system SHALL NOT re-report an already-fixed occurrence as a new, unresolved 
 - **WHEN** `analyze` is run immediately after `fix`/`migrate`/`coexist` has rewritten a file
 - **THEN** the previously-fixed occurrence does not appear as an unresolved finding
 
+### Requirement: A missing incremental strategy is detected
+For a target whose adapter appends by default, the system SHALL report an incremental model that has a `unique_key` and no `incremental_strategy`, and SHALL write `merge` for that target. When a YAML file of the project sets a strategy, or when the model isn't known to be incremental, it SHALL only report it.
+
+#### Scenario: Migration to Trino
+- **WHEN** a model has `materialized='incremental'` and `unique_key='id'` only
+- **THEN** `migrate --target trino` adds `incremental_strategy='merge'`
+
+### Requirement: SQL that can't be rewritten is still reported
+The system SHALL report `QUALIFY` and `* except (...)` on the targets that don't have them, SQL held in a Jinja string, and contract types without a reliable equivalent.
+
+#### Scenario: SQL in a Jinja string
+- **WHEN** a model contains `{{ my_macro("ifnull(a, b)") }}` and the target is Trino
+- **THEN** a manual finding names `ifnull`, and the file is unchanged
+
+### Requirement: Every form of column type is read
+Seed types SHALL be rewritten whether `column_types` is written on one line or several, and contract types such as `datetime` or `array<string>` SHALL be translated.
+
+#### Scenario: Types on one line
+- **WHEN** a seed has `column_types: {a: string, b: float64}` and the target is DuckDB
+- **THEN** both types are translated
+
+### Requirement: An unknown type is never silent
+When the type of a column decides whether an expression gives another value on the target without an error, and that type is unknown, the system SHALL report the expression.
+
+#### Scenario: A number of seconds read as a timestamp
+- **WHEN** a ClickHouse model contains `toUnixTimestamp64Milli(toDateTime64(a, 3, 'UTC'))` and the type of `a` is unknown
+- **THEN** it is reported, as it is when `a` is known to be a number
+
+#### Scenario: The source refuses any other type
+- **WHEN** a DuckDB model contains `date_trunc('hour', a)`, which DuckDB refuses on a text, and the type of `a` is unknown
+- **THEN** `a` is taken for a date or a timestamp, and the expression is not reported for its type
+
+### Requirement: Jinja inside a Jinja string
+The system SHALL read a Jinja block to its real end when a string in it contains `{{ }}`, and SHALL check the rest of the file.
+
+#### Scenario: A post_hook with Jinja
+- **WHEN** a model starts with `{{ config(post_hook="delete from {{ this }} where a < '{{ x }}'") }}`
+- **THEN** the SQL after it is checked, and the block is written back unchanged
+

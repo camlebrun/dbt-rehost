@@ -20,7 +20,7 @@ From every source to every target, a conversion whose execution returned another
 - **THEN** it is written `upperUTF8(s)`, or reported
 
 ### Requirement: A function never executed is reported
-Between two dialects whose pair was measured, a function that no case executed with the right value SHALL be reported with that reason, and SHALL NOT be written. A pair that was never measured, such as any to BigQuery, SHALL be left as it was.
+Between two dialects whose pair was measured, a function that no case executed with the right value SHALL be reported with that reason, and SHALL NOT be written. A pair that was never measured SHALL be left as it was.
 
 #### Scenario: No case has this function
 - **WHEN** a DuckDB model contains `atan2(a, b)`, goes to Postgres, and no case has it
@@ -43,10 +43,6 @@ With the types of the columns known, at least 95 % of the cases SHALL be right w
 #### Scenario: One set is under the floor
 - **WHEN** ClickHouse to Snowflake is at 97 % on the SQL this tool writes and at 88 % on the SQL people write
 - **THEN** the pair is under the floor
-
-#### Scenario: Not there yet
-- **WHEN** a pair is under 95 %
-- **THEN** its test is marked as an expected failure, and the mark fails as soon as the pair gets there
 
 ### Requirement: Two executed halves make a rewrite
 When an expression has the shape of SQL executed on the source for a case, the system SHALL write the SQL executed on the target for the same case, with the arguments of the expression. When the meaning depends on the type of an argument, that type SHALL be known.

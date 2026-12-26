@@ -39,3 +39,11 @@ per function. No rule without a test that failed first.
 - [x] 6.1 No `xfail` left, or the exact reason given to the user
 - [x] 6.2 `conformance/project.py`, then `--coexist`: same values on the five targets
 - [x] 6.3 Rates in the README, from `evidence.json`
+
+## Closed without doing (2026-12-26)
+
+The boxes above stay unchecked: this was not done.
+
+- 2.1 to 2.3, 4.1, 4.3, 5.2, 5.3: one test table per dialect and some functions. The 95 % floor is reached and
+  tested by `tests/test_conformance.py`; what is not proven stays by hand.
+- Removed from the specs: the report giving an emulator's limit as the reason.

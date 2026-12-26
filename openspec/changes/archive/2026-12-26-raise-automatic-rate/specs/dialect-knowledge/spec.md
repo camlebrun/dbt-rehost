@@ -18,13 +18,6 @@ A rewrite whose cases were not executed, or returned another value, SHALL stay m
 - **WHEN** the documentation says that `ltrim(s, 'H')` works on Snowflake and the emulator returns something else
 - **THEN** the function stays manual and isn't counted
 
-### Requirement: An emulator's limit is written down
-When a function is manual only because the emulator doesn't behave as the documentation says, the system SHALL record that reason with the official page.
-
-#### Scenario: Reading why it is manual
-- **WHEN** `ltrim(s, 'H')` is reported on Snowflake
-- **THEN** the report says that it couldn't be executed on a real account
-
 ### Requirement: A TIME, a BYTES and an array keep their value
 The rules for TIME, BYTES and arrays SHALL be tested with NULL, an empty text, an accent, midnight, and a result that crosses midnight.
 

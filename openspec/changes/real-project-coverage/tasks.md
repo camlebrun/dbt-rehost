@@ -18,9 +18,9 @@ Each task is red, green, then the whole suite. Section 2, `QUALIFY`, moved to `r
 
 ## 4. Towards BigQuery
 
-- [ ] 4.1 Ask, then execute the five directions towards BigQuery
-- [ ] 4.2 Report there what was never executed
-- [ ] 4.3 95 % there too, on the cases (the project is written in BigQuery)
+- [x] 4.1 Ask, then execute the five directions towards BigQuery
+- [x] 4.2 Report there what was never executed
+- [x] 4.3 95 % there too, on the cases (the project is written in BigQuery)
 
 ## 5. The promise
 
