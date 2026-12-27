@@ -79,3 +79,41 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Tests and coverage gate
         run: pytest -q --cov=dbt_portable --cov-report=term-missing
+
+  # What a newcomer does: install the built package and convert a project with it.
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the version comes from the git tags
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install the built package in an empty environment
+        run: |
+          uv build --out-dir "$RUNNER_TEMP/dist" # as release.yml does
+          uv venv --python 3.10 "$RUNNER_TEMP/venv" # the oldest one supported
+          VIRTUAL_ENV="$RUNNER_TEMP/venv" uv pip install "$RUNNER_TEMP"/dist/*.whl "dbt-core<2" dbt-bigquery dbt-duckdb
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      # A missing data file doesn't always make a conversion fail: check them all.
+      - name: Every file of the package is installed
+        run: |
+          # From elsewhere, or Python imports the repository's copy.
+          installed="$(cd "$RUNNER_TEMP" && python -c 'import dbt_portable, os; print(os.path.dirname(dbt_portable.__file__))')"
+          for file in $(git ls-files dbt_portable); do
+            test -f "$installed/${file#dbt_portable/}" || { echo "::error::$file is not in the package"; exit 1; }
+          done
+      # The example's expected_* seeds make dbt build compare every value.
+      - name: Convert the example and build it
+        run: |
+          cp -r examples/shop "$RUNNER_TEMP/shop"
+          cd "$RUNNER_TEMP/shop"
+          # BigQuery is the source: dbt compiles on it, without a query. A dummy token is enough, and CI holds no key.
+          sed -i.bak 's/method: oauth$/method: oauth-secrets\n      token: none/' profiles.yml
+          rm profiles.yml.bak
+          git init -q
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm start
+          dbt-portable migrate --target duckdb --yes
+          dbt build --target duckdb
