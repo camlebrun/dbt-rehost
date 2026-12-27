@@ -96,3 +96,11 @@ def test_a_date_before_1970_on_clickhouse(sql, written):
 
     node = parse(sql, "bigquery")
     assert written in (dialect_sql(node, "clickhouse", False) or generate(node, "clickhouse"))
+
+
+@pytest.mark.parametrize("types", [{"a": "date"}, {"a": "timestamp"}, {}], ids=["date", "timestamp", "no type"])
+def test_the_date_of_a_column_is_written_the_same_for_snowflake_whatever_its_type(types):
+    macro = Macro(True, "compile-verified")
+    tool = SqlRewriter("bigquery", ["snowflake"], lambda name: macro, False, lambda r: [True] * len(r), types=types)
+    assert tool.fix("select date(a) as r from t") == "select DATE(a) as r from t"
+    assert not any("manual" in match.support for match in tool.find("select date(a) as r from t"))

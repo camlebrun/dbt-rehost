@@ -1,3 +1,6 @@
+**Abandoned on 2026-12-27.** `examples/retail_native/postgres` exists and showed what it had to: the other native
+projects would cost more than they teach now. Its specs were not applied.
+
 ## Why
 
 The 20 pairs are measured on fragments of SQL. A complete project is only measured from BigQuery: `examples/retail` exists
