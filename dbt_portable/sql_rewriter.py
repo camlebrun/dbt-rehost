@@ -172,6 +172,13 @@ _RUNS_ALIKE = {
 }
 #: What still shows an operator once written: `not (a ~ b)` for `!~`, and `a ^ 3` for `#`, which ClickHouse can't read.
 _STILL_THERE = {"!~": ("~",), "!~*": ("~*",), "!~~": ("~~",), "!~~*": ("~~*",), "#": ("#", "^")}
+TRUNCATED = (
+    "ClickHouse keeps the decimals of the first argument of a decimal division and drops the rest: 2.00 / 3 is 0.66. "
+    "Cast the first argument to more decimals."
+)
+AVERAGE_ON_TRINO = (
+    "Trino rounds the average of a decimal to the decimals of the column: 2.666 is 2.67. Cast the column to more decimals."
+)
 _UNNEST = "unnest as"
 #: Not reserved everywhere, but alone they are a value, not a column.
 _WITHOUT_PARENTHESES = frozenset({"current_catalog", "current_role", "current_schema", "system_user"})
@@ -573,6 +580,11 @@ class SqlRewriter(Rule):
                 # Every target of the rewrite stays listed, the notice is for those that divide otherwise.
                 seen = {t: Verdict(UNCHANGED, CONFIDENCE_RUN) for t in (*(result[5] if result else ()), *apart)}
                 result, verdicts = self._to_check(name, fragment, result, seen | (verdicts or {}), ON_THE_EDGE, only=apart)
+            for engine, caveat, lost in (("clickhouse", TRUNCATED, exp.Div), ("trino", AVERAGE_ON_TRINO, exp.Avg)):
+                apart = tuple(t for t in self.targets if t != self.source and engine in (self.source, t))
+                if apart and _of_decimals(parse(text[start:end], self.source), lost, types):
+                    seen = {t: Verdict(UNCHANGED, CONFIDENCE_RUN) for t in (*(result[5] if result else ()), *apart)}
+                    result, verdicts = self._to_check(name, fragment, result, seen | (verdicts or {}), caveat, only=apart)
             _register(start, end, result, verdicts)
             if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
                 kinds[rendering.last_placeholder] = kind
@@ -1352,6 +1364,15 @@ def _cuts_a_division(node: exp.Expr | None, types: dict[str, str], source: str) 
             continue
         return True
     return False
+
+
+def _of_decimals(node: exp.Expr | None, kind: type[exp.Expr], types: dict[str, str]) -> bool:
+    """A division or an average that may be of decimals: not of floats, nor of integers only."""
+    if not isinstance(node, kind):
+        return False
+    sides = (node.this,) if isinstance(node, exp.Avg) else (node.this, node.expression)
+    kinds = {kind_of(side, types) for side in sides}
+    return "float64" not in kinds and kinds != {"int64"}
 
 
 def _weakest(tiers: Iterable[str]) -> str:
