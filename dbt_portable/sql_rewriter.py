@@ -202,6 +202,8 @@ class Macro:
 
     works: bool
     confidence: str
+    #: Where what it renders is wrong, with the adapters installed here.
+    broken: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -935,7 +937,9 @@ class SqlRewriter(Rule):
             call = self._macro_call(problem.node, rendering) if writable else None
             macro = self._macro(call[0]) if call else None
             executed = all(verdicts.get(t) for t in problems)  # says more than having compiled
-            if call and macro and (macro.works or executed):
+            # Another adapter version may have been executed: a safe_cast that is a cast here is one.
+            cast_here = call and call[0] == "safe_cast" and macro and macro.broken & set(self.targets)
+            if call and macro and (macro.works or (executed and not cast_here)):
                 template = self._macro_call(problem.node, rendering, keep_placeholders=True)
                 piece = Piece(rendering.masked.stash("{{ " + call[1] + " }}"), call=template[1] if template else None)
                 tiers = [v.confidence if (v := verdicts.get(t)) else macro.confidence for t in problems]
@@ -1060,7 +1064,7 @@ class SqlRewriter(Rule):
         if problem.node is None:
             return None
         call = self._macro_call(problem.node, rendering, only=target)
-        if call:
+        if call and (call[0] != "safe_cast" or target not in self._macro(call[0]).broken):
             return rendering.masked.stash("{{ " + call[1] + " }}"), SUPPORT_NATIVE, verdict.confidence
         translated = self._trusted_translation(problem, target)
         if translated is None or problem.macro not in (None, "cast", "safe_cast"):

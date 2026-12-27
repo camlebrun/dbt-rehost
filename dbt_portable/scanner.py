@@ -43,8 +43,10 @@ def probed_macros(config: ProjectConfig, dialects: list[str]) -> Callable[[str],
     @cache
     def _macro(name: str) -> Macro:
         probes = {d: _probe(d) for d in dialects}
+        broken = frozenset(d for d, (functions, _) in probes.items() if not macro_works(name, functions[name]["dbt_macro"], d))
         return Macro(
-            works=all(macro_works(name, functions[name]["dbt_macro"], d) for d, (functions, _) in probes.items()),
+            works=not broken,
+            broken=broken,
             confidence=min((tiers[name] for _, tiers in probes.values()), key=CONFIDENCE_ORDER.index),
         )
 

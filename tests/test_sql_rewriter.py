@@ -322,3 +322,27 @@ def test_a_float_from_dbt_that_changes_size_is_reported(source, target, sql):
 @pytest.mark.parametrize("dbt_type", ["type_int", "type_string"])
 def test_the_other_types_from_dbt_are_the_same_on_duckdb_and_postgres(dbt_type):
     assert _null_tool("duckdb", "postgres").find(f"select cast(a as {{{{ dbt.{dbt_type}() }}}}) as r from t") == []
+
+
+def _safe_cast_is_a_cast_on(*dialects, targets=("duckdb",), coexist=True):
+    macro = Macro(False, "compile-verified", frozenset(dialects))
+    return SqlRewriter("bigquery", list(targets), lambda name: macro, coexist, compile_check=lambda r: [True] * len(r))
+
+
+@pytest.mark.parametrize(
+    ("coexist", "expected"),
+    [
+        (True, "{% if target.type == 'bigquery' %}safe_cast(a as int64){% else %}TRY_CAST(a AS BIGINT){% endif %}"),
+        (False, "TRY_CAST(a AS BIGINT)"),
+    ],
+)
+def test_an_execution_does_not_stand_for_an_adapter_whose_safe_cast_is_a_cast(coexist, expected):
+    """dbt-duckdb 1.11.1, what Python 3.10 installs, renders `dbt.safe_cast` as `cast`. Executed with 1.12.0."""
+    tool = _safe_cast_is_a_cast_on("duckdb", coexist=coexist)
+    assert tool.fix("select safe_cast(a as int64) from t") == f"select {expected} from t"
+
+
+def test_a_safe_cast_that_is_a_cast_on_another_dialect_keeps_the_macro_where_it_works():
+    tool = _safe_cast_is_a_cast_on("postgres", targets=("duckdb", "postgres"))
+    fixed = tool.fix("select safe_cast(a as int64) from t")
+    assert "{% elif target.type == 'duckdb' %}{{ dbt.safe_cast(" in fixed

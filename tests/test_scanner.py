@@ -148,4 +148,6 @@ def test_probed_macros_need_every_dialect(tmp_path, monkeypatch):
 
     monkeypatch.setattr("dbt_portable.scanner.FunctionProber", _Functions)
     assert probed_macros(project_config(tmp_path), ["duckdb"])("safe_cast") == Macro(True, "run-verified")
-    assert probed_macros(project_config(tmp_path), ["duckdb", "postgres"])("safe_cast") == Macro(False, "compile-verified")
+    assert probed_macros(project_config(tmp_path), ["duckdb", "postgres"])("safe_cast") == Macro(
+        False, "compile-verified", frozenset({"postgres"})
+    )
