@@ -1,3 +1,6 @@
+**Postponed on 2026-12-27.** ADR 1 rules out the rewrites that could give another value, and the casts left in the
+example depend on values the tool doesn't read. The lines are warned. Its specs were not applied.
+
 ## Why
 
 Converted from Postgres to DuckDB, `examples/retail_native/postgres` leaves 36 lines by hand and 6 models don't build.

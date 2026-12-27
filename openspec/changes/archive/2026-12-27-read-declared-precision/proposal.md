@@ -1,3 +1,6 @@
+**Postponed on 2026-12-27.** The adapter gives the precision, and no column of the examples declares one: no gain to
+show yet. See ADR 2. Its specs were not applied.
+
 ## Why
 
 `price::numeric` is left by hand towards DuckDB even when `price` is declared `numeric(12,2)` in Postgres: the types
