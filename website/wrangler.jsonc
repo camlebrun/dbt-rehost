@@ -1,0 +1,7 @@
+// Static files only, served by Cloudflare: nothing runs on request.
+{
+  "name": "dbt-rehost-docs",
+  "compatibility_date": "2026-12-27",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  "routes": [{ "pattern": "dbt-rehost.camillelebrun.fr", "custom_domain": true }]
+}

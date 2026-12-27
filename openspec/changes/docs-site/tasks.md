@@ -1,0 +1,3 @@
+- [x] 1.1 Starlight site in `website/`, pages generated, internal links resolve
+- [ ] 1.2 Connect the repository in Cloudflare
+- [ ] 1.3 The site answers on `dbt-rehost.camillelebrun.fr`, diagrams shown
