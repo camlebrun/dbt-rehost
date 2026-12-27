@@ -1,6 +1,7 @@
 # Why wasn't this fixed?
 
 A rewrite that compiles but returns another value is worse than no rewrite: nobody sees it.
+What the source doesn't say isn't supplied either: see [ADR 1](adr/0001-write-only-what-the-source-says.md).
 So dbt-portable tries four steps in a fixed order, and leaves the rest to you.
 
 ## The order
