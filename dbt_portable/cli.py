@@ -195,22 +195,25 @@ def cmd_rewrite(
     on_target = None if coexist else parse_on_target(config, targets[0], changed)
     if on_target:
         reporter.on_target(targets[0], on_target)
+    report = audit.build(
+        command="coexist" if coexist else "migrate",
+        project_dir=config.project_dir,
+        source=source,
+        targets=targets,
+        files=files,
+        findings=findings,
+        changes=changed,
+        applied=apply,
+        on_target=on_target,
+        expressions=expressions,
+        types=types,
+    )
+    written_to = ""
     if report_path:
-        report = audit.build(
-            command="coexist" if coexist else "migrate",
-            project_dir=config.project_dir,
-            source=source,
-            targets=targets,
-            files=files,
-            findings=findings,
-            changes=changed,
-            applied=apply,
-            on_target=on_target,
-            expressions=expressions,
-            types=types,
-        )
         markdown, data = audit.write(report_path, report)
         reporter.console.print(f"[bold]Report written to:[/bold] {escape(str(markdown))} and {escape(data.name)}")
+        written_to = str(markdown)
+    reporter.what_is_left(report, written_to)
     return 0
 
 
@@ -225,10 +228,15 @@ def cmd_diff(
     rewrite_qualify: bool = False,
 ) -> int:
     reporter = Reporter(config.project_dir)
-    changed, _, _ = compute_changes(config, source, targets, coexist, paths, types, rewrite_qualify)
+    changed, files, findings = compute_changes(config, source, targets, coexist, paths, types, rewrite_qualify)
     mode = "coexist" if coexist else "migrate"
     reporter.write_diff(out, f"dbt-portable {mode}: {source} to {', '.join(targets)}", changed)
     reporter.console.print(f"[bold]{len(changed)}[/bold] file(s) would change. Diff written to: {out}")
+    report = audit.build(
+        command="diff", project_dir=config.project_dir, source=source, targets=targets, files=files, findings=findings,
+        changes=changed,
+    )  # fmt: skip
+    reporter.what_is_left(report)
     return 0
 
 

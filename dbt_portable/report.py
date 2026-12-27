@@ -11,6 +11,7 @@ from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
+from dbt_portable.audit import MANUAL
 from dbt_portable.constants import (
     SUPPORT_HARDCODED,
     SUPPORT_MANUAL,
@@ -21,6 +22,10 @@ from dbt_portable.constants import (
 )
 from dbt_portable.converted import READ, REFUSED, OnTarget
 from dbt_portable.findings import Finding
+
+#: Lines shown for each list, and the length of a reason: the report has them all.
+_SHOWN = 5
+_REASON = 240
 
 
 class Reporter:
@@ -114,6 +119,28 @@ class Reporter:
                 "It stops at its first error, there may be others:"
             )
             self.console.print(escape(found.message))
+
+    def what_is_left(self, report: dict, written_to: str = "") -> None:
+        """The end of the output, from the report's own findings: a green check alone reads as a success."""
+        by_hand = [(i, i["why_manual"]) for i in report["findings"] if i["status"] == MANUAL]
+        caveats = [(i, next((e["caveat"] for e in i["evidence"] if e["caveat"]), "")) for i in report["findings"]]
+        to_check = [(item, caveat) for item, caveat in caveats if caveat]
+        if not by_hand and not to_check:
+            self.console.print("[green]Nothing left to do by hand or to check.[/green]")
+            return
+        for title, found in (("to do by hand", by_hand), ("to check", to_check)):
+            if not found:
+                continue
+            self.console.print(f"\n[bold yellow]⚠ {len(found)} {title}[/bold yellow]")
+            for item, why in found[:_SHOWN]:
+                reason = why.split(". ")[0].rstrip(".")
+                reason = reason if len(reason) <= _REASON else reason[: _REASON - 1] + "…"
+                line = f"  {item['file']}:{item['line']}  {item['kind']}"
+                self.console.print(f"{escape(line)}\n      [dim]{escape(reason)}[/dim]", soft_wrap=True)
+            if len(found) > _SHOWN:
+                self.console.print(f"  … and {len(found) - _SHOWN} more")
+        where = f"All of them: {written_to}" if written_to else "All of them: add --report report.md"
+        self.console.print(escape(where), soft_wrap=True)
 
     def fix_summary(self, changed_files: int, apply: bool, manual_findings: int = 0) -> None:
         if changed_files == 0:
