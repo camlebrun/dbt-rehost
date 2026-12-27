@@ -60,4 +60,4 @@ out of memory. Don't edit a rule while a campaign runs, its result would describ
 ## Releases
 
 Push a tag `vX.Y.Z` on `main`: the version comes from it, and `release.yml` does the rest.
-The repository is private, so releases are GitHub Releases, not PyPI.
+In `camlebrun/dbt-rehost` the tag also publishes to PyPI, where a version can never be used again.

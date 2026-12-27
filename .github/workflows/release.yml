@@ -11,6 +11,27 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
+  # Trusted publishing: PyPI checks the identity of this workflow, no token is stored.
+  pypi:
+    needs: release
+    if: github.repository == 'camlebrun/dbt-rehost'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write # what PyPI verifies
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Build
+        run: uv build
+      - name: Publish to PyPI
+        run: uv publish --trusted-publishing always
+
   release:
     needs: ci
     runs-on: ubuntu-latest

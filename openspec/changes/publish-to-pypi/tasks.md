@@ -1,0 +1,2 @@
+- [x] 1.1 PyPI job in `release.yml`, source package limited, README and contributing notes
+- [ ] 1.2 `v1.0.0` is on PyPI and installs

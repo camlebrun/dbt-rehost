@@ -81,4 +81,4 @@ git tag v0.3.0 && git push origin v0.3.0
 
 The workflow runs the CI again, builds the package, and creates a GitHub Release with the
 wheel, the sdist and the changelog. The version comes from the tag: there is nothing to edit.
-`v0.3.0-rc.1` and `v0.3.0-beta.1` make a pre-release. Nothing goes to PyPI.
+`v0.3.0-rc.1` and `v0.3.0-beta.1` make a pre-release. In `camlebrun/dbt-rehost`, it then publishes the package to PyPI.
