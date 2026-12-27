@@ -5,8 +5,15 @@ Rewrites the SQL of a dbt project to move it from one warehouse to another: BigQ
 It rewrites what it has proven by running it, and **tells you what is left**. It never reads your data.
 
 ```sql
--- BigQuery                      -- written for DuckDB
-if(a, 'x', 'y')                  CASE WHEN a THEN 'x' ELSE 'y' END
+-- BigQuery
+date_diff(shipped_at, ordered_at, day)
+safe_divide(revenue, orders)
+split(tags, ',')[safe_offset(0)]
+
+-- written for DuckDB
+(date_diff('day', ordered_at::timestamp, shipped_at::timestamp ))
+CASE WHEN orders <> 0 THEN revenue / orders ELSE NULL END
+STR_SPLIT(tags, ',')[1]
 ```
 
 ## Install
