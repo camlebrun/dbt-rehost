@@ -9,6 +9,7 @@ description = "Audit and fix dbt SQL/YAML that isn't portable across warehouse d
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
+keywords = ["dbt", "sql", "migration", "bigquery", "snowflake", "duckdb", "postgres", "trino", "clickhouse", "sqlglot"]
 dependencies = [
     # The version `conformance/` was run with: another one writes other SQL. Raising it means running it again.
     "sqlglot~=30.41.0",
