@@ -1,6 +1,6 @@
 ## 1. Install
 
-- [ ] 1.1 CI job: build the wheel, install it in an empty environment, convert an example
+- [x] 1.1 CI job: build the wheel, install it in an empty environment, convert an example
 
 ## 2. Campaigns
 
