@@ -159,6 +159,19 @@ ON_THE_EDGE = (
 )
 #: They agree with each other.
 _EXACT_DECIMALS = frozenset({"bigquery", "postgres", "trino"})
+#: Operators of Postgres, and those each target runs with the same value: executed on 2026-12-27. A target that isn't
+#: listed, such as BigQuery, was never measured: all of them are reported there.
+_POSTGRES_OPERATORS = frozenset(
+    ["#>", "#>>", "@>", "<@", "&&", "~*", "!~", "!~*", "~~", "!~~", "!~~*", "<<", ">>", "&", "|", "#"]
+)
+_RUNS_ALIKE = {
+    "duckdb": frozenset(["@>", "<@", "&&", "~*", "!~", "!~*", "~~", "!~~", "!~~*", "<<", ">>", "&", "|"]),
+    "snowflake": frozenset(["~*", "!~*", "~~", "<<", ">>", "&", "|"]),
+    "trino": frozenset(),
+    "clickhouse": frozenset({"~~"}),
+}
+#: What still shows an operator once written: `not (a ~ b)` for `!~`, and `a ^ 3` for `#`, which ClickHouse can't read.
+_STILL_THERE = {"!~": ("~",), "!~*": ("~*",), "!~~": ("~~",), "!~~*": ("~~*",), "#": ("#", "^")}
 _UNNEST = "unnest as"
 #: Not reserved everywhere, but alone they are a value, not a column.
 _WITHOUT_PARENTHESES = frozenset({"current_catalog", "current_role", "current_schema", "system_user"})
@@ -563,6 +576,8 @@ class SqlRewriter(Rule):
             _register(start, end, result, verdicts)
             if self.source != "bigquery" and (kind := kind_of(parse(text[start:end], self.source) or exp.Null(), types)):
                 kinds[rendering.last_placeholder] = kind
+        if self.source == "postgres":
+            found += self._operators(tokens, text, rendering, found)
         return sorted(found, key=lambda f: (f.start, f.end))
 
     def _check_reading(self, name: Reading, text: str) -> tuple[_Result | None, dict[str, Verdict] | None]:
@@ -715,6 +730,36 @@ class SqlRewriter(Rule):
                 kind = f"a {token.text} b"
                 found.append(_Found(start, end + 1, kind, advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, targets))
         return found
+
+    def _operators(self, tokens: list[Token], text: str, rendering: _Rendering, found: list[_Found]) -> list[_Found]:
+        """An operator is no call: without this, one the target can't run is left as written, and not said."""
+        reported = []
+        pieces = [(token.start, token.end + 1) for token in tokens if token.token_type is not TokenType.STRING]
+        for i, (start, end) in enumerate(pieces):
+            # `!~`, `<<` and `>>` are two tokens.
+            after = pieces[i + 1] if i + 1 < len(pieces) and pieces[i + 1][0] == end else None
+            if after and (text[start:end] == "!" or text[start:end] in "<>" and text[slice(*after)] == text[start:end]):
+                end = after[1]
+            operator = text[start:end]
+            targets = tuple(t for t in self.targets if operator not in _RUNS_ALIKE.get(t, frozenset()))
+            if operator not in _POSTGRES_OPERATORS or not targets:
+                continue
+            first = rendering.masked.original_offset(start)
+            last = rendering.masked.original_offset(end - 1) + 1
+            holding = [f for f in found if f.start <= first and last <= f.end]
+            if any("manual" in f.support for f in holding) or any(self._writes_without(f, operator, targets) for f in holding):
+                continue  # said, or written again in another way
+            advice = f"{', '.join(targets)} doesn't run `{operator}` as postgres does: use its function"
+            reported.append(_Found(first, last, f"a {operator} b", advice, SUPPORT_NO_MACRO, CONFIDENCE_SQLGLOT, None, targets))
+        return reported
+
+    def _writes_without(self, found: _Found, operator: str, targets: tuple[str, ...]) -> bool:
+        """Whether what is written for each of `targets` no longer has the operator."""
+        variants = found.piece.variants if found.piece else None
+        if not variants or operator not in variants.get(self.source, ""):
+            return False
+        forms = _STILL_THERE.get(operator, (operator,))
+        return all(t in variants and not any(form in variants[t] for form in forms) for t in targets)
 
     def _check_today(self, written: str) -> _Result | None:
         """ClickHouse takes `current_date` for a column."""
