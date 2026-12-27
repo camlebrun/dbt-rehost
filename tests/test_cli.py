@@ -226,3 +226,37 @@ def test_rewrites_can_write_a_report(bigquery_project, mode, applied):
     assert (found["IF(...)"]["line"], found["IF(...)"]["column"], found["IF(...)"]["status"]) == (3, 3, "automatic")
     assert found["DATE_TRUNC(...)"]["status"] == "manual" and found["DATE_TRUNC(...)"]["dialects"] == ["duckdb"]
     assert {i["rule"] for i in report["findings"]} == {"sql-expressions"}
+
+
+def _model(project, sql):
+    (project / "models" / "a.sql").write_text(sql, encoding="utf-8")
+
+
+def _end_of_output(project, capsys, command):
+    assert run(project, *command) == 0
+    return capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["migrate", "--target", "duckdb", "--dry-run"], ["coexist", "--dry-run"], ["diff", "--out", "d.md"]],
+    ids=["migrate", "coexist", "diff"],
+)
+def test_what_is_left_ends_the_output(bigquery_project, capsys, command):
+    """A green check alone reads as a success, whatever the report says."""
+    _model(bigquery_project, "select\n  date_trunc(d, week(friday)),\n  round(a / b, 2)\nfrom t\n")
+
+    out = _end_of_output(bigquery_project, capsys, command)
+    tail = " ".join(out[out.index("to do by hand") - 20 :].split())
+
+    assert "1 to do by hand" in tail and "models/a.sql:2 DATE_TRUNC(...)" in tail
+    assert "1 to check" in tail and "models/a.sql:3 ROUND(...)" in tail
+    assert "--report" in tail
+
+
+def test_nothing_left_is_said(bigquery_project, capsys):
+    _model(bigquery_project, "select if(a, b, c) from t\n")
+
+    out = _end_of_output(bigquery_project, capsys, ["migrate", "--target", "duckdb", "--dry-run"])
+
+    assert "Nothing left to do by hand or to check." in out

@@ -97,6 +97,9 @@ Every command accepts `--project-dir` (default: the current directory), and `--h
 | `dialects list` | List the dialects found in `profiles.yml` |
 | `probe-types`, `probe-functions` | Refresh what each adapter renders for dbt's macros. Only needed to force it |
 
+`coexist`, `migrate` and `diff` end by saying how many findings are left to do by hand and how many are to check, with
+the first ones as `file:line`.
+
 `coexist` and `migrate` write the same report with `--report report.md`, plus the diff of each
 file. It works with `--dry-run`.
 
