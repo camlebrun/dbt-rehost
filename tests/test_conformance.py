@@ -121,8 +121,8 @@ def test_at_least_95_percent_is_automatic(target):
     assert proven / functions >= 0.95
 
 
-def test_the_readme_gives_the_rates_of_the_evidence():
-    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+def test_the_doc_gives_the_rates_of_the_evidence():
+    readme = (Path(__file__).parents[1] / "docs" / "promise-95.md").read_text(encoding="utf-8")
     for target in run.ENGINES:
         proven, functions = _rate(target)
         assert f"| {STORED[target]['engine']}" in readme and f"| {proven} of {functions} |" in readme, target
