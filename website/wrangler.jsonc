@@ -1,7 +1,6 @@
-// Static files only, served by Cloudflare: nothing runs on request.
+// Cloudflare Pages: static files only. The custom domain is set in the dashboard.
 {
   "name": "dbt-rehost-docs",
   "compatibility_date": "2026-12-27",
-  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
-  "routes": [{ "pattern": "dbt-rehost.camillelebrun.fr", "custom_domain": true }]
+  "pages_build_output_dir": "./dist"
 }
