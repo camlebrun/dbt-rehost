@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dbt_portable.text_helpers import _split_top_level_args
+from dbt_rehost.text_helpers import _split_top_level_args
 
 
 def test_split_ignores_nested_and_quoted_commas():

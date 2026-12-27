@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.partitions import PartitionRule, build_partition_rules
+from dbt_rehost.partitions import PartitionRule, build_partition_rules
 
 DICT = "partition_by={'field': 'day', 'data_type': 'date', 'granularity': 'month'}"
 

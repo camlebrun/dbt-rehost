@@ -29,11 +29,11 @@ import run
 import sqlglot
 import yaml
 
-from dbt_portable import evidence as ev
-from dbt_portable.compile_check import compile_check, render_calls
-from dbt_portable.project import load_project_config
-from dbt_portable.sql_detector import expression_spans, parse
-from dbt_portable.sql_rewriter import ON_THE_EDGE, Macro, SqlRewriter
+from dbt_rehost import evidence as ev
+from dbt_rehost.compile_check import compile_check, render_calls
+from dbt_rehost.project import load_project_config
+from dbt_rehost.sql_detector import expression_spans, parse
+from dbt_rehost.sql_rewriter import ON_THE_EDGE, Macro, SqlRewriter
 
 CASES = yaml.safe_load((run.HERE / "natural.yml").read_text(encoding="utf-8"))
 #: What a project has with a catalog, and without.
@@ -62,7 +62,7 @@ def rewriter(source: str, target: str, types: dict[str, str]) -> SqlRewriter:
     (folder / "dbt_project.yml").write_text("name: p\nversion: 1.0.0\nprofile: p\n", encoding="utf-8")
     outputs = {d: {"type": d, **o} for d, o in run.OUTPUTS.items()}
     (folder / "profiles.yml").write_text(yaml.safe_dump({"p": {"target": target, "outputs": outputs}}), encoding="utf-8")
-    (folder / "dbt_portable.yml").write_text("connectors: {trino: iceberg}\n", encoding="utf-8")
+    (folder / "dbt_rehost.yml").write_text("connectors: {trino: iceberg}\n", encoding="utf-8")
     config = load_project_config(folder)
     return SqlRewriter(
         source,

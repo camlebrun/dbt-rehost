@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.constants import SUPPORT_MANUAL
-from dbt_portable.function_probe import FUNCTION_CANDIDATES
-from dbt_portable.sql_detector import MACRO_BY_NODE, NO_EQUIVALENT
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.constants import SUPPORT_MANUAL
+from dbt_rehost.function_probe import FUNCTION_CANDIDATES
+from dbt_rehost.sql_detector import MACRO_BY_NODE, NO_EQUIVALENT
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 DIALECTS = ["bigquery", "clickhouse", "duckdb", "postgres", "snowflake", "trino"]
 

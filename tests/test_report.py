@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dbt_portable.findings import Finding
-from dbt_portable.report import Reporter
+from dbt_rehost.findings import Finding
+from dbt_rehost.report import Reporter
 
 
 def test_render_findings_table_no_crash(tmp_path):

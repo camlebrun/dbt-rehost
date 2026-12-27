@@ -1,12 +1,12 @@
 schema: spec-driven
 
 context: |
-  Project: `dbt-portable` — a pip-installable Python CLI that audits and rewrites
+  Project: `dbt-rehost` — a pip-installable Python CLI that audits and rewrites
   dbt SQL/YAML that isn't portable across SQL engines (source and target are both
   configurable dialects, not just BigQuery/DuckDB). Formerly a single-project v0
   script (`scripts/cross_database_portability.py`, hardcoded to BigQuery source /
   DuckDB target for `dbt_fuel_project`); being rearchitected into a general package
-  usable in any dbt project. GitHub: camlebrun/dbt-portable (private).
+  usable in any dbt project. GitHub: camlebrun/dbt-rehost (private).
 
   Tech stack: Python, sqlglot (canonical SQL parser/transpiler, used via its shared
   AST — never write pairwise per-dialect-pair glue code), dbt-core as an optional

@@ -12,10 +12,10 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "conformance"))
 
 import run
 
-from dbt_portable import catalog
-from dbt_portable.chain import CASE_COLUMNS, chain
-from dbt_portable.sql_detector import parse
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost import catalog
+from dbt_rehost.chain import CASE_COLUMNS, chain
+from dbt_rehost.sql_detector import parse
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 TYPES = {"created": "date", "at": "timestamp", "until": "timestamp", "qty": "int64", "price": "numeric"}
 

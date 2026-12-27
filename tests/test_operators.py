@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 
 def reported(target, sql, source="postgres"):

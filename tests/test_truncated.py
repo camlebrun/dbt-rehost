@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.sql_rewriter import AVERAGE_ON_TRINO, TRUNCATED, Macro, SqlRewriter
+from dbt_rehost.sql_rewriter import AVERAGE_ON_TRINO, TRUNCATED, Macro, SqlRewriter
 
 TYPES = {"price": "numeric", "ratio": "float64", "qty": "int64"}
 

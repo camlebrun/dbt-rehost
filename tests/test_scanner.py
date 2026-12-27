@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.findings import Match
-from dbt_portable.rules_base import Rule
-from dbt_portable.scanner import FileGroup, Scanner, build_file_groups, probed_macros
-from dbt_portable.sql_rewriter import Macro
+from dbt_rehost.findings import Match
+from dbt_rehost.rules_base import Rule
+from dbt_rehost.scanner import FileGroup, Scanner, build_file_groups, probed_macros
+from dbt_rehost.sql_rewriter import Macro
 
 TYPES = dict.fromkeys(("string", "int64", "float64", "numeric", "bool", "date", "timestamp"), "x")
 DIALECTS = ["bigquery", "clickhouse", "duckdb", "postgres", "snowflake", "trino"]
@@ -41,7 +41,7 @@ def test_build_file_groups_returns_one_group_per_file_category(tmp_path):
 
 
 def project_config(tmp_path):
-    from dbt_portable.project import ProjectConfig
+    from dbt_rehost.project import ProjectConfig
 
     return ProjectConfig(project_dir=tmp_path, profile_name="p", profile_outputs={})
 
@@ -111,7 +111,7 @@ def test_rules_exist_for_every_pair(tmp_path, source, target, coexist):
 
 
 def test_analyze_after_rewrite_reports_nothing_that_was_fixed(tmp_path, monkeypatch):
-    monkeypatch.setattr("dbt_portable.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
+    monkeypatch.setattr("dbt_rehost.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
     (tmp_path / "models").mkdir()
     model = tmp_path / "models" / "a.sql"
     model.write_text(
@@ -146,7 +146,7 @@ def test_probed_macros_need_every_dialect(tmp_path, monkeypatch):
         def confidence(self, dialect):
             return {"safe_cast": "run-verified" if dialect == "duckdb" else "compile-verified"}
 
-    monkeypatch.setattr("dbt_portable.scanner.FunctionProber", _Functions)
+    monkeypatch.setattr("dbt_rehost.scanner.FunctionProber", _Functions)
     assert probed_macros(project_config(tmp_path), ["duckdb"])("safe_cast") == Macro(True, "run-verified")
     assert probed_macros(project_config(tmp_path), ["duckdb", "postgres"])("safe_cast") == Macro(
         False, "compile-verified", frozenset({"postgres"})

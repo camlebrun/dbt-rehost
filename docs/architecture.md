@@ -1,4 +1,4 @@
-# How dbt-portable works
+# How dbt-rehost works
 
 The [C4 model](https://c4model.com), from the outside in: who uses the tool, what it is made of, what is in
 the main part, then what happens during a `migrate`.
@@ -11,7 +11,7 @@ How a rewrite is chosen is in [arbitration.md](arbitration.md), and what was tes
 ```mermaid
 flowchart TB
     user(["<b>Data engineer</b><br/>moves a dbt project to another warehouse"])
-    tool["<b>dbt-portable</b><br/>finds the SQL and YAML that only work on one warehouse,<br/>rewrites what is proven, reports the rest"]
+    tool["<b>dbt-rehost</b><br/>finds the SQL and YAML that only work on one warehouse,<br/>rewrites what is proven, reports the rest"]
     project[("<b>dbt project</b><br/>models, macros, tests, snapshots, seeds,<br/>profiles.yml")]
     dbt["<b>dbt Core v1 and its adapters</b><br/>renders macros, compiles SQL"]
     source[("<b>Source warehouse</b>")]
@@ -36,8 +36,8 @@ BigQuery or `--no-types` is given. They go on without an answer. `types` needs t
 flowchart TB
     user(["<b>Data engineer</b>"])
 
-    subgraph installed["dbt-portable, the installed package"]
-        cli["<b>Command line</b><br/>Python, dbt_portable/cli.py"]
+    subgraph installed["dbt-rehost, the installed package"]
+        cli["<b>Command line</b><br/>Python, dbt_rehost/cli.py"]
         engine["<b>Engine</b><br/>Python and sqlglot<br/>finds, decides, rewrites"]
         proofs[("<b>Proofs</b><br/>evidence.json, equivalents.json, executed.json<br/>what was executed, and where")]
         maps[("<b>Maps</b><br/>type_map.json, function_map.json<br/>what each adapter renders")]

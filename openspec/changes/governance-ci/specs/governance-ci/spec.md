@@ -19,4 +19,4 @@ A tag matching `vX.Y.Z` (with optional `-rc.N`/`-beta.N` pre-release suffixes) p
 
 #### Scenario: Tag push publishes a GitHub Release
 - **WHEN** a maintainer pushes tag `v0.1.0` on `main`
-- **THEN** the release workflow builds `dbt-portable` 0.1.0 and publishes it as a GitHub Release without manual upload steps
+- **THEN** the release workflow builds `dbt-rehost` 0.1.0 and publishes it as a GitHub Release without manual upload steps

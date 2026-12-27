@@ -13,10 +13,10 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "conformance"))
 
 import run
 
-from dbt_portable.dialects import dialect_sql
-from dbt_portable.evidence import NATIVE, Verdict, function_key
-from dbt_portable.sql_detector import parse
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.dialects import dialect_sql
+from dbt_rehost.evidence import NATIVE, Verdict, function_key
+from dbt_rehost.sql_detector import parse
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 TARGETS = list(run.ENGINES)
 
@@ -168,5 +168,5 @@ def test_position_0_is_the_first_character(target):
 
 def test_sqlglot_is_the_version_that_was_measured():
     """Another minor version writes other SQL than the one executed by `conformance/`."""
-    (wanted,) = [r for r in requires("dbt-portable") or [] if r.startswith("sqlglot")]
+    (wanted,) = [r for r in requires("dbt-rehost") or [] if r.startswith("sqlglot")]
     assert wanted.replace(" ", "") == "sqlglot~=" + ".".join(version("sqlglot").split(".")[:2]) + ".0"

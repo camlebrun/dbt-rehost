@@ -1,6 +1,6 @@
 ---
 name: mesurer-sens
-description: Projet dbt_migration_tools (dbt-portable) uniquement. Mesure les conversions entre dialectes (20 sens, ou un seul) et rend le tableau des taux, des valeurs fausses et de ce qui reste sous 95 %. À utiliser après un changement de règle, d'équivalence ou de cas, ou quand l'utilisateur demande « le tableau des sens », « où en est-on », « relance la campagne ».
+description: Projet dbt_migration_tools (dbt-rehost) uniquement. Mesure les conversions entre dialectes (20 sens, ou un seul) et rend le tableau des taux, des valeurs fausses et de ce qui reste sous 95 %. À utiliser après un changement de règle, d'équivalence ou de cas, ou quand l'utilisateur demande « le tableau des sens », « où en est-on », « relance la campagne ».
 ---
 
 # Mesurer les sens

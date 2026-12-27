@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable import audit
-from dbt_portable.findings import Finding
-from dbt_portable.sql_rewriter import ALIAS_FIRST, ON_THE_EDGE, Macro, SqlRewriter
+from dbt_rehost import audit
+from dbt_rehost.findings import Finding
+from dbt_rehost.sql_rewriter import ALIAS_FIRST, ON_THE_EDGE, Macro, SqlRewriter
 
 TYPES = {"price": "numeric", "ratio": "float64", "qty": "int64"}
 CUT = ["round(price / 100, 2)", "round(avg(price), 2)", "floor(price / 3)", "ceil(price / 0.7)", "cast(price / 3 as int)"]

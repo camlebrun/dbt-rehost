@@ -16,7 +16,7 @@ export RETAIL_SCHEMA=native_postgres
 
 dbt seed --target postgres    # first: the models read the seeds as sources
 dbt build --target postgres
-dbt-portable migrate --dialect-input postgres --target duckdb --dry-run --report report.md
+dbt-rehost migrate --dialect-input postgres --target duckdb --dry-run --report report.md
 ```
 
 `migrate` reads the types of the columns in Postgres, so build first. Remove `--dry-run` for `--yes` to write the files.

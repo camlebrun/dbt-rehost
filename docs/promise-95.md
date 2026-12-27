@@ -62,7 +62,7 @@ Without them, more is left to you:
 
 ## To stay above 95 % on your project
 
-1. Build your models on the source, then run `dbt-portable types`: it settles most of what depends on a type.
+1. Build your models on the source, then run `dbt-rehost types`: it settles most of what depends on a type.
 2. Run `migrate --dry-run --report report.md`, and read what is left by hand first.
 3. For a function that comes back often, [register a strategy](../README.md#add-your-own-rules): it is applied everywhere.
 4. Run your dbt tests on both sides. The tool never compares your data.
@@ -71,7 +71,7 @@ Without them, more is left to you:
 
 1. A function without a case is reported. To have it written, add its case, with a NULL next to a value and the edges where engines
    differ.
-2. If the macro and sqlglot are both wrong, write a rule in `dbt_portable/dialects/`.
+2. If the macro and sqlglot are both wrong, write a rule in `dbt_rehost/dialects/`.
 3. Run the campaigns, in the order given in [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-function-or-a-dialect).
 4. Under 95 %, prove another function. Never remove a case, and never accept a value that differs.
 

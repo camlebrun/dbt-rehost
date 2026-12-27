@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 
-from dbt_portable.rules_base import RegexRule
+from dbt_rehost.rules_base import RegexRule
 
 
 def make_rule(**overrides):

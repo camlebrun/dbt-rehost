@@ -9,7 +9,7 @@ built is a failure only if nothing was reported in its model, nor in what it rea
 `--coexist` converts it once for all the dialects instead: the same files run everywhere.
 
 Development only. BigQuery's tables are kept in `expected_project.json`; `--bigquery` builds
-them again, in datasets named dbt_portable_fuel*.
+them again, in datasets named dbt_rehost_fuel*.
 """
 
 from __future__ import annotations
@@ -25,12 +25,12 @@ from pathlib import Path
 
 import run
 
-from dbt_portable.sql_rewriter import HALFWAY
+from dbt_rehost.sql_rewriter import HALFWAY
 
 EXAMPLE = "retail" if "--retail" in sys.argv else "fuel"
 PROJECT = run.HERE.parent / "examples" / EXAMPLE
 EXPECTED = run.HERE / ("expected_project.json" if EXAMPLE == "fuel" else f"expected_{EXAMPLE}.json")
-SCHEMA = f"dbt_portable_{EXAMPLE}"
+SCHEMA = f"dbt_rehost_{EXAMPLE}"
 FUEL = {
     "dim_stations": "station_id",
     "fct_daily_prices": "daily_price_id",
@@ -122,7 +122,7 @@ def convert_and_build(target: str) -> tuple[str, dict | None, str]:
     automatic = ""
     if target != "bigquery":
         mode = ["coexist", "--rewrite-qualify"] if "--coexist" in sys.argv else ["migrate", "--target", target]
-        command = [sys.executable, "-m", "dbt_portable", "--project-dir", str(folder), *mode, "--yes"]
+        command = [sys.executable, "-m", "dbt_rehost", "--project-dir", str(folder), *mode, "--yes"]
         done = subprocess.run([*command, "--report", str(folder / "report.md")], capture_output=True, text=True)
         if done.returncode:
             return target, None, done.stdout + done.stderr

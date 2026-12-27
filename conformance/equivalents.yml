@@ -1,5 +1,5 @@
 # The same thing, as people write it on each engine. `python conformance/equivalents.py` executes
-# every line on the rows of cases.yml and keeps, in dbt_portable/equivalents.json, those that give
+# every line on the rows of cases.yml and keeps, in dbt_rehost/equivalents.json, those that give
 # the same values. `case`: a case of cases.yml, whose value comes from BigQuery. Without it, the
 # first engine listed gives the value. A list: the first is written, all of them are read.
 - {case: "date_trunc(d, month)", clickhouse: "toStartOfMonth(d)", postgres: ["date_trunc('month', d)::date"], duckdb: ["date_trunc('month', d)::date"]}

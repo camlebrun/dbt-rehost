@@ -1,9 +1,9 @@
-# Why dbt-portable ships no macros
+# Why dbt-rehost ships no macros
 
 **Decision**: no command writes `.sql` macro files into a project's `macros/`, and none should
 be added.
 
-A copied macro is frozen text. dbt-portable checks what each adapter renders and does it again
+A copied macro is frozen text. dbt-rehost checks what each adapter renders and does it again
 when the adapter's version changes; it can't do that for a file that now belongs to someone
 else's project. The copy would drift, without any error.
 

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.dialects import dialect_sql, from_unnest
-from dbt_portable.evidence import function_key
-from dbt_portable.sql_detector import parse
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.dialects import dialect_sql, from_unnest
+from dbt_rehost.evidence import function_key
+from dbt_rehost.sql_detector import parse
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 TARGETS = ("clickhouse", "duckdb", "postgres", "snowflake", "trino")
 

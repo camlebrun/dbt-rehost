@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable import cli
-from dbt_portable.converted import OnTarget
-from dbt_portable.evidence import Verdict
-from dbt_portable.sql_rewriter import Macro
+from dbt_rehost import cli
+from dbt_rehost.converted import OnTarget
+from dbt_rehost.evidence import Verdict
+from dbt_rehost.sql_rewriter import Macro
 
 
 def make_project(tmp_path, outputs=None, connectors=None):
@@ -20,7 +20,7 @@ def make_project(tmp_path, outputs=None, connectors=None):
         yaml.safe_dump({profile_name: {"target": "dev", "outputs": outputs}}), encoding="utf-8"
     )
     if connectors is not None:
-        (tmp_path / "dbt_portable.yml").write_text(yaml.safe_dump({"connectors": connectors}), encoding="utf-8")
+        (tmp_path / "dbt_rehost.yml").write_text(yaml.safe_dump({"connectors": connectors}), encoding="utf-8")
     return tmp_path
 
 
@@ -55,24 +55,24 @@ def test_init_writes_scaffold(tmp_path, capsys):
     config = cli.load_project_config(tmp_path)
     exit_code = cli.cmd_init(config, force=False)
     assert exit_code == 0
-    written = (tmp_path / "dbt_portable.yml").read_text(encoding="utf-8")
+    written = (tmp_path / "dbt_rehost.yml").read_text(encoding="utf-8")
     assert "duckdb" in written
     assert "trino" in written
 
 
 def test_init_refuses_to_overwrite_without_force(tmp_path):
     make_project(tmp_path)
-    (tmp_path / "dbt_portable.yml").write_text("dialects: []\n", encoding="utf-8")
+    (tmp_path / "dbt_rehost.yml").write_text("dialects: []\n", encoding="utf-8")
     config = cli.load_project_config(tmp_path)
     assert cli.cmd_init(config, force=False) == 1
 
 
 def test_init_overwrites_with_force(tmp_path):
     make_project(tmp_path, outputs={"dev": {"type": "bigquery"}})
-    (tmp_path / "dbt_portable.yml").write_text("dialects: []\n", encoding="utf-8")
+    (tmp_path / "dbt_rehost.yml").write_text("dialects: []\n", encoding="utf-8")
     config = cli.load_project_config(tmp_path)
     assert cli.cmd_init(config, force=True) == 0
-    assert "bigquery" in (tmp_path / "dbt_portable.yml").read_text(encoding="utf-8")
+    assert "bigquery" in (tmp_path / "dbt_rehost.yml").read_text(encoding="utf-8")
 
 
 def test_dialects_list_command(tmp_path):
@@ -115,10 +115,10 @@ def bigquery_project(tmp_path, monkeypatch):
         def get(self, dialect, force=False):
             return dict.fromkeys(("string", "int64", "float64", "numeric", "bool", "date", "timestamp"), "x")
 
-    monkeypatch.setattr("dbt_portable.scanner.TypeProber", _Types)
-    monkeypatch.setattr("dbt_portable.scanner.probed_macros", lambda *args: lambda name: Macro(True, "compile-verified"))
-    monkeypatch.setattr("dbt_portable.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
-    monkeypatch.setattr("dbt_portable.scanner.render_calls", lambda config, calls, dialect: [f"<{c}>" for c in calls])
+    monkeypatch.setattr("dbt_rehost.scanner.TypeProber", _Types)
+    monkeypatch.setattr("dbt_rehost.scanner.probed_macros", lambda *args: lambda name: Macro(True, "compile-verified"))
+    monkeypatch.setattr("dbt_rehost.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
+    monkeypatch.setattr("dbt_rehost.scanner.render_calls", lambda config, calls, dialect: [f"<{c}>" for c in calls])
     monkeypatch.setattr(cli, "parse_on_target", lambda config, target, changes: OnTarget("read"))
     make_project(tmp_path, outputs={"dev": {"type": "bigquery"}, "local": {"type": "duckdb"}})
     (tmp_path / "models").mkdir()
@@ -151,7 +151,7 @@ def test_coexist_and_migrate_write(bigquery_project):
 
 def test_coexist_rewrites_qualify_when_asked(bigquery_project, capsys, monkeypatch):
     proven = Verdict("native", "run-verified")
-    monkeypatch.setattr("dbt_portable.sql_rewriter.executed_everywhere", lambda source, dialect: proven)
+    monkeypatch.setattr("dbt_rehost.sql_rewriter.executed_everywhere", lambda source, dialect: proven)
     model = bigquery_project / "models" / "a.sql"
     sql = "select a from t qualify row_number() over (partition by b order by c desc nulls last) = 1\n"
     model.write_text(sql, encoding="utf-8")
@@ -160,7 +160,7 @@ def test_coexist_rewrites_qualify_when_asked(bigquery_project, capsys, monkeypat
     assert model.read_text(encoding="utf-8") == sql
     out = bigquery_project / "out.md"
     assert run(bigquery_project, "diff", "--target", "postgres", "--rewrite-qualify", "--out", str(out)) == 0
-    assert "+where dbt_portable_kept" in out.read_text(encoding="utf-8")
+    assert "+where dbt_rehost_kept" in out.read_text(encoding="utf-8")
     assert run(bigquery_project, *to_postgres, "--rewrite-qualify") == 0
     assert "qualify" not in model.read_text(encoding="utf-8")
 
@@ -186,7 +186,7 @@ def test_fix_is_gone():
 
 def test_verify_fails_until_verified_then_on_drift(bigquery_project, monkeypatch, capsys):
     compiled = {"p/models/a.sql": "select 1"}
-    monkeypatch.setattr("dbt_portable.verify.compile_project", lambda config, dialect: dict(compiled))
+    monkeypatch.setattr("dbt_rehost.verify.compile_project", lambda config, dialect: dict(compiled))
     assert run(bigquery_project, "verify") == 1
     assert run(bigquery_project, "verify", "--update") == 0
     assert run(bigquery_project, "verify") == 0

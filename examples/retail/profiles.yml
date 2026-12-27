@@ -5,14 +5,14 @@ retail:
       type: bigquery
       method: oauth
       project: "{{ env_var('RETAIL_BQ_PROJECT', 'set-RETAIL_BQ_PROJECT') }}"
-      dataset: "{{ env_var('RETAIL_SCHEMA', 'dbt_portable_retail') }}"
+      dataset: "{{ env_var('RETAIL_SCHEMA', 'dbt_rehost_retail') }}"
       location: EU
       threads: 8
       maximum_bytes_billed: 100000000 # 100 MB: far more than these seeds
     duckdb:
       type: duckdb
       path: retail.duckdb
-      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_portable_retail') }}"
+      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_rehost_retail') }}"
       threads: 4
     postgres:
       type: postgres
@@ -21,7 +21,7 @@ retail:
       user: postgres
       password: "{{ env_var('CONFORMANCE_PASSWORD', 'pw') }}"
       dbname: postgres
-      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_portable_retail') }}"
+      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_rehost_retail') }}"
       threads: 4
     trino:
       type: trino
@@ -30,7 +30,7 @@ retail:
       port: 58080
       user: conformance
       database: iceberg
-      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_portable_retail') }}"
+      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_rehost_retail') }}"
       threads: 2
     clickhouse:
       type: clickhouse
@@ -40,7 +40,7 @@ retail:
       custom_settings:
         join_use_nulls: 1 # otherwise a left join without a match gives 0 or '' instead of NULL
       password: "{{ env_var('CONFORMANCE_PASSWORD', 'pw') }}"
-      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_portable_retail') }}"
+      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_rehost_retail') }}"
       threads: 4
     snowflake: # an account of yours, or the emulator of conformance/project.py
       type: snowflake
@@ -49,5 +49,5 @@ retail:
       password: "{{ env_var('RETAIL_SF_PASSWORD', 'emulator') }}"
       database: "{{ env_var('RETAIL_SF_DATABASE', 'DB') }}"
       warehouse: "{{ env_var('RETAIL_SF_WAREHOUSE', 'WH') }}"
-      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_portable_retail') }}"
+      schema: "{{ env_var('RETAIL_SCHEMA', 'dbt_rehost_retail') }}"
       threads: 1

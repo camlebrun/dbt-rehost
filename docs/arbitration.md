@@ -2,7 +2,7 @@
 
 A rewrite that compiles but returns another value is worse than no rewrite: nobody sees it.
 What the source doesn't say isn't supplied either: see [ADR 1](adr/0001-write-only-what-the-source-says.md).
-So dbt-portable tries four steps in a fixed order, and leaves the rest to you.
+So dbt-rehost tries four steps in a fixed order, and leaves the rest to you.
 
 ## The order
 
@@ -13,7 +13,7 @@ For each expression a target dialect doesn't read the way the source does:
    `migrate` writes the SQL it renders on the target.
 2. **sqlglot translation.** Used when sqlglot understands the whole expression, reads its own
    translation back unchanged, and dbt compiles it on every dialect.
-3. **Hand-written rewrite**, from `dbt_portable/dialects/`. Used only with the recorded result of
+3. **Hand-written rewrite**, from `dbt_rehost/dialects/`. Used only with the recorded result of
    a real execution.
 4. **Your own strategy**, from [a rule file](../README.md#add-your-own-rules), once dbt
    compiles it on every dialect.
@@ -50,7 +50,7 @@ Some SQL compiles unchanged on the target and returns another value. Only execut
 | `a = b` in a SELECT is a BOOL | ClickHouse gives 0 or 1 |
 | `unique_key` replaces the rows of an incremental model | Trino appends them again, unless the strategy is `merge` |
 
-What was executed, on which version and when, is in `dbt_portable/evidence.json`. It is written
+What was executed, on which version and when, is in `dbt_rehost/evidence.json`. It is written
 by `conformance/run.py`, never by hand, and a test fails when a rule no longer writes the SQL
 that was executed.
 
@@ -96,10 +96,10 @@ Jinja would read as a comment.
 
 ## Fixing it yourself
 
-- **Once**: write a `{% if target.type == '...' %}` block. dbt-portable doesn't touch SQL
+- **Once**: write a `{% if target.type == '...' %}` block. dbt-rehost doesn't touch SQL
   already inside one.
 - **Everywhere**: register a strategy. It is applied to the whole project, and `rules list`
   shows it.
 
-Then run the model on each warehouse and compare the values. `dbt-portable verify --update`
+Then run the model on each warehouse and compare the values. `dbt-rehost verify --update`
 saves the compiled SQL, so that `verify` warns you if it changes later.

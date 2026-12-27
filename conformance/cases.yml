@@ -1,5 +1,5 @@
 # Expressions run on BigQuery, then on each target after conversion: same rows, same values.
-# `python conformance/run.py` stores the results in dbt_portable/evidence.json.
+# `python conformance/run.py` stores the results in dbt_rehost/evidence.json.
 
 # One table for every case. Each row holds an edge: leap day, Sunday, Monday, year end, clock
 # change in Paris, accents, empty text, zero, and NULL everywhere.

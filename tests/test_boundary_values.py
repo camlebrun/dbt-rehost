@@ -8,7 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal
 import duckdb
 import pytest
 
-from dbt_portable.sql_rewriter import ON_THE_EDGE, Macro, SqlRewriter
+from dbt_rehost.sql_rewriter import ON_THE_EDGE, Macro, SqlRewriter
 
 
 def half_up(value):

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.constants import SUPPORT_HARDCODED, SUPPORT_NO_MACRO
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.constants import SUPPORT_HARDCODED, SUPPORT_NO_MACRO
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 
 def rewriter(source="bigquery", targets=("duckdb",), coexist=True, broken=(), check=None, render=None):
@@ -237,7 +237,7 @@ def test_sqlglot_failing_on_a_function_does_not_stop_the_run():
 
 
 def test_sql_in_a_jinja_string_is_reported():
-    from dbt_portable.jinja_strings import JinjaStringRule
+    from dbt_rehost.jinja_strings import JinjaStringRule
 
     rule = JinjaStringRule("bigquery", ["trino"])
     (match,) = rule.find("select {{ my_macro('ifnull(a, b)') }} from t")

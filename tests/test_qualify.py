@@ -11,9 +11,9 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "conformance"))
 
-from dbt_portable.evidence import Verdict
-from dbt_portable.qualify import EVERYWHERE_PATH, QUERIES_PATH, READS_THE_ALIAS, executed_everywhere, executed_queries
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.evidence import Verdict
+from dbt_rehost.qualify import EVERYWHERE_PATH, QUERIES_PATH, READS_THE_ALIAS, executed_everywhere, executed_queries
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 CASES = yaml.safe_load((Path(__file__).parents[1] / "conformance" / "queries.yml").read_text(encoding="utf-8"))
 PROVEN = Verdict("native", "run-verified", engine="an engine", date="2026-12-24")
@@ -71,26 +71,26 @@ select
 , (row_number() over (
         partition by a -- one per key
         order by day desc
-    ) = 1) as dbt_portable_kept
+    ) = 1) as dbt_rehost_kept
 from source
 {% if is_incremental() %}
 where day > (select max(day) from {{ this }})
 {% endif %}
-) as dbt_portable_rows
-where dbt_portable_kept
+) as dbt_rehost_rows
+where dbt_rehost_kept
 """
 
 
 def test_what_is_in_the_condition_is_converted_too():
     fixed = tool("bigquery", "trino").fix("select a from t qualify row_number() over (partition by b order by c) = 1")
-    assert "order by c nulls first) = 1) as dbt_portable_kept" in fixed
+    assert "order by c nulls first) = 1) as dbt_rehost_kept" in fixed
 
 
 def test_a_condition_on_an_alias_filters_outside():
     sql = "select a, row_number() over (partition by b order by c desc) as n from t qualify n <= 2"
     fixed = tool().fix(sql)
-    assert fixed.startswith("select a, n\nfrom (\n") and fixed.endswith(") as dbt_portable_rows\nwhere n <= 2")
-    assert "dbt_portable_kept" not in fixed
+    assert fixed.startswith("select a, n\nfrom (\n") and fixed.endswith(") as dbt_rehost_rows\nwhere n <= 2")
+    assert "dbt_rehost_kept" not in fixed
 
 
 def test_a_trailing_comma_is_not_doubled():
@@ -113,9 +113,9 @@ def test_a_quoted_name_is_the_same_inside_and_outside():
 def test_each_query_of_the_same_file():
     one = "select a from t qualify row_number() over (partition by b order by c desc) = 1"
     fixed = tool().fix(f"with x as ({one}), y as (select a from x union all {one}) select * from y")
-    assert fixed.lower().count("qualify") == 0 and fixed.count("where dbt_portable_kept") == 2
+    assert fixed.lower().count("qualify") == 0 and fixed.count("where dbt_rehost_kept") == 2
     nested = f"select a from ({one.replace('from t', 'from t as inside')}) as q qualify row_number() over (order by a) = 1"
-    assert tool().fix(nested).count("where dbt_portable_kept") == 2
+    assert tool().fix(nested).count("where dbt_rehost_kept") == 2
 
 
 @pytest.mark.parametrize(
@@ -135,7 +135,7 @@ def test_each_query_of_the_same_file():
         ("select a, {{{{ my_columns() }}}} from t qualify {w}", "Jinja"),
         ("select a from t {{% if x %}} qualify {w} {{% endif %}}", "Jinja"),
         ("select a from t {{% if x %}}where b qualify {w} {{% else %}} qualify b {{% endif %}}", "Jinja"),
-        ("select dbt_portable_kept from t qualify {w}", "dbt_portable_kept"),
+        ("select dbt_rehost_kept from t qualify {w}", "dbt_rehost_kept"),
         ("from t select a qualify {w}", "outer SELECT"),
     ],
 )
@@ -214,7 +214,7 @@ def test_the_stored_queries_of_coexist_are_the_ones_of_today():
 def test_the_condition_stays_a_condition_when_the_file_is_read_again():
     """From ClickHouse, a condition in a SELECT is 0 or 1. This one is read by a `where`."""
     fixed = everywhere("clickhouse", "postgres").fix("select a, b = c as same from t qualify row_number() over (order by b) = 1")
-    assert "as dbt_portable_kept" in fixed and ") = 1) as dbt_portable_kept" in fixed
+    assert "as dbt_rehost_kept" in fixed and ") = 1) as dbt_rehost_kept" in fixed
     assert everywhere("clickhouse", "postgres").fix(fixed) == fixed
 
 
@@ -226,7 +226,7 @@ def test_coexist_writes_one_text_for_every_dialect(source):
     sut = everywhere(source, "postgres", "trino")
     fixed = sut.fix(LATEST)
     assert "qualify" not in fixed.lower() and "target.type" not in fixed
-    assert fixed.startswith("select a\nfrom (") and fixed.endswith("where dbt_portable_kept")
+    assert fixed.startswith("select a\nfrom (") and fixed.endswith("where dbt_rehost_kept")
     assert sut.fix(fixed) == fixed
 
 
@@ -284,5 +284,5 @@ def test_targets_that_have_qualify_keep_it_with_the_option():
 def test_what_is_in_the_condition_still_depends_on_the_dialect():
     sql = "select a from t qualify row_number() over (partition by b order by c / 2, a) = 1"
     fixed = everywhere("duckdb", "postgres").fix(sql)
-    assert "qualify" not in fixed and fixed.count("dbt_portable_kept") == 2
+    assert "qualify" not in fixed and fixed.count("dbt_rehost_kept") == 2
     assert "order by {% if target.type == 'duckdb' %}c / 2" in fixed

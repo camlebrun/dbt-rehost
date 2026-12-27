@@ -34,13 +34,13 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Lint
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ruff check dbt_portable tests
+        run: ruff check dbt_rehost tests
       - name: Type-check
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: mypy dbt_portable
+        run: mypy dbt_rehost
       - name: Security analysis
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bandit -q -r dbt_portable -c pyproject.toml
+        run: bandit -q -r dbt_rehost -c pyproject.toml
       - name: Vulnerable dependencies
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pip-audit --skip-editable
@@ -78,7 +78,7 @@ jobs:
           uv pip install -e ".[dev,adapters]"
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       - name: Tests and coverage gate
-        run: pytest -q --cov=dbt_portable --cov-report=term-missing
+        run: pytest -q --cov=dbt_rehost --cov-report=term-missing
 
   # What a newcomer does: install the built package and convert a project with it.
   install:
@@ -100,9 +100,9 @@ jobs:
       - name: Every file of the package is installed
         run: |
           # From elsewhere, or Python imports the repository's copy.
-          installed="$(cd "$RUNNER_TEMP" && python -c 'import dbt_portable, os; print(os.path.dirname(dbt_portable.__file__))')"
-          for file in $(git ls-files dbt_portable); do
-            test -f "$installed/${file#dbt_portable/}" || { echo "::error::$file is not in the package"; exit 1; }
+          installed="$(cd "$RUNNER_TEMP" && python -c 'import dbt_rehost, os; print(os.path.dirname(dbt_rehost.__file__))')"
+          for file in $(git ls-files dbt_rehost); do
+            test -f "$installed/${file#dbt_rehost/}" || { echo "::error::$file is not in the package"; exit 1; }
           done
       # The example's expected_* seeds make dbt build compare every value.
       - name: Convert the example and build it
@@ -115,5 +115,5 @@ jobs:
           git init -q
           git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm start
-          dbt-portable migrate --target duckdb --yes
+          dbt-rehost migrate --target duckdb --yes
           dbt build --target duckdb

@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dbt_portable import warehouse_types
-from dbt_portable.cli import main
-from dbt_portable.project import load_project_config
+from dbt_rehost import warehouse_types
+from dbt_rehost.cli import main
+from dbt_rehost.project import load_project_config
 
 FCT = "with a as (select cast(raw_day as date) as d from {{ ref('stg') }})\nselect date_trunc('month', d) as m from a"
 WRITTEN = "cast(date_trunc('month', d) as timestamp)"

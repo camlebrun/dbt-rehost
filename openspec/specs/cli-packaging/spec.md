@@ -1,7 +1,7 @@
 # cli-packaging Specification
 
 ## Purpose
-How dbt-portable is packaged, installed and started from the command line.
+How dbt-rehost is packaged, installed and started from the command line.
 ## Requirements
 ### Requirement: The tool is installable via pip as `dbt-portable`
 The system SHALL be packaged with a `pyproject.toml` exposing a console-script entry point (`dbt-portable`), installable via `pip install dbt-portable` (or `pip install -e .` locally), with `dbt-core` as an optional extra rather than a hard runtime dependency.

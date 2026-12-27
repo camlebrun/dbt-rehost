@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from dbt_portable import audit
-from dbt_portable.constants import SUPPORT_CONFIG_WARNING, SUPPORT_NATIVE, SUPPORT_NO_MACRO, SUPPORT_SQLGLOT_FALLBACK
-from dbt_portable.findings import Finding
+from dbt_rehost import audit
+from dbt_rehost.constants import SUPPORT_CONFIG_WARNING, SUPPORT_NATIVE, SUPPORT_NO_MACRO, SUPPORT_SQLGLOT_FALLBACK
+from dbt_rehost.findings import Finding
 
 
 def finding(tmp_path, support, line=1, **kwargs):

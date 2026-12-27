@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dbt_portable.function_probe import FunctionProber, _sqlglot_transpile
-from dbt_portable.probe_base import Probe
-from dbt_portable.project import ProjectConfig
+from dbt_rehost.function_probe import FunctionProber, _sqlglot_transpile
+from dbt_rehost.probe_base import Probe
+from dbt_rehost.project import ProjectConfig
 
 
 def _config(tmp_path):
@@ -20,7 +20,7 @@ def test_sqlglot_transpile_failure_is_captured_not_raised():
 
 
 def test_function_prober_extract_columns_and_keywords(tmp_path, monkeypatch):
-    from dbt_portable.function_probe import FUNCTION_CANDIDATES, KEYWORD_CANDIDATES
+    from dbt_rehost.function_probe import FUNCTION_CANDIDATES, KEYWORD_CANDIDATES
 
     def _fake_compile_probe(config, filename_stem, content, dialect, error_label):
         keyword_lines = "\n".join(
@@ -30,7 +30,7 @@ def test_function_prober_extract_columns_and_keywords(tmp_path, monkeypatch):
         columns = ",\n    ".join(f"RENDERED_{name.upper()} as {name}_col" for name in FUNCTION_CANDIDATES)
         return Probe(f"{keyword_lines}\n\nselect\n    {columns}\n")
 
-    monkeypatch.setattr("dbt_portable.function_probe.compile_probe", _fake_compile_probe)
+    monkeypatch.setattr("dbt_rehost.function_probe.compile_probe", _fake_compile_probe)
     prober = FunctionProber(_config(tmp_path), cache_path=tmp_path / "cache.json")
     result = prober._probe("duckdb")
 

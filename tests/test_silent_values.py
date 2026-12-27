@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.evidence import Verdict, function_key
-from dbt_portable.sql_detector import generate, parse
-from dbt_portable.sql_rewriter import HALFWAY, Macro, SqlRewriter
+from dbt_rehost.evidence import Verdict, function_key
+from dbt_rehost.sql_detector import generate, parse
+from dbt_rehost.sql_rewriter import HALFWAY, Macro, SqlRewriter
 
 
 def tool(target, source="bigquery", step=None):
@@ -92,7 +92,7 @@ def test_the_text_stays_out_of_the_format_on_snowflake():
 )
 def test_a_date_before_1970_on_clickhouse(sql, written):
     """`Date` and `DateTime` start in 1970 there: `cast('1967-03-15' as Date)` gave 1970-01-01."""
-    from dbt_portable.dialects import dialect_sql
+    from dbt_rehost.dialects import dialect_sql
 
     node = parse(sql, "bigquery")
     assert written in (dialect_sql(node, "clickhouse", False) or generate(node, "clickhouse"))

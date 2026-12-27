@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from dbt_portable import warehouse_types
-from dbt_portable.catalog import kind
-from dbt_portable.cli import main
-from dbt_portable.project import load_project_config
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost import warehouse_types
+from dbt_rehost.catalog import kind
+from dbt_rehost.cli import main
+from dbt_rehost.project import load_project_config
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 
 def test_any_number_of_snowflake_is_not_an_integer():
@@ -83,7 +83,7 @@ def test_a_file_that_cannot_be_read_is_an_error(tmp_path, content):
     path = tmp_path / warehouse_types.TYPES_FILE
     path.parent.mkdir()
     path.write_text(content)
-    with pytest.raises(RuntimeError, match="dbt-portable types"):
+    with pytest.raises(RuntimeError, match="dbt-rehost types"):
         warehouse_types.load(tmp_path, "duckdb")
 
 

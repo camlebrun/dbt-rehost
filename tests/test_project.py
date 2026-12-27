@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from dbt_portable.project import (
+from dbt_rehost.project import (
     ProjectConfigError,
     load_project_config,
     resolve_project_dir,

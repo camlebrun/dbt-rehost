@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.jinja_mask import MaskedSql, target_guarded_spans
+from dbt_rehost.jinja_mask import MaskedSql, target_guarded_spans
 
 
 def test_mask_then_restore_is_lossless():
