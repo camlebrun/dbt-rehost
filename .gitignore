@@ -13,3 +13,7 @@ build/
 target/
 logs/
 .env
+# Notes of one machine
+SUIVI.md
+LEARNING.md
+.claude/sessions/
