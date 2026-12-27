@@ -109,6 +109,9 @@ jobs:
         run: |
           cp -r examples/shop "$RUNNER_TEMP/shop"
           cd "$RUNNER_TEMP/shop"
+          # BigQuery is the source: dbt compiles on it, without a query. A dummy token is enough, and CI holds no key.
+          sed -i.bak 's/method: oauth$/method: oauth-secrets\n      token: none/' profiles.yml
+          rm profiles.yml.bak
           git init -q
           git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm start
