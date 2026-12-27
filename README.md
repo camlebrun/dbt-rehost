@@ -14,10 +14,10 @@ if(a, 'x', 'y')                  CASE WHEN a THEN 'x' ELSE 'y' END
 With Python 3.10 or later, in an environment of its own:
 
 ```bash
-pip install "git+https://github.com/camlebrun/dbt-rehost.git" "dbt-core<2" dbt-bigquery dbt-duckdb
+pip install dbt-rehost "dbt-core<2" dbt-bigquery dbt-duckdb
 ```
 
-Install the adapter of each dialect you use. dbt v2 rejects some of them. The repository is private: you need access.
+Install the adapter of each dialect you use. dbt v2 rejects some of them.
 
 ## Quickstart
 
@@ -65,12 +65,12 @@ The command ends with what is left to you:
 
 The tool is tested on a list of SQL expressions, each run before and after conversion. In 30 directions, at least 95 %
 of them need nothing by hand and give the same value. **It is not a rate for your project**: the example written for
-Postgres gets 87.7 %. [Rates and how they are counted](docs/promise-95.md).
+Postgres gets 87.7 %. [Rates and how they are counted](https://github.com/camlebrun/dbt-rehost/blob/main/docs/promise-95.md).
 
 ## What it doesn't do
 
 A comparison, or a value rounded in another model, isn't detected. Snowflake was only run on an emulator.
-[All the limits](docs/limits.md).
+[All the limits](https://github.com/camlebrun/dbt-rehost/blob/main/docs/limits.md).
 
 ## `coexist` or `migrate`?
 
@@ -183,10 +183,10 @@ register_rule(
 - These files are run as Python by `analyze`, `coexist`, `migrate`, `diff` and
   `rules list`: read them before using the tool on a project you don't trust.
 
-dbt-rehost never writes macro files into your `macros/`: [here is why](docs/custom-macros.md).
+dbt-rehost never writes macro files into your `macros/`: [here is why](https://github.com/camlebrun/dbt-rehost/blob/main/docs/custom-macros.md).
 
 ## More
 
-- [Why wasn't this fixed?](docs/arbitration.md): how a rewrite is chosen.
-- [Architecture](docs/architecture.md), [what was tested](docs/verification.md), [decisions](docs/adr/).
-- [Contributing](CONTRIBUTING.md).
+- [Why wasn't this fixed?](https://github.com/camlebrun/dbt-rehost/blob/main/docs/arbitration.md): how a rewrite is chosen.
+- [Architecture](https://github.com/camlebrun/dbt-rehost/blob/main/docs/architecture.md), [what was tested](https://github.com/camlebrun/dbt-rehost/blob/main/docs/verification.md), [decisions](https://github.com/camlebrun/dbt-rehost/blob/main/docs/adr/).
+- [Contributing](https://github.com/camlebrun/dbt-rehost/blob/main/CONTRIBUTING.md).
