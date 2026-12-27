@@ -264,6 +264,8 @@ A test fails when one of them goes under 95 %. What the promise doesn't cover:
 - **A division that is cut.** DuckDB, Snowflake's emulator and ClickHouse don't divide decimals as BigQuery, Postgres
   and Trino do. When `round`, `floor`, `ceil` or an integer cast holds a division or an average, and one side is among
   them, the report asks you to check it. A comparison, or a value rounded in another model, isn't detected.
+- **Lost decimals.** ClickHouse drops decimals of a division (`2.00 / 3` is 0.66), and Trino rounds the average of a
+  decimal to the decimals of the column. The report asks you to check both.
 - **Operators** are checked from Postgres only, such as `#>>` or `@>`. Those of the other sources weren't measured.
 - **Values on the edge of a rounding** are not part of the rates. They are tested apart: each is right, or the report
   says to check it.
