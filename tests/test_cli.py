@@ -239,12 +239,14 @@ def _end_of_output(project, capsys, command):
 
 @pytest.mark.parametrize(
     "command",
-    [["migrate", "--target", "duckdb", "--dry-run"], ["coexist", "--dry-run"], ["diff", "--out", "d.md"]],
+    [["migrate", "--target", "duckdb", "--dry-run"], ["coexist", "--dry-run"], ["diff", "--out", "{out}"]],
     ids=["migrate", "coexist", "diff"],
 )
 def test_what_is_left_ends_the_output(bigquery_project, capsys, command):
     """A green check alone reads as a success, whatever the report says."""
     _model(bigquery_project, "select\n  date_trunc(d, week(friday)),\n  round(a / b, 2)\nfrom t\n")
+
+    command = [part.replace("{out}", str(bigquery_project / "d.md")) for part in command]
 
     out = _end_of_output(bigquery_project, capsys, command)
     tail = " ".join(out[out.index("to do by hand") - 20 :].split())
