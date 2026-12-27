@@ -1,7 +1,7 @@
 # The 95 % promise
 
 With `migrate`, in 30 directions, at least 95 % of the cases measured need nothing by hand, and give the same values. The rest is
-reported, with the reason. The rates of each direction are in the [README](../README.md#the-95--promise).
+reported, with the reason. The rates of each direction are below.
 
 ## What is counted
 
@@ -13,6 +13,45 @@ reported, with the reason. The rates of each direction are in the [README](../RE
 
 A case is not right when it is left by hand, refused by the target, or gives another value. The last one is never accepted, whatever
 the rate is.
+
+## The rates
+
+### From BigQuery
+
+A function counts once every one of its cases gives BigQuery's values.
+
+| Target | Executed on | Functions proven |
+|---|---|---|
+| DuckDB | DuckDB 2.0.1 | 236 of 241 |
+| Trino (Iceberg) | Trino 484 (Iceberg) | 235 of 241 |
+| Postgres | PostgreSQL 17.12 | 236 of 241 |
+| ClickHouse | ClickHouse 25.8.33.6 | 230 of 241 |
+| Snowflake | fakesnow 0.14.2 (emulator) | 229 of 241 |
+
+### Between the other five dialects
+
+Each cell is the share, in %, that is right without hand work: on the SQL this tool writes, then on the SQL people
+write there.
+
+With the [types of the columns](../README.md#types-of-the-columns):
+
+| From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|
+| ClickHouse | – | 98.9 / 95.7 | 99.2 / 95.7 | 97.5 / 95.7 | 97.5 / 95.7 |
+| DuckDB | 96.8 / 98.3 | – | 99.6 / 98.3 | 97.5 / 99.1 | 98.2 / 96.7 |
+| Postgres | 97.2 / 95.7 | 98.9 / 97.4 | – | 96.5 / 95.7 | 97.5 / 96.6 |
+| Snowflake | 97.8 / 96.5 | 100.0 / 99.1 | 99.6 / 97.4 | – | 98.5 / 96.5 |
+| Trino | 96.5 / 95.7 | 99.3 / 97.4 | 99.3 / 95.7 | 97.2 / 96.6 | – |
+
+Without them, more is left to you:
+
+| From \ to | ClickHouse | DuckDB | Postgres | Snowflake | Trino |
+|---|---|---|---|---|---|
+| ClickHouse | – | 83.0 / 88.9 | 83.4 / 88.9 | 77.4 / 88.1 | 84.8 / 90.6 |
+| DuckDB | 86.2 / 92.6 | – | 89.3 / 95.0 | 86.8 / 92.6 | 85.8 / 90.1 |
+| Postgres | 81.7 / 88.9 | 90.3 / 91.5 | – | 87.2 / 88.1 | 83.1 / 89.8 |
+| Snowflake | 80.5 / 94.0 | 86.9 / 96.5 | 85.8 / 94.0 | – | 83.0 / 95.7 |
+| Trino | 84.6 / 87.3 | 86.7 / 84.8 | 86.4 / 86.5 | 86.7 / 86.5 | – |
 
 ## What it doesn't say
 

@@ -206,8 +206,8 @@ def test_at_least_95_percent_with_types(pair, kind):
 
 
 @pytest.mark.parametrize("types", ["types", "no types"])
-def test_the_readme_gives_the_rates_measured(types):
-    readme = (Path(pairs.__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+def test_the_doc_gives_the_rates_measured(types):
+    readme = (Path(pairs.__file__).parents[1] / "docs" / "promise-95.md").read_text(encoding="utf-8")
     stored = json.loads(PAIRS.read_text(encoding="utf-8"))["pairs"]
     for source in run.ENGINES:
         cells = []

@@ -1,7 +1,7 @@
 # What was tested before each merge
 
 What was run, on which engine, and what wasn't. The newest first. The rates per direction are in the
-[README](../README.md#from-another-source-than-bigquery).
+[rates](promise-95.md#between-the-other-five-dialects).
 
 ## 2026-12-26: BigQuery as a target, the 30 directions
 
