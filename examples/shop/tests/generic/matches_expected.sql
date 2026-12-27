@@ -1,5 +1,5 @@
 {# Every row and value of `expected`, no more and no less. Portable as it is:
-   dbt-portable only reads models/, macros/ and seeds/. #}
+   dbt-rehost only reads models/, macros/ and seeds/. #}
 {% test matches_expected(model, expected, key, columns) %}
 select coalesce(actual.{{ key }}, expected.{{ key }}) as {{ key }}
 from {{ model }} as actual

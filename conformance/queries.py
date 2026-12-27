@@ -21,9 +21,9 @@ import jinja2
 import run
 import yaml
 
-from dbt_portable.evidence import NATIVE, Verdict
-from dbt_portable.qualify import EVERYWHERE_PATH, QUERIES_PATH, READS_THE_ALIAS
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.evidence import NATIVE, Verdict
+from dbt_rehost.qualify import EVERYWHERE_PATH, QUERIES_PATH, READS_THE_ALIAS
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 CASES = yaml.safe_load((run.HERE / "queries.yml").read_text(encoding="utf-8"))
 #: What `coexist` is measured on.

@@ -29,7 +29,7 @@ def make_project(tmp_path: Path):
             encoding="utf-8",
         )
         if connectors is not None:
-            (project_dir / "dbt_portable.yml").write_text(
+            (project_dir / "dbt_rehost.yml").write_text(
                 yaml.safe_dump({"connectors": connectors}), encoding="utf-8"
             )
         return project_dir

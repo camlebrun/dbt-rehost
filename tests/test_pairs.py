@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "conformance"))
 import pairs
 import run
 
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 PAIRS = Path(pairs.__file__).with_name("evidence_pairs.json")
 

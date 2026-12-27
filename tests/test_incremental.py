@@ -4,8 +4,8 @@ import importlib
 
 import pytest
 
-from dbt_portable.constants import SUPPORT_CONFIG_WARNING
-from dbt_portable.incremental import (
+from dbt_rehost.constants import SUPPORT_CONFIG_WARNING
+from dbt_rehost.incremental import (
     INCREMENTAL_STRATEGIES,
     MissingStrategyRule,
     build_incremental_strategy_rules,

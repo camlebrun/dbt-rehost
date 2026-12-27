@@ -1,4 +1,4 @@
-# dbt-portable
+# dbt-rehost
 
 How the tool chooses a rewrite: `docs/arbitration.md`. How to contribute, test and release:
 `CONTRIBUTING.md`. This file only adds what those two don't say.
@@ -28,7 +28,7 @@ notes are generated from them.
 ## Rules that protect users' data
 
 - Never add a rewrite that compiles but may return another value. A hand-written one
-  (`dbt_portable/dialects/`) needs its cases executed by `conformance/run.py`.
+  (`dbt_rehost/dialects/`) needs its cases executed by `conformance/run.py`.
 - `evidence.json`, `equivalents.json`, `executed.json`, `queries.json`, `expected.json` and
   `evidence_pairs.json` are written by the scripts of `conformance/`, never by hand.
 - When the type of a column decides the result and isn't known, the case stays manual. A higher

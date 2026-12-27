@@ -25,12 +25,12 @@ from typing import Any
 
 import yaml
 
-from dbt_portable import evidence as ev
-from dbt_portable.compile_check import compile_check, render_calls
-from dbt_portable.constants import CONFIDENCE_RUN
-from dbt_portable.project import load_project_config
-from dbt_portable.sql_detector import SqlDetector, parse
-from dbt_portable.sql_rewriter import NULLS_ORDER, Macro, SqlRewriter
+from dbt_rehost import evidence as ev
+from dbt_rehost.compile_check import compile_check, render_calls
+from dbt_rehost.constants import CONFIDENCE_RUN
+from dbt_rehost.project import load_project_config
+from dbt_rehost.sql_detector import SqlDetector, parse
+from dbt_rehost.sql_rewriter import NULLS_ORDER, Macro, SqlRewriter
 
 HERE = Path(__file__).parent
 EXPECTED = HERE / "expected.json"
@@ -48,7 +48,7 @@ OUTPUTS: dict[str, dict] = {  # to render the macros: nothing connects
     "snowflake": {"account": "fake", "user": "x", "password": "x", "database": "x", "warehouse": "x", "schema": "x"},
     "trino": {**_NOWHERE, "method": "none", "database": "x"},
 }
-# What `dbt-portable` turns each column type into.
+# What `dbt-rehost` turns each column type into.
 TYPES: dict[str, dict[str, str]] = {
     "bigquery": {t: t for t in ("int64", "string", "float64", "numeric", "bool", "date", "timestamp")},
     "duckdb": {"int64": "bigint", "string": "varchar", "float64": "double", "numeric": "decimal(28,6)"},
@@ -288,7 +288,7 @@ def rewriter(target: str, step: str | None = None, forced: dict[str, str | None]
     (project / "profiles.yml").write_text(
         yaml.safe_dump({"p": {"target": target, "outputs": {d: {"type": d, **o} for d, o in OUTPUTS.items()}}}), encoding="utf-8"
     )
-    (project / "dbt_portable.yml").write_text("connectors: {trino: iceberg}\n", encoding="utf-8")
+    (project / "dbt_rehost.yml").write_text("connectors: {trino: iceberg}\n", encoding="utf-8")
 
     def _evidence(dialect: str, key: str) -> ev.Verdict | None:
         if step is None or (forced and forced["key"] not in (None, key)):

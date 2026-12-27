@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dbt_portable import contract_consistency as cc
+from dbt_rehost import contract_consistency as cc
 
 
 def test_bare_decimal_passthrough_detected_and_fixed(tmp_path):
@@ -116,8 +116,8 @@ def test_text_overrides_used_instead_of_disk_content(tmp_path):
 
 
 def test_decimal_for_another_target_is_not_a_decimal_contract():
-    from dbt_portable.cli import _checks_contracts
-    from dbt_portable.contract_consistency import DECIMAL_TYPE_MENTIONED_PATTERN as bare
+    from dbt_rehost.cli import _checks_contracts
+    from dbt_rehost.contract_consistency import DECIMAL_TYPE_MENTIONED_PATTERN as bare
 
     assert bare.search("data_type: decimal") and bare.search("data_type: numeric  # exact")
     assert bare.search("data_type: \"{{ 'decimal' if target.type == 'duckdb' else 'numeric' }}\"")

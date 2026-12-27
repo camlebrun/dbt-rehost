@@ -1,4 +1,4 @@
-"""Executes `equivalents.yml` and keeps what gives the same values: dbt_portable/equivalents.json.
+"""Executes `equivalents.yml` and keeps what gives the same values: dbt_rehost/equivalents.json.
 
     python conformance/equivalents.py [--details] [--bigquery]
 
@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 import run
 import yaml
 
-from dbt_portable import evidence as ev
+from dbt_rehost import evidence as ev
 
 ENTRIES = yaml.safe_load((run.HERE / "equivalents.yml").read_text(encoding="utf-8"))
 

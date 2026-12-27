@@ -14,10 +14,10 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "conformance"))
 import equivalents
 import run
 
-from dbt_portable import evidence
-from dbt_portable.constants import CONFIDENCE_EMULATOR, CONFIDENCE_RUN
-from dbt_portable.probe_base import Probe
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost import evidence
+from dbt_rehost.constants import CONFIDENCE_EMULATOR, CONFIDENCE_RUN
+from dbt_rehost.probe_base import Probe
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 WANTED = run.expected(refresh=False)
 STORED = evidence._bundled()
@@ -186,7 +186,7 @@ def test_what_was_never_executed_stays_with_a_human(target, sql):
 
 
 def test_one_macro_that_refuses_does_not_take_the_others_down(monkeypatch):
-    from dbt_portable import compile_check
+    from dbt_rehost import compile_check
 
     def _compile(config, name, content, dialect, error_label):
         if "bad" in content:
@@ -243,8 +243,8 @@ def test_a_lack_of_memory_is_not_evidence(monkeypatch):
 
 
 def test_the_report_names_the_engine_the_caveat_and_the_failure(tmp_path):
-    from dbt_portable import audit
-    from dbt_portable.findings import Finding
+    from dbt_rehost import audit
+    from dbt_rehost.findings import Finding
 
     def _report(target, sql):
         (m,) = tool(target).find(sql)

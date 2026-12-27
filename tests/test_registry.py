@@ -6,7 +6,7 @@ import pytest
 import yaml
 from sqlglot import exp
 
-from dbt_portable import (
+from dbt_rehost import (
     CONFIDENCE_COMPILE,
     CONFIDENCE_RUN,
     CONFIDENCE_SQLGLOT,
@@ -22,16 +22,16 @@ from dbt_portable import (
     register_strategy,
     registry,
 )
-from dbt_portable.builtin_rules import BUILTIN_RULES, BuiltinContext
-from dbt_portable.constants import SUPPORT_REGISTERED
-from dbt_portable.evidence import bundled_evidence
-from dbt_portable.project import ProjectConfig, ProjectConfigError, load_project_config
-from dbt_portable.sql_rewriter import Macro, SqlRewriter
+from dbt_rehost.builtin_rules import BUILTIN_RULES, BuiltinContext
+from dbt_rehost.constants import SUPPORT_REGISTERED
+from dbt_rehost.evidence import bundled_evidence
+from dbt_rehost.project import ProjectConfig, ProjectConfigError, load_project_config
+from dbt_rehost.sql_rewriter import Macro, SqlRewriter
 
 TYPES = dict.fromkeys(("string", "int64", "float64", "numeric", "bool", "date", "timestamp"), "x")
 RULE_FILE = """
 import re
-from dbt_portable import CONFIDENCE_RUN, RegexRule, register_rule
+from dbt_rehost import CONFIDENCE_RUN, RegexRule, register_rule
 
 register_rule(
     "legacy-schema",
@@ -51,10 +51,10 @@ def empty_registry():
 @pytest.fixture
 def project(make_project, tmp_path, monkeypatch):
     """BigQuery and DuckDB, with nothing really compiled."""
-    monkeypatch.setattr("dbt_portable.scanner.TypeProber", lambda config: type("P", (), {"get": lambda self, d: TYPES})())
-    monkeypatch.setattr("dbt_portable.scanner.probed_macros", lambda *args: lambda name: Macro(True, CONFIDENCE_COMPILE))
-    monkeypatch.setattr("dbt_portable.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
-    monkeypatch.setattr("dbt_portable.scanner.render_calls", lambda config, calls, dialect: [f"<{c}>" for c in calls])
+    monkeypatch.setattr("dbt_rehost.scanner.TypeProber", lambda config: type("P", (), {"get": lambda self, d: TYPES})())
+    monkeypatch.setattr("dbt_rehost.scanner.probed_macros", lambda *args: lambda name: Macro(True, CONFIDENCE_COMPILE))
+    monkeypatch.setattr("dbt_rehost.scanner.compile_check", lambda config, rewrites: [True] * len(rewrites))
+    monkeypatch.setattr("dbt_rehost.scanner.render_calls", lambda config, calls, dialect: [f"<{c}>" for c in calls])
     monkeypatch.setenv("COLUMNS", "250")
     make_project(outputs={"dev": {"type": "bigquery"}, "local": {"type": "duckdb"}})
     (tmp_path / "models").mkdir()
@@ -64,7 +64,7 @@ def project(make_project, tmp_path, monkeypatch):
 
 def add_rule_file(project, content=RULE_FILE, name="portability_rules.py"):
     (project / name).write_text(content, encoding="utf-8")
-    (project / "dbt_portable.yml").write_text(yaml.safe_dump({"rules": [name]}), encoding="utf-8")
+    (project / "dbt_rehost.yml").write_text(yaml.safe_dump({"rules": [name]}), encoding="utf-8")
 
 
 def run(project, *args):
@@ -266,14 +266,14 @@ def test_rules_of_one_project_do_not_leak_into_the_next(project, capsys):
     add_rule_file(project)
     assert run(project, "rules", "list") == run(project, "rules", "list") == 0
     assert "legacy-schema" in capsys.readouterr().out
-    (project / "dbt_portable.yml").unlink()
+    (project / "dbt_rehost.yml").unlink()
     assert run(project, "rules", "list") == 0
     out = capsys.readouterr().out
     assert "legacy-schema" not in out and "in-python" in out
 
 
 def test_a_broken_rule_file_is_named(project, capsys):
-    add_rule_file(project, "from dbt_portable import register_rule\nregister_rule('r', None)\n")
+    add_rule_file(project, "from dbt_rehost import register_rule\nregister_rule('r', None)\n")
     assert run(project, "analyze") == 1
     error = " ".join(capsys.readouterr().err.split())
     assert "portability_rules.py" in error and "does not say how sure" in error
@@ -281,7 +281,7 @@ def test_a_broken_rule_file_is_named(project, capsys):
 
 @pytest.mark.parametrize(("rules", "message"), [("a.py", "must be a list"), ([1], "must be a list"), (["a.py"], "not exist")])
 def test_invalid_rules_setting(project, rules, message):
-    (project / "dbt_portable.yml").write_text(yaml.safe_dump({"rules": rules}), encoding="utf-8")
+    (project / "dbt_rehost.yml").write_text(yaml.safe_dump({"rules": rules}), encoding="utf-8")
     with pytest.raises(ProjectConfigError, match=message):
         load_project_config(project)
 

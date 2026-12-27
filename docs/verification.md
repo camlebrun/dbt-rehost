@@ -258,7 +258,7 @@ OpenSpec changes: `rewrite-qualify`, `raise-automatic-rate`, `real-project-cover
 text `null` where BigQuery gives NULL. They are reported now. `json_value` gives `1.5` for a number written `1.50` on
 ClickHouse, DuckDB and Snowflake: it is in "Rewritten, but to check".
 
-**Types on BigQuery.** `dbt-portable types` on `examples/fuel`: 109 of 115 columns as in the tables, 6 unknown, **0 wrong**, 48
+**Types on BigQuery.** `dbt-rehost types` on `examples/fuel`: 109 of 115 columns as in the tables, 6 unknown, **0 wrong**, 48
 queries, 0 byte processed and 0 billed.
 
 **A real project** of 68 files, `migrate --dry-run` from BigQuery on copies: none of its 151 to 159 SQL expressions is left by
@@ -329,7 +329,7 @@ Not tested, and known:
 ## 2026-12-24: types read in the source database
 
 OpenSpec change: `types-from-the-source`, tasks 2.1b to 2.3. `examples/fuel` built on each engine, then
-`dbt-portable types`. The 110 columns of the models are compared with the types of their tables:
+`dbt-rehost types`. The 110 columns of the models are compared with the types of their tables:
 
 | Source | Same | Unknown | Wrong |
 |---|---|---|---|

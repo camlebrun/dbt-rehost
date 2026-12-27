@@ -10,12 +10,12 @@ import shutil
 
 import pytest
 
-from dbt_portable.compile_check import compile_check, render_calls
-from dbt_portable.constants import CAST_TYPE_CANDIDATES, FUNCTION_MAP_CACHE_PATH, TYPE_MAP_CACHE_PATH
-from dbt_portable.function_probe import FUNCTION_CANDIDATES, KEYWORD_CANDIDATES
-from dbt_portable.probe_base import _adapter_version
-from dbt_portable.project import load_project_config
-from dbt_portable.type_probe import TypeProber
+from dbt_rehost.compile_check import compile_check, render_calls
+from dbt_rehost.constants import CAST_TYPE_CANDIDATES, FUNCTION_MAP_CACHE_PATH, TYPE_MAP_CACHE_PATH
+from dbt_rehost.function_probe import FUNCTION_CANDIDATES, KEYWORD_CANDIDATES
+from dbt_rehost.probe_base import _adapter_version
+from dbt_rehost.project import load_project_config
+from dbt_rehost.type_probe import TypeProber
 
 _UNREACHABLE = {"host": "127.0.0.1", "port": 1, "user": "x", "schema": "x"}
 OUTPUTS = {

@@ -1,9 +1,9 @@
-"""dbt-portable leaves date_trunc to a human, because its result type varies. Here it is
+"""dbt-rehost leaves date_trunc to a human, because its result type varies. Here it is
 only called on DATE columns, where both dialects return the first day of the period."""
 
 from sqlglot import exp
 
-from dbt_portable import CONFIDENCE_RUN, register_strategy
+from dbt_rehost import CONFIDENCE_RUN, register_strategy
 
 
 def date_trunc(node, target):

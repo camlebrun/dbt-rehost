@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dbt_portable.sql_rewriter import ALIAS_FIRST, Macro, SqlRewriter
+from dbt_rehost.sql_rewriter import ALIAS_FIRST, Macro, SqlRewriter
 
 HERE = Path(__file__).parents[1] / "conformance"
 CASES = yaml.safe_load((HERE / "queries.yml").read_text(encoding="utf-8"))["aliases"]

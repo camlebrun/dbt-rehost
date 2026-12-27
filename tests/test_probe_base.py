@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from dbt_portable.probe_base import Prober, _adapter_version, compile_probe
-from dbt_portable.project import ProjectConfig, ProjectConfigError
+from dbt_rehost.probe_base import Prober, _adapter_version, compile_probe
+from dbt_rehost.project import ProjectConfig, ProjectConfigError
 
 
 class _CountingProber(Prober):
@@ -35,7 +35,7 @@ def test_adapter_version_unknown_for_nonexistent_dialect():
 
 
 def test_prober_probes_once_then_caches(tmp_path, monkeypatch):
-    monkeypatch.setattr("dbt_portable.probe_base._adapter_version", lambda dialect: "1.0.0")
+    monkeypatch.setattr("dbt_rehost.probe_base._adapter_version", lambda dialect: "1.0.0")
     cache_path = tmp_path / "cache.json"
     prober = _CountingProber(_config(tmp_path), cache_path)
 
@@ -48,7 +48,7 @@ def test_prober_probes_once_then_caches(tmp_path, monkeypatch):
 
 
 def test_prober_force_reprobes(tmp_path, monkeypatch):
-    monkeypatch.setattr("dbt_portable.probe_base._adapter_version", lambda dialect: "1.0.0")
+    monkeypatch.setattr("dbt_rehost.probe_base._adapter_version", lambda dialect: "1.0.0")
     prober = _CountingProber(_config(tmp_path), tmp_path / "cache.json")
     prober.get("duckdb")
     prober.get("duckdb", force=True)
@@ -57,7 +57,7 @@ def test_prober_force_reprobes(tmp_path, monkeypatch):
 
 def test_prober_reprobes_when_adapter_version_changes(tmp_path, monkeypatch):
     calls = {"v": "1.0.0"}
-    monkeypatch.setattr("dbt_portable.probe_base._adapter_version", lambda dialect: calls["v"])
+    monkeypatch.setattr("dbt_rehost.probe_base._adapter_version", lambda dialect: calls["v"])
     prober = _CountingProber(_config(tmp_path), tmp_path / "cache.json")
     prober.get("duckdb")
     calls["v"] = "2.0.0"
@@ -66,14 +66,14 @@ def test_prober_reprobes_when_adapter_version_changes(tmp_path, monkeypatch):
 
 
 def test_prober_get_pair_shares_cache_load(tmp_path, monkeypatch):
-    monkeypatch.setattr("dbt_portable.probe_base._adapter_version", lambda dialect: "1.0.0")
+    monkeypatch.setattr("dbt_rehost.probe_base._adapter_version", lambda dialect: "1.0.0")
     prober = _CountingProber(_config(tmp_path, connectors={"trino": "iceberg"}), tmp_path / "cache.json")
     a, b = prober.get_pair("duckdb", "trino")
     assert prober.probe_calls == ["duckdb", "trino"]
 
 
 def test_prober_cache_key_includes_connector_for_trino(tmp_path, monkeypatch):
-    monkeypatch.setattr("dbt_portable.probe_base._adapter_version", lambda dialect: "1.0.0")
+    monkeypatch.setattr("dbt_rehost.probe_base._adapter_version", lambda dialect: "1.0.0")
     cache_path = tmp_path / "cache.json"
     prober = _CountingProber(_config(tmp_path, connectors={"trino": "iceberg"}), cache_path)
     prober.get("trino")
@@ -82,7 +82,7 @@ def test_prober_cache_key_includes_connector_for_trino(tmp_path, monkeypatch):
 
 
 def test_prober_trino_without_connector_raises(tmp_path, monkeypatch):
-    monkeypatch.setattr("dbt_portable.probe_base._adapter_version", lambda dialect: "1.0.0")
+    monkeypatch.setattr("dbt_rehost.probe_base._adapter_version", lambda dialect: "1.0.0")
     prober = _CountingProber(_config(tmp_path), tmp_path / "cache.json")
     with pytest.raises(ProjectConfigError, match="requires a connector"):
         prober.get("trino")
@@ -128,7 +128,7 @@ def test_compile_probe_always_skips_cache_population(tmp_path, monkeypatch, dial
 
 def _versioned_prober(tmp_path, monkeypatch, versions=None):
     versions = versions or {"v": "1.0.0"}
-    monkeypatch.setattr("dbt_portable.probe_base._adapter_version", lambda dialect: versions["v"])
+    monkeypatch.setattr("dbt_rehost.probe_base._adapter_version", lambda dialect: versions["v"])
     return _CountingProber(_config(tmp_path), tmp_path / "cache.json")
 
 

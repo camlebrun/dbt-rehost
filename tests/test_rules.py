@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from dbt_portable.rules import (
+from dbt_rehost.rules import (
     build_contract_data_type_rule,
     build_decimal_division_rule,
     build_incremental_predicates_rule,
@@ -86,7 +86,7 @@ def test_type_float_keeps_its_precision_on_duckdb():
 
 @pytest.mark.parametrize("value", ["x", "sum(x)", "{{ c }}"])
 def test_migrated_decimal_division_keeps_its_scale(value):
-    from dbt_portable.rules import build_decimal_division_rule
+    from dbt_rehost.rules import build_decimal_division_rule
 
     sql = f"select cast({value} as decimal) / 100.0 as y"
     fixed = f"select CAST(cast({value} as decimal) / 100.0 AS DECIMAL(18, 6)) as y"

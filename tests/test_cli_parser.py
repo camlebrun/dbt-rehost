@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from dbt_portable.cli import build_parser, main
+from dbt_rehost.cli import build_parser, main
 
 
 @pytest.mark.parametrize(

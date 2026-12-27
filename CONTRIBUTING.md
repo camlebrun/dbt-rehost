@@ -29,7 +29,7 @@ A rewrite is written only if its cases returned BigQuery's values on that engine
 
 1. Add the expression to `conformance/cases.yml`, with the edges where warehouses differ. The
    table there already has NULLs, a leap day, accents and an empty text.
-2. If dbt's macro and sqlglot are both wrong, add a function to `dbt_portable/dialects/<target>.py`.
+2. If dbt's macro and sqlglot are both wrong, add a function to `dbt_rehost/dialects/<target>.py`.
 3. Start the engines with `conformance/engines.sh` (Docker, about 4 GB), then:
 
    ```
@@ -50,10 +50,10 @@ of memory: `docker restart dbtp-trino`.
 ## Before you push
 
 ```
-pytest -q --cov=dbt_portable     # coverage must stay at 80% or more
-ruff check dbt_portable tests
-mypy dbt_portable
-bandit -q -r dbt_portable -c pyproject.toml
+pytest -q --cov=dbt_rehost     # coverage must stay at 80% or more
+ruff check dbt_rehost tests
+mypy dbt_rehost
+bandit -q -r dbt_rehost -c pyproject.toml
 pip-audit --skip-editable
 openspec validate --all --strict
 ```

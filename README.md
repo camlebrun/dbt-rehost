@@ -1,6 +1,6 @@
-# dbt-portable
+# dbt-rehost
 
-Moves a dbt project from one warehouse to another: BigQuery, Snowflake, Trino, DuckDB, Postgres and ClickHouse.
+Rewrites the SQL of a dbt project to move it from one warehouse to another: BigQuery, Snowflake, Trino, DuckDB, Postgres and ClickHouse.
 
 It rewrites what it has proven by running it, and **tells you what is left**. It never reads your data.
 
@@ -14,7 +14,7 @@ if(a, 'x', 'y')                  CASE WHEN a THEN 'x' ELSE 'y' END
 With Python 3.10 or later, in an environment of its own:
 
 ```bash
-pip install "git+https://github.com/camlebrun/dbt-portable.git" "dbt-core<2" dbt-bigquery dbt-duckdb
+pip install "git+https://github.com/camlebrun/dbt-rehost.git" "dbt-core<2" dbt-bigquery dbt-duckdb
 ```
 
 Install the adapter of each dialect you use. dbt v2 rejects some of them. The repository is private: you need access.
@@ -24,9 +24,9 @@ Install the adapter of each dialect you use. dbt v2 rejects some of them. The re
 Your `profiles.yml` needs one output per dialect. Commit your project first, then, from its root:
 
 ```bash
-dbt-portable doctor                              # are the adapters and profiles usable?
-dbt-portable migrate --target duckdb --dry-run   # the changes, and what is left
-dbt-portable migrate --target duckdb --yes       # write them
+dbt-rehost doctor                              # are the adapters and profiles usable?
+dbt-rehost migrate --target duckdb --dry-run   # the changes, and what is left
+dbt-rehost migrate --target duckdb --yes       # write them
 ```
 
 From another source than BigQuery, add `--dialect-input postgres` (or another). Then **run your dbt tests on both
@@ -89,7 +89,7 @@ A comparison, or a value rounded in another model, isn't detected. Snowflake was
 | `diff --out F` | Write the changes to a Markdown file |
 | `types` | Read the types of the columns, [see below](#types-of-the-columns) |
 | `verify` | Fail if the compiled SQL changed since `verify --update`, for CI |
-| `rules list`, `doctor`, `init`, `dialects list` | List the rules, check the setup, create `dbt_portable.yml` |
+| `rules list`, `doctor`, `init`, `dialects list` | List the rules, check the setup, create `dbt_rehost.yml` |
 
 `--model NAME` (`-m`) works on one model. `--help` gives the options of each command.
 
@@ -99,13 +99,13 @@ Some rewrites depend on a type: a date and a timestamp aren't truncated the same
 `analyze` ask the source for them, so **build your models there first**.
 
 - Asked with queries that return no row. From BigQuery, nothing is asked.
-- Written to `.dbt_portable/types.json` with `--yes`: names and types, never data.
+- Written to `.dbt_rehost/types.json` with `--yes`: names and types, never data.
 - A type that can't be known is left unknown, and the line is left to you.
 - `--no-types` stays offline.
 
 ## Configuration
 
-`dbt_portable.yml` is optional, except for Trino:
+`dbt_rehost.yml` is optional, except for Trino:
 
 ```yaml
 connectors:
@@ -128,7 +128,7 @@ an emulator), `compile-verified` (dbt compiles it), `sqlglot-unverified` (not ch
 
 ## Add your own rules
 
-List your Python files in `dbt_portable.yml`, at the root of the dbt project:
+List your Python files in `dbt_rehost.yml`, at the root of the dbt project:
 
 ```yaml
 rules:
@@ -141,7 +141,7 @@ import re
 
 from sqlglot import exp
 
-from dbt_portable import CONFIDENCE_COMPILE, CONFIDENCE_RUN, RegexRule, register_rule, register_strategy
+from dbt_rehost import CONFIDENCE_COMPILE, CONFIDENCE_RUN, RegexRule, register_rule, register_strategy
 
 # A rule finds a pattern, and fixes it if you give a replacement.
 register_rule(
@@ -183,7 +183,7 @@ register_rule(
 - These files are run as Python by `analyze`, `coexist`, `migrate`, `diff` and
   `rules list`: read them before using the tool on a project you don't trust.
 
-dbt-portable never writes macro files into your `macros/`: [here is why](docs/custom-macros.md).
+dbt-rehost never writes macro files into your `macros/`: [here is why](docs/custom-macros.md).
 
 ## More
 

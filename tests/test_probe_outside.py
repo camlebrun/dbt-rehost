@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from dbt_portable.cli import main
-from dbt_portable.compile_check import render_calls
-from dbt_portable.converted import parse_on_target
-from dbt_portable.probe_base import _adapter_version
-from dbt_portable.project import load_project_config
+from dbt_rehost.cli import main
+from dbt_rehost.compile_check import render_calls
+from dbt_rehost.converted import parse_on_target
+from dbt_rehost.probe_base import _adapter_version
+from dbt_rehost.project import load_project_config
 
 _SERVER = {"host": "127.0.0.1", "port": 1, "user": "x", "password": "x", "schema": "x"}
 OUTPUTS = {
